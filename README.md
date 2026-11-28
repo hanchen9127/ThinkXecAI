@@ -205,8 +205,10 @@ schema change is a new script. An applied script is never edited; a changed one 
 
 - An empty database gets every migration on the first start.
 - A database created by version 1 (from the former `db/init/` scripts) keeps its data: on the first
-  start it is recorded as being at `V3`, and only later migrations run.
-- If a migration fails, the backend does not start, and its log names the migration.
+  start it is recorded as being at `V3`, and only later migrations run. A database that is not empty
+  but is not a complete version 1 database is refused, and the log says what is missing.
+- If a migration fails, or a script's name cannot be read, the backend does not start, and its log
+  names the script.
 
 To start over (this deletes all data):
 

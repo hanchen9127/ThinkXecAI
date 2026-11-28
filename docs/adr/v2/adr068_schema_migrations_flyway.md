@@ -6,7 +6,7 @@
 
 Version 1 creates its schema only through `db/init`: three SQL scripts (the ThinkXecAI tables, the e-commerce sample schema, and its seed data) that the PostgreSQL image runs once, on an empty data volume. Version 1 never changed its schema after that, so this was enough.
 
-Version 2 changes the schema in almost every phase: document metadata and chunk fields, the agent's RAG mode, a retrieval log, embedding identity, evaluation tables, keyword indexes, the benchmark's data, and per-session sequence numbers. Under `db/init` alone, an existing database never receives these changes, and the only way to the new schema is to delete the volume. From Phase 16 on, that would also delete evaluation results, which are made with paid model calls over hours and are what the version 2 comparison rests on. Nothing in the database records which schema it holds.
+The next version changes the schema many times: new fields on documents, chunks, and agents, new tables for a retrieval log and for evaluation runs, and new indexes. Under `db/init` alone, an existing database never receives these changes, and the only way to the new schema is to delete the volume. That would also delete stored evaluation results, which take hours of paid model calls to produce and which later results are compared against. Nothing in the database records which schema it holds.
 
 ## Options considered
 
@@ -23,14 +23,14 @@ Flyway, in the version Spring Boot 3.5.16 manages (11.7.2, with its PostgreSQL m
 
 The three v1 scripts move unchanged into `backend/src/main/resources/db/migration/`, in their current order: `V1` the ThinkXecAI schema (including `CREATE EXTENSION vector`), `V2` the e-commerce schema, `V3` its seed data. Every later schema change is a new script, `V4` on. An applied script is never edited; Flyway's checksum check stops startup when one is.
 
-A non-empty database without a history table is baselined automatically at version 3, then migrated on; an empty one runs from `V1`. `db/init` and its Compose mount are removed. CI still starts PostgreSQL with `docker compose up`; the tests' Spring context migrates the database the way startup does.
+A non-empty database without a history table is baselined automatically at version 3, then migrated on; an empty one runs from `V1`. Before baselining, a Flyway callback (`db/migration/beforeBaseline.sql`) checks that the last object each v1 script creates exists, and otherwise fails startup without writing any history, so a partly created or unrelated database is never recorded as a v1 one. A script whose name Flyway cannot read also fails startup instead of being skipped. `db/init` and its Compose mount are removed. CI still starts PostgreSQL with `docker compose up`; the tests' Spring context migrates the database the way startup does.
 
-Owner, 2026-11-28 (each choice through AskUserQuestion).
+Owner, 2026-11-28. The baseline check and the name check were added after the first review of the pull request.
 
 ## Trade-offs
 
 - The backend's database login needs DDL rights, and `CREATE EXTENSION` needs a superuser; version 1 already connects as the superuser, so nothing gets wider. A separate migration login is a candidate if the application login is ever narrowed.
-- Automatic baselining trusts any non-empty database without history to be a complete v1 database. Here the database is the owner's own, reachable only on the loopback address (ADR 033), so the risk is small; an incomplete one would show as failed queries, not silent damage.
+- Automatic baselining recognises a v1 database by the last objects its scripts create, not by a full comparison of the schema. A v1 database that was changed by hand afterwards is still accepted; the database is the owner's own, reachable only on the loopback address (ADR 033), so this is accepted. A database that is refused must be emptied, or completed by hand, before the backend starts.
 - Migrations are forward only: undoing a change is a new script, and a mistaken script that has run on the owner's database stays in its history.
 - `flyway_schema_history` lives in the `public` schema, so `dataBaseTool`, which connects as the superuser, can read it, as it can the application's other tables (the known limit of ADR 028).
 - Flyway 11.7.2 predates PostgreSQL 18: on 18.6 it logs at each start "Flyway upgrade recommended: PostgreSQL 18.6 is newer than this version of Flyway and support has not been tested. The latest supported version of PostgreSQL is 17." (checked 2026-11-28). It migrates, baselines, and validates correctly there, as the migration tests show, so the version stays as Spring Boot manages it; the warning goes away with a Spring Boot upgrade that brings a newer Flyway.
