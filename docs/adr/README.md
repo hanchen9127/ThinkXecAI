@@ -71,4 +71,11 @@ Short records of the important decisions in ThinkXecAI: the problem, the options
 | [065](v1/adr065_tools_named_by_label.md) | Tools are named by a label from the backend everywhere: `ToolVO` gains `label` and `callName`, `GET /api/tools` lists every tool a person sees (not `terminate`), the UI loads it once and shows each tool as an outlined token, solid when chosen and dashed when every agent has it; the code name shows only inside an opened call (amends 058) | 2026-11-08 |
 | [066](v1/adr066_errors_say_what_failed_and_what_next.md) | An error says what failed and what to do next: one frontend function words the reason by status (no answer, 404, 5xx; 400, 409, and 503 keep the backend's message), each Alert names the action that failed in its title; the backend is unchanged and the Alert stays | 2026-11-08 Amended 2026-11-09: a proxy's 502 or 504 reads as no answer. |
 | [067](v1/adr067_phone_screens_out_of_scope.md) | Phone screens are out of scope: no new work and no critique fixes for phone width only; the narrow layout of 063 is kept working, not improved | 2026-11-09 |
+
+## Version 2
+
+| ADR | Decision | Date |
+|---|---|---|
+| [068](v2/adr068_schema_migrations_flyway.md) | Schema changes are Flyway migrations applied at backend startup: the three v1 scripts become `V1`–`V3` unchanged, later changes are new scripts, an applied script is never edited, an existing v1 database is baselined at `V3` automatically, and `db/init` is removed | 2026-11-28 |
+
 New ADRs follow the format in these files: Status, Context, Options considered, Decision, Trade-offs. A changed decision gets a new ADR that supersedes the old one.
