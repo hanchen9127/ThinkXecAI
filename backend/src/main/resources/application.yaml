@@ -42,7 +42,7 @@ spring:
 
   # Schema migrations at startup (ADR 068): db/migration/V1-V3 are the v1 schema and sample data, every
   # later schema change is a new script, and an applied script is never edited. Settings that match
-  # Flyway's defaults are spelled out too, so each is visible; SchemaMigrationTest fails without any of them.
+  # Flyway's defaults are spelled out too, so each is visible; SchemaMigrationTest fails if any of them is changed.
   flyway:
     locations: classpath:db/migration
     # A database created by v1's db/init has the tables but no history: it is recorded as being at V3,
