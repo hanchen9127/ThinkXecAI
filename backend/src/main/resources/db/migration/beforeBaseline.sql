@@ -12,7 +12,7 @@ BEGIN
     END IF;
     -- Checked before the row count: a query on a missing table fails with a less helpful message.
     IF to_regclass('public.t_system_kv') IS NULL THEN
-        RAISE EXCEPTION 'Refusing to baseline: the database lacks the end of V3 (table t_system_kv). Only a complete version 1 database is baselined; use an empty database instead.';
+        RAISE EXCEPTION 'Refusing to baseline: the database lacks the table V3 seeds (t_system_kv). Only a complete version 1 database is baselined; use an empty database instead.';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM public.t_system_kv) THEN
         RAISE EXCEPTION 'Refusing to baseline: the database lacks the end of V3 (rows in t_system_kv). Only a complete version 1 database is baselined; use an empty database instead.';

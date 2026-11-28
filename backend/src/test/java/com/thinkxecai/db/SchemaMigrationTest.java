@@ -79,24 +79,26 @@ class SchemaMigrationTest {
         long cutoff = Instant.now().minus(LEFTOVER_AGE).toEpochMilli();
         jdbcTemplate.queryForList(
                         "SELECT datname FROM pg_database WHERE datname LIKE ?",
+                        // "_" matches any character in LIKE; escaped, only this exact prefix matches.
                         String.class, DATABASE_PREFIX.replace("_", "\\_") + "%")
                 .stream()
                 .filter(name -> createdMillis(name) < cutoff)
-                .forEach(name -> jdbcTemplate.execute("DROP DATABASE IF EXISTS \"" + name + "\" WITH (FORCE)"));
+                .forEach(name -> dropDatabase(jdbcTemplate, name));
     }
 
     @BeforeEach
     void createThrowawayDatabase() {
+        // 21 + 13 + 1 + 16 = 51 characters, within PostgreSQL's 63, so the name is never truncated.
         databaseName = DATABASE_PREFIX + Instant.now().toEpochMilli() + "_"
-                + UUID.randomUUID().toString().replace("-", "");
-        jdbcTemplate.execute("CREATE DATABASE " + databaseName);
+                + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        jdbcTemplate.execute("CREATE DATABASE " + quoted(databaseName));
         throwaway = new DriverManagerDataSource(throwawayUrl(), username, password);
         throwawayJdbc = new JdbcTemplate(throwaway);
     }
 
     @AfterEach
     void dropThrowawayDatabase() {
-        jdbcTemplate.execute("DROP DATABASE IF EXISTS " + databaseName + " WITH (FORCE)");
+        dropDatabase(jdbcTemplate, databaseName);
     }
 
     @Test
@@ -179,7 +181,7 @@ class SchemaMigrationTest {
 
         assertThatThrownBy(() -> flyway().migrate())
                 .isInstanceOf(FlywayException.class)
-                .hasMessageContaining("lacks the end of V3 (table t_system_kv)");
+                .hasMessageContaining("lacks the table V3 seeds (t_system_kv)");
         assertThat(historyRows()).isZero();
     }
 
@@ -284,6 +286,15 @@ class SchemaMigrationTest {
             return 0;
         }
         return throwawayJdbc.queryForObject("SELECT count(*) FROM flyway_schema_history", Long.class);
+    }
+
+    private static void dropDatabase(JdbcTemplate jdbcTemplate, String name) {
+        jdbcTemplate.execute("DROP DATABASE IF EXISTS " + quoted(name) + " WITH (FORCE)");
+    }
+
+    /** A database name as a quoted SQL identifier, so no name can end the statement early. */
+    private static String quoted(String name) {
+        return '"' + name.replace("\"", "\"\"") + '"';
     }
 
     /** The creation time in a throwaway database's name, or 0 for a name from before it carried one. */
