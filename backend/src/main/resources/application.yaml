@@ -40,6 +40,19 @@ spring:
     hikari:
       connection-init-sql: SET TIME ZONE 'UTC'
 
+  # Schema migrations at startup (ADR 068): db/migration/V1-V3 are the v1 schema and sample data, every
+  # later schema change is a new script, and an applied script is never edited. Defaults are spelled out
+  # so each one is visible and tested (SchemaMigrationTest).
+  flyway:
+    locations: classpath:db/migration
+    # A database created by v1's db/init has the tables but no history: it is recorded as being at V3.
+    baseline-on-migrate: true
+    baseline-version: 3
+    baseline-description: v1 schema created by db/init
+    # An applied script whose checksum changed stops startup.
+    validate-on-migrate: true
+    clean-disabled: true
+
   ai:
     # A failing chat model call is tried at most 3 times, 2 s then 6 s apart (Spring AI's default is 10
     # attempts up to 3 minutes apart). DeepSeek and Qwen retry through Spring AI; ChatModelConfig gives the same

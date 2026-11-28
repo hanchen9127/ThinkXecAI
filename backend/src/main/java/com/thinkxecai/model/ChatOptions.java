@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
  * this target state. messageLength caps how many recent persisted messages are loaded into memory.
  * <p>
  * Requests send a {@link ChatOptionsInput}, which may be partial. The defaults match the
- * chat_options column default in db/init/001_thinkxecai.sql.
+ * chat_options column default in db/migration/V1__thinkxecai_schema.sql.
  */
 @Data
 @NoArgsConstructor

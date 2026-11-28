@@ -79,7 +79,7 @@ a real model. See [CHANGELOG.md](CHANGELOG.md) for what the release contains and
 [docs/adr/](docs/adr/README.md) for the decisions behind it.
 
 - [x] Phase 1 — Repository baseline (`docker-compose.yml`, `backend/`, `ui/`)
-- [x] Phase 2 — Database schema (`db/init/*.sql`, core tables + sample e-commerce data)
+- [x] Phase 2 — Database schema (core tables + sample e-commerce data; Flyway migrations since ADR 068)
 - [x] Phase 3 — Backend project setup (Spring Boot app, config, secrets validation)
 - [x] Phase 4 — Frontend setup (React/Vite app, typed API client)
 - [x] Phase 5 — Common backend foundation (`ApiResponse`, DTOs, entities, converters)
@@ -196,17 +196,23 @@ docker compose up -d
 ```
 
 This starts `pgvector/pgvector:0.8.6-pg18` on `localhost:5433` (published on `127.0.0.1` only), database
-`thinkxecai`, and runs the initialization scripts in `db/init/` (core schema, vector index, and sample
-e-commerce data used by the database query tool).
+`thinkxecai`. The schema is created by the backend, not here (step 3).
 
-The scripts run only when the data volume is empty, so a database created by an older version of
-`db/init/` keeps its old schema. To start over (this deletes all data), and to check that the scripts
-succeeded — if one fails, the container restarts and then runs without finishing them:
+**Database schema.** The backend applies its schema migrations with Flyway when it starts, before it serves requests
+(ADR 068). They live in `backend/src/main/resources/db/migration/`: `V1` is the core schema with the
+vector index, `V2` and `V3` the sample e-commerce data used by the database query tool, and every later
+schema change is a new script. An applied script is never edited; a changed one stops startup.
+
+- An empty database gets every migration on the first start.
+- A database created by version 1 (from the former `db/init/` scripts) keeps its data: on the first
+  start it is recorded as being at `V3`, and only later migrations run.
+- If a migration fails, the backend does not start, and its log names the migration.
+
+To start over (this deletes all data):
 
 ```bash
 docker compose down -v
 docker compose up -d --wait
-docker compose logs postgres | grep -E "ERROR|init process complete"
 ```
 
 ### 3. Run the backend
@@ -284,9 +290,9 @@ but cannot continue.
 ## Project Structure
 
 ```
-backend/             Spring Boot application (controllers, services, mappers, agent runtime); Dockerfile
+backend/             Spring Boot application (controllers, services, mappers, agent runtime, schema
+                     migrations in src/main/resources/db/migration); Dockerfile
 ui/                  React + TypeScript + Vite frontend; Dockerfile and Nginx config
-db/init/             PostgreSQL initialization SQL (schema, indexes, sample data)
 docs/adr/            Architecture decision records: what was decided, and why
 .impeccable/         Snapshots of the design reviews the UI went through
 docker-compose.yml   PostgreSQL with pgvector; with the profile app, also the backend and frontend
