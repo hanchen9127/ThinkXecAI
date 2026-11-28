@@ -1,0 +1,317 @@
+package com.thinkxecai.db;
+
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
+import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationVersion;
+import org.flywaydb.core.api.exception.FlywayValidateException;
+import org.flywaydb.core.api.output.MigrateResult;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * The schema migrations (ADR 068, spec database-migrations), each run against a throwaway database so
+ * the shared test database is never baselined or broken. Flyway is configured from the application's
+ * own bean, with only the database replaced, so these tests check the settings the backend starts with.
+ * Expected versions come from the scripts Flyway finds, so a new migration needs no change here.
+ */
+@SpringBootTest
+class SchemaMigrationTest {
+
+    private static final String DATABASE_PREFIX = "thinkxecai_migration_";
+
+    /** A throwaway database this old was left by a killed run; a younger one may belong to a run still going. */
+    private static final Duration LEFTOVER_AGE = Duration.ofHours(1);
+
+    /** The last migration version that makes up the v1 schema; an existing v1 database is baselined here. */
+    private static final String V1_LAST_VERSION = "3";
+
+    private static final String[] V1_SCRIPTS = {
+            "db/migration/V1__thinkxecai_schema.sql",
+            "db/migration/V2__ecommerce_schema.sql",
+            "db/migration/V3__ecommerce_seed.sql"};
+
+    @Autowired
+    private Flyway applicationFlyway;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Value("${spring.datasource.url}")
+    private String applicationUrl;
+
+    @Value("${spring.datasource.username}")
+    private String username;
+
+    @Value("${spring.datasource.password}")
+    private String password;
+
+    private String databaseName;
+    private DriverManagerDataSource throwaway;
+    private JdbcTemplate throwawayJdbc;
+
+    /**
+     * A run killed between CREATE and DROP leaves its database behind; a later run removes it. Only
+     * databases older than {@link #LEFTOVER_AGE} are dropped, read from the creation time in their
+     * name, so a run going on at the same time keeps its own.
+     */
+    @BeforeAll
+    static void dropDatabasesLeftByAnEarlierRun(@Autowired JdbcTemplate jdbcTemplate) {
+        long cutoff = Instant.now().minus(LEFTOVER_AGE).toEpochMilli();
+        jdbcTemplate.queryForList(
+                        "SELECT datname FROM pg_database WHERE datname LIKE ?",
+                        // "_" matches any character in LIKE; escaped, only this exact prefix matches.
+                        String.class, DATABASE_PREFIX.replace("_", "\\_") + "%")
+                .stream()
+                .filter(name -> createdMillis(name) < cutoff)
+                .forEach(name -> dropDatabase(jdbcTemplate, name));
+    }
+
+    @BeforeEach
+    void createThrowawayDatabase() {
+        // 21 + 13 + 1 + 16 = 51 characters, within PostgreSQL's 63, so the name is never truncated.
+        databaseName = DATABASE_PREFIX + Instant.now().toEpochMilli() + "_"
+                + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        jdbcTemplate.execute("CREATE DATABASE " + quoted(databaseName));
+        throwaway = new DriverManagerDataSource(throwawayUrl(), username, password);
+        throwawayJdbc = new JdbcTemplate(throwaway);
+    }
+
+    @AfterEach
+    void dropThrowawayDatabase() {
+        dropDatabase(jdbcTemplate, databaseName);
+    }
+
+    @Test
+    void anEmptyDatabaseGetsTheWholeSchema() {
+        List<String> scripts = versionsOf(flyway().info().pending());
+
+        MigrateResult result = flyway().migrate();
+
+        assertThat(scripts).startsWith("1", "2", V1_LAST_VERSION);
+        assertThat(result.migrationsExecuted).isEqualTo(scripts.size());
+        assertThat(versionsOf(flyway().info().applied())).isEqualTo(scripts);
+        assertThat(tableExists("agent")).isTrue();
+        assertThat(tableExists("chunk_bge_m3")).isTrue();
+        assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM t_product", Long.class)).isPositive();
+    }
+
+    @Test
+    void aMigratedDatabaseIsNotMigratedAgain() {
+        flyway().migrate();
+        UUID agent = insertAgent();
+
+        MigrateResult again = flyway().migrate();
+
+        assertThat(again.migrationsExecuted).isZero();
+        assertThat(agentName(agent)).isEqualTo("kept");
+    }
+
+    @Test
+    void anExistingV1DatabaseKeepsItsData() {
+        MigrationVersion v1Last = MigrationVersion.fromVersion(V1_LAST_VERSION);
+        List<String> afterV1 = Arrays.stream(flyway().info().pending())
+                .filter(migration -> migration.getVersion().compareTo(v1Last) > 0)
+                .map(migration -> migration.getVersion().toString())
+                .toList();
+        buildAsVersion1DidWithDbInit(V1_SCRIPTS);
+        UUID agent = insertAgent();
+        UUID knowledgeBase = throwawayJdbc.queryForObject(
+                "INSERT INTO knowledge_base (name) VALUES ('kept') RETURNING id", UUID.class);
+        UUID session = throwawayJdbc.queryForObject(
+                "INSERT INTO chat_session (agent_id, title) VALUES (?, 'kept') RETURNING id", UUID.class, agent);
+
+        MigrateResult result = flyway().migrate();
+
+        MigrationInfo[] history = flyway().info().applied();
+        assertThat(history[0].getVersion()).hasToString(V1_LAST_VERSION);
+        assertThat(history[0].getType().isBaseline()).isTrue();
+        assertThat(result.migrationsExecuted).isEqualTo(afterV1.size());
+        assertThat(versionsOf(Arrays.copyOfRange(history, 1, history.length))).isEqualTo(afterV1);
+        assertThat(agentName(agent)).isEqualTo("kept");
+        assertThat(throwawayJdbc.queryForObject(
+                "SELECT name FROM knowledge_base WHERE id = ?", String.class, knowledgeBase)).isEqualTo("kept");
+        assertThat(throwawayJdbc.queryForObject(
+                "SELECT agent_id FROM chat_session WHERE id = ?", UUID.class, session)).isEqualTo(agent);
+    }
+
+    @Test
+    void aPartlyCreatedV1DatabaseIsNotBaselined() {
+        buildAsVersion1DidWithDbInit(V1_SCRIPTS[0]);
+
+        assertThatThrownBy(() -> flyway().migrate())
+                .isInstanceOf(FlywayException.class)
+                .hasMessageContaining("lacks the end of V2");
+        assertThat(historyRows()).isZero();
+    }
+
+    @Test
+    void aV1DatabaseWithoutItsSeedRowsIsNotBaselined() {
+        buildAsVersion1DidWithDbInit(V1_SCRIPTS[0], V1_SCRIPTS[1]);
+
+        assertThatThrownBy(() -> flyway().migrate())
+                .isInstanceOf(FlywayException.class)
+                .hasMessageContaining("lacks the end of V3 (rows in t_system_kv)");
+        assertThat(historyRows()).isZero();
+    }
+
+    @Test
+    void aV1DatabaseMissingItsLastTableIsNotBaselined() {
+        buildAsVersion1DidWithDbInit(V1_SCRIPTS);
+        throwawayJdbc.execute("DROP TABLE t_system_kv");
+
+        assertThatThrownBy(() -> flyway().migrate())
+                .isInstanceOf(FlywayException.class)
+                .hasMessageContaining("lacks the table V3 seeds (t_system_kv)");
+        assertThat(historyRows()).isZero();
+    }
+
+    @Test
+    void aDatabaseOfSomethingElseIsNotBaselined() {
+        throwawayJdbc.execute("CREATE TABLE unrelated (id INT)");
+
+        assertThatThrownBy(() -> flyway().migrate())
+                .isInstanceOf(FlywayException.class)
+                .hasMessageContaining("lacks the end of V1");
+        assertThat(historyRows()).isZero();
+    }
+
+    @Test
+    void aFailingMigrationStopsStartupAndIsNotRecorded() {
+        Flyway withFailingMigration = flyway("classpath:db/test-migration-failing");
+
+        assertThatThrownBy(withFailingMigration::migrate)
+                .isInstanceOf(FlywayException.class)
+                .hasMessageContaining("V9999__fails_on_purpose.sql");
+        assertThat(throwawayJdbc.queryForObject(
+                "SELECT count(*) FROM flyway_schema_history WHERE version = '9999' AND success", Long.class)).isZero();
+        assertThat(tableExists("migration_probe")).as("the failed migration's work is rolled back").isFalse();
+        assertThat(versionsOf(flyway().info().applied())).isEqualTo(versionsOf(flyway().info().all()));
+    }
+
+    @Test
+    void aMisnamedMigrationStopsStartup() {
+        Flyway withMisnamedMigration = flyway("classpath:db/test-migration-misnamed");
+
+        assertThatThrownBy(withMisnamedMigration::migrate)
+                .isInstanceOf(FlywayException.class)
+                .hasMessageContaining("V9998_missing_separator.sql");
+    }
+
+    @Test
+    void anEditedAppliedMigrationStopsStartup() {
+        flyway().migrate();
+        throwawayJdbc.update("UPDATE flyway_schema_history SET checksum = checksum + 1 WHERE version = '1'");
+
+        assertThatThrownBy(() -> flyway().migrate())
+                .isInstanceOf(FlywayValidateException.class)
+                .hasMessageContaining("checksum mismatch for migration version 1");
+    }
+
+    @Test
+    void cleaningTheDatabaseIsRefused() {
+        flyway().migrate();
+
+        assertThatThrownBy(() -> flyway().clean())
+                .isInstanceOf(FlywayException.class)
+                .hasMessageContaining("disabled");
+        assertThat(tableExists("agent")).isTrue();
+    }
+
+    /** The application's Flyway settings, pointed at the throwaway database, with any extra script locations. */
+    private Flyway flyway(String... extraLocations) {
+        String[] locations = Stream.concat(
+                        Arrays.stream(applicationFlyway.getConfiguration().getLocations()).map(Object::toString),
+                        Arrays.stream(extraLocations))
+                .toArray(String[]::new);
+        return Flyway.configure()
+                .configuration(applicationFlyway.getConfiguration())
+                .dataSource(throwaway)
+                .locations(locations)
+                .load();
+    }
+
+    /** What v1's db/init did on an empty volume: its scripts run as plain SQL, with no migration history. */
+    private void buildAsVersion1DidWithDbInit(String... scripts) {
+        ResourceDatabasePopulator populator = new ResourceDatabasePopulator();
+        for (String script : scripts) {
+            populator.addScript(new ClassPathResource(script));
+        }
+        populator.execute(throwaway);
+    }
+
+    private String throwawayUrl() {
+        int slash = applicationUrl.lastIndexOf('/');
+        int query = applicationUrl.indexOf('?', slash);
+        return applicationUrl.substring(0, slash + 1) + databaseName + (query < 0 ? "" : applicationUrl.substring(query));
+    }
+
+    private UUID insertAgent() {
+        return throwawayJdbc.queryForObject(
+                "INSERT INTO agent (name, model) VALUES ('kept', 'deepseek-chat') RETURNING id", UUID.class);
+    }
+
+    private String agentName(UUID agent) {
+        return throwawayJdbc.queryForObject("SELECT name FROM agent WHERE id = ?", String.class, agent);
+    }
+
+    private boolean tableExists(String table) {
+        return Boolean.TRUE.equals(throwawayJdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ?)",
+                Boolean.class, table));
+    }
+
+    /** Rows in the migration history, 0 when Flyway did not create the table. */
+    private long historyRows() {
+        if (!tableExists("flyway_schema_history")) {
+            return 0;
+        }
+        return throwawayJdbc.queryForObject("SELECT count(*) FROM flyway_schema_history", Long.class);
+    }
+
+    private static void dropDatabase(JdbcTemplate jdbcTemplate, String name) {
+        jdbcTemplate.execute("DROP DATABASE IF EXISTS " + quoted(name) + " WITH (FORCE)");
+    }
+
+    /** A database name as a quoted SQL identifier, so no name can end the statement early. */
+    private static String quoted(String name) {
+        return '"' + name.replace("\"", "\"\"") + '"';
+    }
+
+    /** The creation time in a throwaway database's name, or 0 for a name from before it carried one. */
+    private static long createdMillis(String databaseName) {
+        String rest = databaseName.substring(DATABASE_PREFIX.length());
+        int underscore = rest.indexOf('_');
+        try {
+            return underscore < 0 ? 0 : Long.parseLong(rest.substring(0, underscore));
+        } catch (NumberFormatException noTime) {
+            return 0;
+        }
+    }
+
+    private static List<String> versionsOf(MigrationInfo[] migrations) {
+        return Arrays.stream(migrations)
+                .map(MigrationInfo::getVersion)
+                .map(Object::toString)
+                .toList();
+    }
+}
