@@ -113,9 +113,11 @@ mybatis:
 thinkxecai:
   document:
     storage-path: ./data/documents
-  # Retrieval (ADR 070): how many sections Naive returns, ranked as one list over an agent's knowledge bases.
-  # 3 as in version 1; the measured baseline may change it.
+  # Retrieval (ADR 070). mode: the RAG mode every run uses until agents store their own; a registered mode name,
+  # checked at startup. naive.k: how many sections Naive returns, ranked as one list over an agent's knowledge
+  # bases; 3 as in version 1, the measured baseline may change it.
   rag:
+    mode: NAIVE
     naive:
       k: 3
   # How long an Ollama call (embedding an upload's titles or a search query) may wait for an answer.

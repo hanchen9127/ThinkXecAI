@@ -16,7 +16,7 @@ import com.thinkxecai.model.vo.DocumentVO;
 import com.thinkxecai.service.DocumentFacadeService;
 import com.thinkxecai.service.DocumentStorageService;
 import com.thinkxecai.service.MarkdownParserService;
-import com.thinkxecai.service.RagService;
+import com.thinkxecai.service.EmbeddingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,7 +47,7 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
     private final DocumentConverter documentConverter;
     private final DocumentStorageService documentStorageService;
     private final MarkdownParserService markdownParserService;
-    private final RagService ragService;
+    private final EmbeddingService embeddingService;
     private final TransactionTemplate transactionTemplate;
 
     @Override
@@ -110,7 +110,7 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
             // All titles go to Ollama in one request and every section becomes a row (ADR 036).
             throw new BizException(400, "file: has more than " + MAX_SECTIONS + " sections (headings with text)");
         }
-        List<float[]> embeddings = ragService.embed(sections.stream().map(MarkdownSection::title).toList());
+        List<float[]> embeddings = embeddingService.embed(sections.stream().map(MarkdownSection::title).toList());
         if (embeddings.size() != sections.size()) {
             throw new IllegalStateException("Expected " + sections.size() + " embeddings but got " + embeddings.size());
         }

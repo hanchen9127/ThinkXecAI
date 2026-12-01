@@ -1,0 +1,40 @@
+package com.thinkxecai.service;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** Embedding of upload titles; searching is tested in NaiveRetrievalTest. */
+class EmbeddingServiceTest extends ServiceTestSupport {
+
+    @Autowired
+    private EmbeddingService embeddingService;
+
+    @MockitoBean
+    private EmbeddingModel embeddingModel;
+
+    @Test
+    void embedReturnsTheModelsVectorsFromOneCall() {
+        List<float[]> vectors = List.of(new float[]{1f}, new float[]{2f});
+        when(embeddingModel.embed(List.of("a", "b"))).thenReturn(vectors);
+
+        assertThat(embeddingService.embed(List.of("a", "b"))).isSameAs(vectors);
+        verify(embeddingModel).embed(List.of("a", "b"));
+    }
+
+    @Test
+    void embeddingNoTextsDoesNotCallTheModel() {
+        assertThat(embeddingService.embed(List.of())).isEmpty();
+        verify(embeddingModel, never()).embed(anyList());
+    }
+
+}

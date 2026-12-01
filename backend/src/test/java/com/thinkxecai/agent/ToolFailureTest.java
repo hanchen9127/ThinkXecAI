@@ -13,14 +13,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ToolFailureTest {
 
     private static final ToolDefinition TOOL = ToolDefinition.builder()
-            .name("KnowledgeTool").description("Searches.").inputSchema("{\"type\":\"object\"}").build();
+            .name("weather").description("Sample weather.").inputSchema("{\"type\":\"object\"}").build();
 
     @Test
     void theModelGetsTheToolAndTheFailuresTypeOnly() {
         String text = AgentRuntimeFactory.toolFailed(
-                new ToolExecutionException(TOOL, new IllegalStateException("Ollama at 127.0.0.1:11434 refused")));
+                new ToolExecutionException(TOOL, new IllegalStateException("Weather service at 127.0.0.1:8081 refused")));
 
-        assertThat(text).isEqualTo("Tool KnowledgeTool failed: IllegalStateException.");
+        assertThat(text).isEqualTo("Tool weather failed: IllegalStateException.");
     }
 
     @Test

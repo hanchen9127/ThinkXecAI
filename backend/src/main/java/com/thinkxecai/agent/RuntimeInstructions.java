@@ -8,9 +8,9 @@ import java.util.stream.Collectors;
 
 /**
  * The one system message of a run (ADR 041): the agent's own system prompt, then the decision
- * guidance of the starting design (in English) and the knowledge bases the agent may search. The
- * model needs the knowledge-base ids to call {@code KnowledgeTool}. One message because Spring AI's
- * Gemini model allows only one system message per prompt. Built per run and never stored.
+ * guidance of the starting design (in English), the agent's knowledge bases, and the RAG mode's guidance
+ * on how knowledge reaches it (ADR 069). One message because Spring AI's Gemini model allows only one
+ * system message per prompt. Built per run and never stored.
  */
 public final class RuntimeInstructions {
 
@@ -27,20 +27,23 @@ public final class RuntimeInstructions {
             Decide the next action from the conversation so far. If a tool is needed, call it.""";
 
     static final String NO_KNOWLEDGE_BASES = "You have no knowledge bases.";
+    static final String KNOWLEDGE_BASES = "Your knowledge bases:";
 
     private RuntimeInstructions() {
     }
 
-    public static SystemMessage systemMessage(String systemPrompt, List<KnowledgeBaseDTO> knowledgeBases) {
+    /** @param modeGuidance the RAG mode's part, after the knowledge-base list; blank for none */
+    public static SystemMessage systemMessage(String systemPrompt, List<KnowledgeBaseDTO> knowledgeBases,
+                                              String modeGuidance) {
         StringBuilder text = new StringBuilder();
         if (systemPrompt != null && !systemPrompt.isBlank()) {
             text.append(systemPrompt.strip()).append("\n\n");
         }
-        text.append(GUIDANCE).append("\n\n").append(knowledgeBaseSection(knowledgeBases));
+        text.append(GUIDANCE).append("\n\n").append(knowledgeBaseSection(knowledgeBases, modeGuidance));
         return new SystemMessage(text.toString());
     }
 
-    private static String knowledgeBaseSection(List<KnowledgeBaseDTO> knowledgeBases) {
+    private static String knowledgeBaseSection(List<KnowledgeBaseDTO> knowledgeBases, String modeGuidance) {
         if (knowledgeBases.isEmpty()) {
             return NO_KNOWLEDGE_BASES;
         }
@@ -49,8 +52,8 @@ public final class RuntimeInstructions {
                         + (kb.getDescription() == null || kb.getDescription().isBlank() ? ""
                         : " — " + oneLine(kb.getDescription())))
                 .collect(Collectors.joining("\n"));
-        return "Knowledge bases available to you (search them with KnowledgeTool, passing the id):\n" + list
-                + "\nWhen context is missing, search these knowledge bases first.";
+        String section = KNOWLEDGE_BASES + "\n" + list;
+        return modeGuidance == null || modeGuidance.isBlank() ? section : section + "\n" + modeGuidance;
     }
 
     /** Keeps one entry per line, so a description cannot start what looks like another entry. */

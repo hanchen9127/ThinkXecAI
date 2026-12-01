@@ -1,6 +1,10 @@
 package com.thinkxecai.service;
 
 import com.thinkxecai.model.vo.DocumentVO;
+import com.thinkxecai.rag.retrieval.MetadataFilter;
+import com.thinkxecai.rag.retrieval.NaiveRetrieval;
+import com.thinkxecai.rag.retrieval.RetrievalRequest;
+import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +15,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,7 +39,7 @@ class MarkdownRagExternalTest extends ServiceTestSupport {
     private DocumentFacadeService documentFacadeService;
 
     @Autowired
-    private RagService ragService;
+    private NaiveRetrieval naiveRetrieval;
 
     @DynamicPropertySource
     static void useTemporaryStorage(DynamicPropertyRegistry registry) {
@@ -52,9 +57,10 @@ class MarkdownRagExternalTest extends ServiceTestSupport {
         DocumentVO document = documentFacadeService.uploadDocument(kb, "guide.md", GUIDE.getBytes(StandardCharsets.UTF_8));
 
         assertThat(countRows("chunk_bge_m3", "doc_id = ?", UUID.fromString(document.getId()))).isEqualTo(3);
-        assertThat(ragService.search(kb, "How do I set up PostgreSQL?"))
+        assertThat(naiveRetrieval.retrieve(new RetrievalRequest("How do I set up PostgreSQL?", List.of(kb),
+                        MetadataFilter.NONE, 3)))
                 .hasSize(3)
-                .first().isEqualTo("Start PostgreSQL with `docker compose up -d`; it listens on port 5433.");
+                .first().extracting(RetrievedChunk::content).isEqualTo("Start PostgreSQL with `docker compose up -d`; it listens on port 5433.");
     }
 
 }

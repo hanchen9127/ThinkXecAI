@@ -19,15 +19,18 @@ on the frontend, and PostgreSQL + pgvector for storage and retrieval.
 - **Think-Execute agent loop** — restores recent chat memory, calls the selected model,
   detects and manually executes tool calls, persists generated messages, and stops on
   completion, `terminate`, a 20-step cap, or when the user stops the chat's runs (between steps).
-- **Tool system** — fixed tools (knowledge retrieval, terminate, city, date, weather) are
+- **Tool system** — fixed tools (terminate, city, date, weather) are
   always available; optional tools (read-only PostgreSQL query, email through Gmail) are
-  selected per agent. Knowledge retrieval only searches the agent's own knowledge bases; SQL
+  selected per agent. SQL
   runs in a read-only transaction with a 5-second limit and a 200-row cap; email goes only to an
   allowlist of recipients. Every tool result records whether the call succeeded, and if not, why:
   an unknown tool, wrong arguments, refused by a rule, or a tool error.
-- **Knowledge bases & RAG** — upload Markdown documents, parse them into sections, embed
-  section titles with a local Ollama `bge-m3` model, and retrieve the top matching chunks
-  via pgvector similarity search.
+- **Knowledge bases & RAG** — upload Markdown documents, parse them into sections, and embed
+  section titles with a local Ollama `bge-m3` model. Before an agent's first step, its question is
+  searched in all of the agent's knowledge bases at once (pgvector similarity, the 3 nearest
+  sections as one ranking), and the sections are attached to the question with their titles and
+  sources (Naive mode; the model has no search tool). If the search fails, the run ends with a
+  notice instead of answering without it.
 - **Chat history** — every user, assistant, and tool message is persisted in PostgreSQL.
 - **Live updates over SSE** — one Server-Sent Events connection per chat session streams
   generated assistant and tool messages to the frontend as they're produced.
@@ -126,7 +129,7 @@ Optional: `THINKXECAI_GEMINI_API_KEY`, the Gemini API key (`gemini-3.8-flash`). 
 still starts, and an agent set to Gemini answers that its model is not available. Gemini is kept but no
 longer tested against the real API: on the free tier it took 56–109 seconds per answer.
 
-Messages, documents found by the knowledge tool, and tool results are sent to the chosen model's
+Messages, sections retrieved from knowledge bases, and tool results are sent to the chosen model's
 provider. On Gemini's free tier Google may use submitted content to improve its products, so use a
 paid key (or DeepSeek or Qwen) before working with private data.
 
@@ -230,8 +233,8 @@ addressed to `localhost` or `127.0.0.1` (others get HTTP 403); open it as `http:
 not by a LAN address. Env vars in `.env` need to be loaded into the process environment (e.g. via
 your shell, an IDE run configuration, or a tool like `direnv`).
 Uploaded files are stored under `data/documents/` relative to the working directory (gitignored).
-The backend starts without Ollama; it is needed (and given 60 seconds per call) when a document is uploaded or a knowledge base is
-searched.
+The backend starts without Ollama; it is needed (and given 60 seconds per call) when a document is uploaded and whenever an agent
+with knowledge bases answers, since its question is searched first.
 Chat model calls get 120 seconds to answer (`thinkxecai.chat.read-timeout`), and a failing call is tried
 at most 3 times, 2 and then 6 seconds apart (`spring.ai.retry.*`). DeepSeek and Qwen also get 10 seconds to connect
 (`thinkxecai.chat.connect-timeout`) and the 120 seconds per attempt; for Gemini, whose client has no
@@ -250,8 +253,8 @@ Open `http://localhost:5173` (Vite's default port; the backend accepts any `loca
 The frontend talks to the backend at `http://localhost:8080/api` and `/sse`.
 
 Start things in this order: PostgreSQL, Ollama, the backend, then the frontend. The frontend
-shows an error with Try again while the backend is not up, and uploads and knowledge searches fail
-while Ollama is not running.
+shows an error with Try again while the backend is not up, and uploads, and answers of agents with
+knowledge bases, fail while Ollama is not running.
 
 ## Using the app
 

@@ -6,7 +6,6 @@ import com.thinkxecai.agent.memory.MemoryMessages;
 import com.thinkxecai.agent.memory.MemorySanitizer;
 import com.thinkxecai.agent.memory.RunTurn;
 import com.thinkxecai.agent.model.ChatClientRegistry;
-import com.thinkxecai.agent.tool.KnowledgeTool;
 import com.thinkxecai.agent.tool.ToolCallFailure;
 import com.thinkxecai.converter.AgentConverter;
 import com.thinkxecai.converter.ChatMessageConverter;
@@ -20,6 +19,13 @@ import com.thinkxecai.model.dto.ChatMessageDTO;
 import com.thinkxecai.model.dto.KnowledgeBaseDTO;
 import com.thinkxecai.model.entity.AgentEntity;
 import com.thinkxecai.model.entity.ChatMessageEntity;
+import com.thinkxecai.rag.mode.RagContext;
+import com.thinkxecai.rag.mode.RagMode;
+import com.thinkxecai.rag.mode.RagModeRegistry;
+import com.thinkxecai.rag.retrieval.MetadataFilter;
+import com.thinkxecai.rag.retrieval.RetrievalRequest;
+import com.thinkxecai.rag.retrieval.RetrievalStrategy;
+import com.thinkxecai.rag.retrieval.RetrievalStrategyRegistry;
 import com.thinkxecai.service.GeneratedMessageService;
 import com.thinkxecai.service.ToolFacadeService;
 import lombok.extern.slf4j.Slf4j;
@@ -31,8 +37,10 @@ import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,7 +50,8 @@ import java.util.stream.Collectors;
 /**
  * Builds the runtime for one run from the agent and session as stored now: the agent is read again
  * (it may have been deleted after the message was saved), its model's client, the knowledge bases that
- * still exist, its tools, the one system message, and the session's sanitized recent memory.
+ * still exist, its tools, the one system message, the session's sanitized recent memory, and what the
+ * run's RAG mode plans (a fixed retrieval before the first Think, retrieval tools, its guidance; ADR 070).
  */
 @Slf4j
 @Component
@@ -59,12 +68,17 @@ public class AgentRuntimeFactory {
     private final GeneratedMessageService generatedMessageService;
     private final GeneratedMessagePublisher publisher;
     private final ToolCallingManager toolCallingManager;
+    private final RetrievalStrategyRegistry strategies;
+    /** Every run's mode until agents store their own (rag-mode-setting); checked at startup. */
+    private final RagMode ragMode;
 
     public AgentRuntimeFactory(AgentMapper agentMapper, KnowledgeBaseMapper knowledgeBaseMapper,
                                ChatMessageMapper chatMessageMapper, AgentConverter agentConverter,
                                KnowledgeBaseConverter knowledgeBaseConverter, ChatMessageConverter chatMessageConverter,
                                ChatClientRegistry chatClientRegistry, ToolFacadeService toolFacadeService,
-                               GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher) {
+                               GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
+                               RagModeRegistry ragModes, RetrievalStrategyRegistry strategies,
+                               @Value("${thinkxecai.rag.mode}") String ragModeName) {
         this.agentMapper = agentMapper;
         this.knowledgeBaseMapper = knowledgeBaseMapper;
         this.chatMessageMapper = chatMessageMapper;
@@ -75,6 +89,8 @@ public class AgentRuntimeFactory {
         this.toolFacadeService = toolFacadeService;
         this.generatedMessageService = generatedMessageService;
         this.publisher = publisher;
+        this.strategies = strategies;
+        this.ragMode = ragModes.get(ragModeName);
         // Tools come only from the run's options. Spring AI's default would look a name the model made up
         // in the application context and fail the run when it is missing; here the model is told instead.
         this.toolCallingManager = ToolCallingManager.builder()
@@ -103,25 +119,31 @@ public class AgentRuntimeFactory {
         }
 
         List<KnowledgeBaseDTO> knowledgeBases = knowledgeBases(agent.getAllowedKbs());
+        RagContext ragContext = new RagContext(knowledgeBases.stream().map(KnowledgeBaseDTO::getId).toList());
+        List<ToolCallback> callbacks = new ArrayList<>(toolFacadeService.toolCallbacksFor(agent.getAllowedTools()));
+        callbacks.addAll(ragMode.retrievalTools(ragContext));
         // Each call records why it failed, if it did, to be stored with its result (ADR 064).
-        ToolOutcomes outcomes = new ToolOutcomes(toolFacadeService.toolCallbacksFor(agent.getAllowedTools()));
+        ToolOutcomes outcomes = new ToolOutcomes(callbacks);
         ToolCallingChatOptions options = ToolCallingChatOptions.builder()
                 .toolCallbacks(outcomes.callbacks())
-                // Always set, also when empty: Spring AI refuses to call KnowledgeTool without it (ADR 029).
-                .toolContext(Map.of(KnowledgeTool.ALLOWED_KB_IDS,
-                        knowledgeBases.stream().map(kb -> kb.getId().toString()).toList()))
                 // Request options replace the client's defaults, so this is set again here (ADR 040).
                 .internalToolExecutionEnabled(false)
                 .build();
+        FixedRetrieval fixedRetrieval = ragMode.plan(ragContext).map(plan -> {
+            RetrievalStrategy strategy = strategies.get(plan.strategy());
+            return (FixedRetrieval) query -> strategy.retrieve(
+                    new RetrievalRequest(query, ragContext.knowledgeBaseIds(), MetadataFilter.NONE, plan.k()));
+        }).orElse(null);
 
         int messageLength = agent.getChatOptions().getMessageLength();
-        SystemMessage systemMessage = RuntimeInstructions.systemMessage(agent.getSystemPrompt(), knowledgeBases);
+        SystemMessage systemMessage = RuntimeInstructions.systemMessage(agent.getSystemPrompt(), knowledgeBases,
+                ragMode.guidance(ragContext));
         ChatMemory memory = AgentMemoryWindow.create(sessionId.toString(), systemMessage,
                 MemoryMessages.toSpringAi(MemorySanitizer.sanitize(storedTurn(sessionId, triggerId, messageLength))),
                 messageLength);
 
         return new AgentRuntime(agentId, sessionId, chatClient, memory, options, toolCallingManager, outcomes,
-                generatedMessageService, publisher);
+                generatedMessageService, publisher, fixedRetrieval);
     }
 
     /**

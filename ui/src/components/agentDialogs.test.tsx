@@ -177,9 +177,7 @@ describe('creating an agent', () => {
     await userEvent.type(within(dialog).getByLabelText('Name'), 'Mailer')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Tools' }))
     expect(
-      within(dialog).getByText(
-        'Every agent also has: Knowledge search, Sample city, Date, Sample weather.',
-      ),
+      within(dialog).getByText('Every agent also has: Sample city, Date, Sample weather.'),
     ).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('combobox'))
     // only what can be chosen: a tool every agent has is not an option

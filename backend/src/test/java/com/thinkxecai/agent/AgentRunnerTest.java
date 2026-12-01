@@ -1,10 +1,8 @@
 package com.thinkxecai.agent;
 
 import com.thinkxecai.agent.model.ChatClientRegistry;
-import com.thinkxecai.agent.tool.KnowledgeTool;
 import com.thinkxecai.agent.tool.TerminateTool;
 import com.thinkxecai.model.vo.ChatMessageVO;
-import com.thinkxecai.service.RagService;
 import com.thinkxecai.service.ServiceTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +14,7 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -59,8 +58,9 @@ class AgentRunnerTest extends ServiceTestSupport {
     @MockitoBean
     private GeneratedMessagePublisher publisher;
 
+    /** Naive's fixed retrieval embeds the question of an agent with knowledge bases; never the real Ollama here. */
     @MockitoBean
-    private RagService ragService;
+    private EmbeddingModel embeddingModel;
 
     private final ScriptedChatModel model = new ScriptedChatModel();
     private UUID agent;
@@ -69,6 +69,9 @@ class AgentRunnerTest extends ServiceTestSupport {
     @BeforeEach
     void agentAndSession() {
         when(chatClientRegistry.get(MODEL)).thenReturn(ChatClient.builder(model).build());
+        float[] query = new float[1024];
+        query[0] = 1f;
+        when(embeddingModel.embed(anyString())).thenReturn(query);
         agent = insertAgent("Helper");
         session = insertChatSession(agent, "chat");
     }
@@ -448,8 +451,6 @@ class AgentRunnerTest extends ServiceTestSupport {
 
         assertThat(lastContent()).isEqualTo("Hi");
         assertThat(prompt(0).getInstructions().get(0).getText()).contains("- " + kept + ": Kept").doesNotContain(deleted.toString());
-        assertThat(prompt(0).getOptions()).isInstanceOfSatisfying(ToolCallingChatOptions.class, options ->
-                assertThat(options.getToolContext()).containsEntry(KnowledgeTool.ALLOWED_KB_IDS, List.of(kept.toString())));
     }
 
     @Test
@@ -493,34 +494,11 @@ class AgentRunnerTest extends ServiceTestSupport {
         assertThat(prompt(0).getOptions()).isInstanceOfSatisfying(ToolCallingChatOptions.class, options -> {
             assertThat(options.getInternalToolExecutionEnabled()).isFalse();
             assertThat(options.getToolCallbacks()).extracting(callback -> callback.getToolDefinition().name())
-                    .contains("KnowledgeTool", "terminate", "getCity", "getDate", "weather", "databaseQuery")
-                    .doesNotContain("sendEmail");
+                    .contains("terminate", "getCity", "getDate", "weather", "databaseQuery")
+                    .doesNotContain("sendEmail", "KnowledgeTool");
             assertThat(options.getTemperature()).isNull();
             assertThat(options.getTopP()).isNull();
         });
-    }
-
-    @Test
-    void knowledgeSearchIsLimitedToTheAgentsKnowledgeBases() {
-        UUID allowed = insertKnowledgeBase("Allowed");
-        UUID other = insertKnowledgeBase("Other");
-        jdbcTemplate.update("UPDATE agent SET allowed_kbs = ?::jsonb WHERE id = ?", "[\"" + allowed + "\"]", agent);
-        when(ragService.search(allowed, "setup")).thenReturn(List.of("Install with npm."));
-        userSays("How do I set it up?");
-        model.thenCall("", call("k1", "KnowledgeTool", "{\"kbsId\":\"" + allowed + "\",\"query\":\"setup\"}"),
-                        call("k2", "KnowledgeTool", "{\"kbsId\":\"" + other + "\",\"query\":\"setup\"}"))
-                .thenReply("Install with npm.");
-
-        runner.run(agent, session, lastQuestion, NOT_STOPPED);
-
-        List<String> results = jdbcTemplate.queryForList("SELECT content FROM chat_message WHERE session_id = ? "
-                + "AND role = 'tool' ORDER BY created_at", String.class, session);
-        // Spring AI serializes a tool's String result as JSON; that is what the model saw and what is stored.
-        assertThat(results.get(0)).isEqualTo("\"Install with npm.\"");
-        assertThat(results.get(1)).contains("is not available");
-        assertThat(failures()).containsExactly(null, "REFUSED");
-        verify(ragService).search(allowed, "setup");
-        verify(ragService, never()).search(eq(other), anyString());
     }
 
     @Test
@@ -566,7 +544,8 @@ class AgentRunnerTest extends ServiceTestSupport {
 
         runner.run(agent, session, lastQuestion, NOT_STOPPED);
 
-        assertThat(failures()).containsExactly("UNKNOWN_TOOL", null, "INVALID_ARGUMENTS", "INVALID_ARGUMENTS");
+        // KnowledgeTool is no longer a tool (ADR 070): a call to it is an unknown tool like any other
+        assertThat(failures()).containsExactly("UNKNOWN_TOOL", null, "INVALID_ARGUMENTS", "UNKNOWN_TOOL");
         List<String> ids = jdbcTemplate.queryForList("SELECT metadata->'toolResponse'->>'id' FROM chat_message "
                 + "WHERE session_id = ? AND role = 'tool' ORDER BY created_at", String.class, session);
         assertThat(ids).containsExactly("a", "b", "c", "d");

@@ -1,5 +1,8 @@
 package com.thinkxecai.agent;
 
+import com.thinkxecai.mapper.ChunkMapper;
+import com.thinkxecai.model.entity.ChunkEntity;
+import com.thinkxecai.service.EmbeddingService;
 import com.thinkxecai.service.ServiceTestSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -23,7 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * and {@code THINKXECAI_QWEN_API_KEY}; costs about 20 requests). Each run uses the fixed sample tools,
  * so the answers are checked only for their shape: tool calls with ids answered by tool rows, and a final
  * plain answer. The session that switches models checks that one model accepts a history the other wrote:
- * each model's tool-call ids and history are rebuilt from the database. Gemini is no longer run here: its
+ * each model's tool-call ids and history are rebuilt from the database. The Naive runs also need Ollama with
+ * bge-m3 (the question is embedded for the fixed retrieval). Gemini is no longer run here: its
  * free tier answered too slowly to test (ADR 050). Rows are logged, since only a real run shows how
  * each model splits the work.
  */
@@ -35,10 +39,54 @@ class AgentRunExternalTest extends ServiceTestSupport {
 
     private static final Logger log = LoggerFactory.getLogger(AgentRunExternalTest.class);
     private static final Set<String> NOTICES = Set.of(AgentNotices.MODEL_FAILED, AgentNotices.AGENT_GONE,
-            AgentNotices.MODEL_UNAVAILABLE, AgentNotices.BUSY, AgentNotices.UNEXPECTED, AgentNotices.MAX_STEPS);
+            AgentNotices.MODEL_UNAVAILABLE, AgentNotices.BUSY, AgentNotices.UNEXPECTED, AgentNotices.MAX_STEPS,
+            AgentNotices.KNOWLEDGE_UNAVAILABLE);
 
     @Autowired
     private AgentRunner runner;
+
+    @Autowired
+    private EmbeddingService embeddingService;
+
+    @Autowired
+    private ChunkMapper chunkMapper;
+
+    /**
+     * Naive (ADR 069, 070): the section attached to the question is a fact the model cannot know, and the
+     * session's history holds a version 1 KnowledgeTool call and result, which no run offers any more.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"deepseek-chat", "qwen3.8-flash"})
+    void aNaiveAgentAnswersFromTheAttachedSectionAfterAVersion1History(String model) {
+        UUID agent = agentOn(model);
+        UUID kb = insertKnowledgeBase("Ops notes");
+        UUID doc = insertDocument(kb, "staging.md");
+        String title = "Staging server port";
+        chunkMapper.insert(ChunkEntity.builder().kbId(kb).docId(doc).title(title)
+                .content("The staging server listens on port 7341.")
+                .embedding(embeddingService.embed(List.of(title)).get(0)).build());
+        jdbcTemplate.update("UPDATE agent SET allowed_kbs = ?::jsonb WHERE id = ?", "[\"" + kb + "\"]", agent);
+        UUID session = insertChatSession(agent, "external");
+        say(session, "What do the ops notes say about backups?");
+        jdbcTemplate.update("INSERT INTO chat_message (session_id, role, content, metadata) VALUES (?, 'assistant', '', "
+                + "?::jsonb)", session, "{\"toolCalls\":[{\"id\":\"v1\",\"type\":\"function\",\"name\":\"KnowledgeTool\","
+                + "\"arguments\":\"{\\\"kbsId\\\":\\\"" + kb + "\\\",\\\"query\\\":\\\"backups\\\"}\"}]}");
+        jdbcTemplate.update("INSERT INTO chat_message (session_id, role, content, metadata) VALUES (?, 'tool', ?, ?::jsonb)",
+                session, "\"No matching content found.\"", "{\"toolResponse\":{\"id\":\"v1\",\"name\":\"KnowledgeTool\","
+                        + "\"responseData\":\"\\\"No matching content found.\\\"\"}}");
+        jdbcTemplate.update("INSERT INTO chat_message (session_id, role, content) VALUES (?, 'assistant', ?)",
+                session, "The notes say nothing about backups.");
+
+        UUID question = say(session, "Which port does the staging server listen on?");
+        runner.run(agent, session, question, NOT_STOPPED);
+
+        List<Map<String, Object>> rows = rows(session);
+        log("naive " + model, rows);
+        assertToolRowsAnswerEarlierCalls(rows);
+        assertEndsWithAnAnswer(rows);
+        assertThat(rows).filteredOn(row -> "assistant".equals(row.get("role")))
+                .extracting(row -> (String) row.get("content")).last().asString().contains("7341");
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"deepseek-chat", "qwen3.8-flash"})

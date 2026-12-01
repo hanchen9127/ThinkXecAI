@@ -1,0 +1,31 @@
+package com.thinkxecai.rag.mode;
+
+import org.springframework.ai.tool.ToolCallback;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * How an agent gets knowledge in a run (ADR 070). Each implementation is a Spring bean, found by
+ * {@link RagModeRegistry} under the name it gives; the registered names are the valid modes, so a new mode
+ * is one new bean and needs no change to the runtime.
+ */
+public interface RagMode {
+
+    /** Upper case, unique among modes, for example {@code "NAIVE"}. */
+    String name();
+
+    /** The strategy names this mode may plan with; startup fails when one is not registered. */
+    Set<String> strategies();
+
+    /** A fixed retrieval before the first Think, or none. */
+    Optional<RetrievalPlan> plan(RagContext context);
+
+    /** Tools that let the model retrieve by itself; none for a fixed pipeline. */
+    List<ToolCallback> retrievalTools(RagContext context);
+
+    /** The mode's part of the runtime instructions, after the knowledge-base list; empty for none. */
+    String guidance(RagContext context);
+
+}
