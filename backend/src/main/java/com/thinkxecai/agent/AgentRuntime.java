@@ -4,6 +4,8 @@ import com.thinkxecai.agent.tool.TerminateTool;
 import com.thinkxecai.model.ToolFailureKind;
 import com.thinkxecai.model.dto.ChatMessageDTO;
 import com.thinkxecai.model.vo.ChatMessageVO;
+import com.thinkxecai.rag.mode.RetrievedContext;
+import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import com.thinkxecai.service.GeneratedMessageService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -11,6 +13,7 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -19,6 +22,7 @@ import org.springframework.ai.model.tool.ToolCallingManager;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -28,6 +32,8 @@ import java.util.function.BooleanSupplier;
  * a reply asks for no tool, when {@code terminate} was called, after {@link AgentLimits#MAX_STEPS}
  * steps, or when a stop was requested (checked before each Think and each Execute, so a model call or
  * tool already running finishes first; ADR 060). Spring AI never runs tools itself here (ADR 040): the loop does, so every step is saved.
+ * Before the loop, the run makes its RAG mode's fixed retrieval, if any, and attaches the sections to its
+ * in-memory copy of the question (ADR 069, 070); that is not a step.
  * <p>
  * Each saved message is handed to the {@link GeneratedMessagePublisher}; whatever delivery does, the
  * run goes on (ISSUE-007). Built by {@link AgentRuntimeFactory}, run once by {@link AgentRunner}.
@@ -55,10 +61,13 @@ public class AgentRuntime {
     private AgentState state = AgentState.IDLE;
     /** Set when {@code terminate} came without text: the next call offers no tools, so its reply is text (ADR 045). */
     private boolean answerOnly;
+    /** The mode's retrieval before the first Think; null when the mode plans none. */
+    private final FixedRetrieval fixedRetrieval;
 
     AgentRuntime(UUID agentId, UUID sessionId, ChatClient chatClient, ChatMemory memory,
                  ToolCallingChatOptions options, ToolCallingManager toolCallingManager, ToolOutcomes outcomes,
-                 GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher) {
+                 GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
+                 FixedRetrieval fixedRetrieval) {
         this.agentId = agentId;
         this.sessionId = sessionId;
         this.chatClient = chatClient;
@@ -68,6 +77,7 @@ public class AgentRuntime {
         this.outcomes = outcomes;
         this.generatedMessageService = generatedMessageService;
         this.publisher = publisher;
+        this.fixedRetrieval = fixedRetrieval;
     }
 
     public AgentState state() {
@@ -84,6 +94,13 @@ public class AgentRuntime {
             throw new IllegalStateException("An agent runtime runs once");
         }
         try {
+            if (fixedRetrieval != null) {
+                // A queued run that was stopped makes no retrieval; a stop during it is seen before the first Think.
+                if (stopRequested.getAsBoolean()) {
+                    return stopped(1);
+                }
+                attachRetrievedContext();
+            }
             for (int step = 1; step <= AgentLimits.MAX_STEPS; step++) {
                 if (stopRequested.getAsBoolean()) {
                     return stopped(step);
@@ -116,6 +133,37 @@ public class AgentRuntime {
         log.info("Agent {} in session {} stopped before step {} went on", agentId, sessionId, step);
         moveTo(AgentState.FINISHED, step);
         return Outcome.STOPPED;
+    }
+
+    /**
+     * Retrieves with the question this run answers, the last user message in memory (ADR 046 puts it last),
+     * and replaces that message in memory by a copy with the sections attached; the stored row is not
+     * touched. A failure ends the run with its notice: no other results replace it (ADR 070). That includes
+     * results the block cannot be built from (none at all, a section without content): a strategy is plugged
+     * in without runtime changes, so its mistakes are retrieval failures, not unexpected errors.
+     */
+    private void attachRetrievedContext() {
+        List<Message> messages = new ArrayList<>(conversation());
+        int last = messages.size() - 1;
+        while (last >= 0 && !(messages.get(last) instanceof UserMessage)) {
+            last--;
+        }
+        if (last < 0) {
+            return;
+        }
+        UserMessage question = (UserMessage) messages.get(last);
+        String withContext;
+        try {
+            List<RetrievedChunk> chunks = Objects.requireNonNull(fixedRetrieval.retrieve(question.getText()),
+                    "The retrieval strategy returned no list");
+            withContext = RetrievedContext.attach(question.getText(), chunks);
+            log.debug("Agent {} in session {}: {} sections attached to the question", agentId, sessionId, chunks.size());
+        } catch (RuntimeException e) {
+            throw new AgentRunFailure(AgentNotices.KNOWLEDGE_UNAVAILABLE, "Fixed retrieval failed", e);
+        }
+        messages.set(last, question.mutate().text(withContext).build());
+        memory.clear(conversationId());
+        memory.add(conversationId(), messages);
     }
 
     /** Calls the model and saves its reply, with every tool call given an id first. */

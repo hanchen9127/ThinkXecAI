@@ -25,13 +25,24 @@
         SET LOCAL hnsw.iterative_scan = strict_order
     </update>
 
-    <!-- <-> is pgvector's L2 distance; it matches the vector_l2_ops HNSW index. -->
-    <select id="searchSimilar" resultType="com.thinkxecai.model.entity.ChunkEntity">
-        SELECT <include refid="columnsWithoutEmbedding"/>
-        FROM chunk_bge_m3
-        WHERE kb_id = #{kbId}
-        ORDER BY embedding &lt;-&gt; #{queryEmbedding}::vector
-        LIMIT #{limit}
+    <!--
+        <-> is pgvector's L2 distance; it matches the vector_l2_ops HNSW index. The nearest chunks are
+        chosen in the inner query alone, ordered by the distance only (no second sort key, which would stop
+        the index being used), and the names are joined to those few rows afterwards.
+    -->
+    <select id="searchSimilar" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
+        SELECT nearest.id, nearest.kb_id, nearest.doc_id, nearest.title, nearest.content,
+               d.name AS document_name, kb.name AS kb_name
+        FROM (
+            SELECT id, kb_id, doc_id, title, content, embedding &lt;-&gt; #{queryEmbedding}::vector AS distance
+            FROM chunk_bge_m3
+            WHERE kb_id = ANY(#{kbIds})
+            ORDER BY embedding &lt;-&gt; #{queryEmbedding}::vector
+            LIMIT #{limit}
+        ) nearest
+        JOIN document d ON d.id = nearest.doc_id
+        JOIN knowledge_base kb ON kb.id = nearest.kb_id
+        ORDER BY nearest.distance
     </select>
 
 </mapper>

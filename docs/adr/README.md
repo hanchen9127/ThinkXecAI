@@ -77,5 +77,7 @@ Short records of the important decisions in ThinkXecAI: the problem, the options
 | ADR | Decision | Date |
 |---|---|---|
 | [068](v2/adr068_schema_migrations_flyway.md) | Schema changes are Flyway migrations applied at backend startup: the three v1 scripts become `V1`–`V3` unchanged, later changes are new scripts, an applied script is never edited, an existing v1 database is baselined at `V3` automatically after a check that it is complete, and `db/init` is removed | 2026-11-28 |
+| [069](v2/adr069_fixed_retrieval_with_the_question.md) | A fixed retrieval's results are attached to the run's in-memory copy of the question as a numbered "Retrieved context" block (title, document, knowledge base, content), never stored; no knowledge bases means no search, no match is said; the knowledge-base list stays in the one system message with guidance to use the attached sections | 2026-11-30 |
+| [070](v2/adr070_retrieval_strategies_and_rag_modes.md) | Retrieval strategies and RAG modes are two startup-checked registries; Naive searches all of an agent's knowledge bases as one ranking, top 3, before the first Think; `KnowledgeTool` is no longer offered or listed; a failing retrieval ends the run with a notice | 2026-11-30 |
 
 New ADRs follow the format in these files: Status, Context, Options considered, Decision, Trade-offs. A changed decision gets a new ADR that supersedes the old one.

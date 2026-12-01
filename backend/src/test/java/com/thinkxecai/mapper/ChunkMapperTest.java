@@ -1,6 +1,7 @@
 package com.thinkxecai.mapper;
 
 import com.thinkxecai.model.entity.ChunkEntity;
+import com.thinkxecai.model.entity.ChunkMatchEntity;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -47,10 +48,9 @@ class ChunkMapperTest extends MapperTestSupport {
         // L2 distances to the query: e2 = 0.54, e3 = 1.14, e4 = 1.37, e0 = e1 = 1.51.
         float[] query = vector(2, 1.0f, 3, 0.5f, 4, 0.2f);
 
-        List<ChunkEntity> results = mapper.searchSimilar(kb, query, 3);
+        List<ChunkMatchEntity> results = mapper.searchSimilar(new UUID[]{kb}, query, 3);
 
-        assertThat(results).extracting(ChunkEntity::getTitle).containsExactly("e2", "e3", "e4");
-        assertThat(results).allSatisfy(chunk -> assertThat(chunk.getEmbedding()).isNull());
+        assertThat(results).extracting(ChunkMatchEntity::getTitle).containsExactly("e2", "e3", "e4");
     }
 
     @Test
@@ -61,14 +61,41 @@ class ChunkMapperTest extends MapperTestSupport {
         // An exact match for the query, but in a different knowledge base.
         insert(otherKb, insertDocument(otherKb, "theirs.md"), "theirs", "theirs", unit(7));
 
-        List<ChunkEntity> results = mapper.searchSimilar(kb, unit(7), 3);
+        List<ChunkMatchEntity> results = mapper.searchSimilar(new UUID[]{kb}, unit(7), 3);
 
-        assertThat(results).extracting(ChunkEntity::getTitle).containsExactly("mine");
+        assertThat(results).extracting(ChunkMatchEntity::getTitle).containsExactly("mine");
     }
 
     @Test
     void searchSimilarOnAnEmptyKnowledgeBaseReturnsNothing() {
-        assertThat(mapper.searchSimilar(insertKnowledgeBase("empty"), unit(0), 3)).isEmpty();
+        assertThat(mapper.searchSimilar(new UUID[]{insertKnowledgeBase("empty")}, unit(0), 3)).isEmpty();
+    }
+
+    @Test
+    void searchSimilarRanksSeveralKnowledgeBasesAsOneListWithTheirNames() {
+        UUID first = insertKnowledgeBase("First");
+        UUID second = insertKnowledgeBase("Second");
+        UUID firstDoc = insertDocument(first, "first.md");
+        UUID secondDoc = insertDocument(second, "second.md");
+        insert(first, firstDoc, "far", "far", vector(0, 0.6f, 1, 0.8f));
+        insert(second, secondDoc, "near", "near", vector(0, 1.0f));
+        insert(second, secondDoc, "middle", "middle", vector(0, 0.8f, 1, 0.6f));
+
+        List<ChunkMatchEntity> results = mapper.searchSimilar(new UUID[]{first, second}, unit(0), 2);
+
+        assertThat(results).extracting(ChunkMatchEntity::getTitle).containsExactly("near", "middle");
+        assertThat(results.get(0).getKbId()).isEqualTo(second);
+        assertThat(results.get(0).getDocId()).isEqualTo(secondDoc);
+        assertThat(results.get(0).getKbName()).isEqualTo("Second");
+        assertThat(results.get(0).getDocumentName()).isEqualTo("second.md");
+    }
+
+    @Test
+    void searchSimilarWithNoKnowledgeBasesReturnsNothing() {
+        UUID kb = insertKnowledgeBase("kb");
+        insert(kb, insertDocument(kb, "doc.md"), "e0", "e0", unit(0));
+
+        assertThat(mapper.searchSimilar(new UUID[0], unit(0), 3)).isEmpty();
     }
 
     @Test

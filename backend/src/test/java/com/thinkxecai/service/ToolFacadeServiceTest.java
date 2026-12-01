@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.tuple;
 class ToolFacadeServiceTest extends ServiceTestSupport {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final List<String> FIXED_METHODS = List.of("KnowledgeTool", "getCity", "getDate", "terminate", "weather");
+    private static final List<String> FIXED_METHODS = List.of("getCity", "getDate", "terminate", "weather");
 
     @Autowired
     private ToolFacadeService service;
@@ -29,11 +29,11 @@ class ToolFacadeServiceTest extends ServiceTestSupport {
     @Test
     void theApplicationHasTheSpecifiedFixedAndOptionalTools() {
         assertThat(service.listFixedTools()).extracting(ToolVO::getName)
-                .containsExactly("KnowledgeTool", "cityTool", "dateTool", "terminate", "weatherTool");
+                .containsExactly("cityTool", "dateTool", "terminate", "weatherTool");
         assertThat(service.listOptionalTools()).extracting(ToolVO::getName)
                 .containsExactly("dataBaseTool", "emailTool");
         assertThat(service.listTools()).extracting(ToolVO::getName)
-                .containsExactly("KnowledgeTool", "cityTool", "dateTool", "weatherTool", "dataBaseTool", "emailTool");
+                .containsExactly("cityTool", "dateTool", "weatherTool", "dataBaseTool", "emailTool");
     }
 
     /** The trace names a call by what the model called, the lists by the stored name; both map to one label. */
@@ -42,7 +42,6 @@ class ToolFacadeServiceTest extends ServiceTestSupport {
         assertThat(service.listTools())
                 .extracting(ToolVO::getName, ToolVO::getCallName, ToolVO::getLabel)
                 .containsExactly(
-                        tuple("KnowledgeTool", "KnowledgeTool", "Knowledge search"),
                         tuple("cityTool", "getCity", "Sample city"),
                         tuple("dateTool", "getDate", "Date"),
                         tuple("weatherTool", "weather", "Sample weather"),
@@ -107,7 +106,10 @@ class ToolFacadeServiceTest extends ServiceTestSupport {
                 .doesNotHaveDuplicates();
     }
 
-    /** The runtime's tool context (allowed knowledge bases) must never become a model-facing argument. */
+    /**
+     * A tool method's Spring AI tool context must never become a model-facing argument. No current tool takes
+     * one; the retrieval tools of a later mode will (the agent's knowledge bases), and this guards that.
+     */
     @Test
     void noInputSchemaExposesTheToolContext() throws Exception {
         for (ToolCallback callback : service.toolCallbacksFor(List.of("emailTool", "dataBaseTool"))) {

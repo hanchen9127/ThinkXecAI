@@ -257,7 +257,7 @@ function KnowledgeSection({ draft, change }: SectionProps) {
     <Field
       id="agent-knowledge"
       label="Knowledge bases"
-      hint="The agent searches these with knowledge search."
+      hint="Searched before every answer; the nearest sections go to the model with the question."
     >
       <Select
         id="agent-knowledge"

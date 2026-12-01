@@ -51,14 +51,14 @@ describe('agent list', () => {
       'href',
       '/agent/a1',
     )
-    // the two it chose and the four every agent has, as the profile lists them (ADR 065)
-    expect(within(list).getByRole('button', { name: '6 tools' })).toHaveAttribute(
+    // the two it chose and the three every agent has, as the profile lists them (ADR 065)
+    expect(within(list).getByRole('button', { name: '5 tools' })).toHaveAttribute(
       'aria-expanded',
       'false',
     )
     expect(within(list).getByRole('button', { name: '1 knowledge base' })).toBeInTheDocument()
-    expect(within(list).getByRole('button', { name: '6 tools' })).toHaveClass('h-6')
-    expect(within(list).getByRole('button', { name: '4 tools' })).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: '5 tools' })).toHaveClass('h-6')
+    expect(within(list).getByRole('button', { name: '3 tools' })).toBeInTheDocument()
     expect(within(list).getByText('no knowledge bases')).not.toHaveAttribute('aria-expanded')
     expect(within(list).queryByRole('button', { name: 'no knowledge bases' })).toBeNull()
   })
@@ -66,7 +66,7 @@ describe('agent list', () => {
   it('opens a count into names and folds it again', async () => {
     backend()
     renderApp('/agent')
-    const tools = await within(agentList()).findByRole('button', { name: '6 tools' })
+    const tools = await within(agentList()).findByRole('button', { name: '5 tools' })
 
     await userEvent.click(tools)
 
@@ -76,7 +76,7 @@ describe('agent list', () => {
       within(names)
         .getAllByRole('listitem')
         .map((li) => li.textContent),
-    ).toEqual(['Database', 'Email', 'Knowledge search', 'Sample city', 'Date', 'Sample weather'])
+    ).toEqual(['Database', 'Email', 'Sample city', 'Date', 'Sample weather'])
 
     await userEvent.click(tools)
 
@@ -179,9 +179,7 @@ describe('agent profile', () => {
     const row = (term: string) => within(setup).getByText(term).nextElementSibling
     expect(row('Model')).toHaveTextContent('deepseek-chat')
     // chosen tools first, then every agent's, all by label (ADR 065)
-    expect(row('Tools')).toHaveTextContent(
-      'DatabaseEmailKnowledge searchSample cityDateSample weather',
-    )
+    expect(row('Tools')).toHaveTextContent('DatabaseEmailSample cityDateSample weather')
     expect(within(row('Tools') as HTMLElement).getByText('Database')).not.toHaveAttribute(
       'data-always',
     )
@@ -203,7 +201,7 @@ describe('agent profile', () => {
     expect(within(setup).getByText('Knowledge bases').nextElementSibling).toHaveTextContent('None')
     expect(within(setup).getByText('Instructions').nextElementSibling).toHaveTextContent('None')
     expect(within(setup).getByText('Tools').nextElementSibling).toHaveTextContent(
-      /^Knowledge searchSample cityDateSample weather$/,
+      /^Sample cityDateSample weather$/,
     )
   })
 
@@ -236,7 +234,7 @@ describe('agent profile', () => {
     fail = false
     await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
     const setup = screen.getByRole('region', { name: 'Setup' })
-    expect(await within(setup).findByText('Knowledge search')).toBeInTheDocument()
+    expect(await within(setup).findByText('Sample city')).toBeInTheDocument()
   })
 
   it('starts a chat with this agent chosen', async () => {

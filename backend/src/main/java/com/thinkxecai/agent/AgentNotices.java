@@ -9,6 +9,8 @@ public final class AgentNotices {
     private static final String COULD_NOT_FINISH = "The agent could not finish this request: ";
 
     public static final String MODEL_FAILED = COULD_NOT_FINISH + "the model did not respond or returned an error.";
+    /** The mode's fixed retrieval failed (ADR 070); never replaced by another strategy's results. */
+    public static final String KNOWLEDGE_UNAVAILABLE = COULD_NOT_FINISH + "knowledge search is not available.";
     public static final String AGENT_GONE = COULD_NOT_FINISH + "the agent no longer exists.";
     public static final String MODEL_UNAVAILABLE = COULD_NOT_FINISH + "the agent's model is not available.";
     public static final String BUSY = COULD_NOT_FINISH + "too many requests are being processed. Please try again.";
