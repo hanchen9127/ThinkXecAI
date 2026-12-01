@@ -106,7 +106,10 @@ class ToolFacadeServiceTest extends ServiceTestSupport {
                 .doesNotHaveDuplicates();
     }
 
-    /** The runtime's tool context (allowed knowledge bases) must never become a model-facing argument. */
+    /**
+     * A tool method's Spring AI tool context must never become a model-facing argument. No current tool takes
+     * one; the retrieval tools of a later mode will (the agent's knowledge bases), and this guards that.
+     */
     @Test
     void noInputSchemaExposesTheToolContext() throws Exception {
         for (ToolCallback callback : service.toolCallbacksFor(List.of("emailTool", "dataBaseTool"))) {
