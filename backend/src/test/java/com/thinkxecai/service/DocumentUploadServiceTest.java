@@ -129,7 +129,7 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
     @Test
     void acceptsAtMost500SectionsAndEmbedsThemInOneCall() {
         UUID kb = insertKnowledgeBase("kb");
-        // Distinct vectors away from RagServiceTest's query point: rolled-back rows stay in the HNSW index until
+        // Distinct vectors away from NaiveRetrievalTest's query point: rolled-back rows stay in the HNSW index until
         // VACUUM, and 500 copies of one vector there crowded that test's small knowledge base out of the scan.
         when(embeddingModel.embed(anyList())).thenAnswer(call -> IntStream.range(0, ((List<?>) call.getArgument(0)).size())
                 .mapToObj(i -> vector(100 + i)).toList());

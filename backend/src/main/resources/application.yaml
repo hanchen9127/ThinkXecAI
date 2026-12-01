@@ -115,7 +115,7 @@ thinkxecai:
     storage-path: ./data/documents
   # Retrieval (ADR 070). mode: the RAG mode every run uses until agents store their own; a registered mode name,
   # checked at startup. naive.k: how many sections Naive returns, ranked as one list over an agent's knowledge
-  # bases; 3 as in version 1, the measured baseline may change it.
+  # bases, 1-20 (startup refuses others); 3 as in version 1, the measured baseline may change it.
   rag:
     mode: NAIVE
     naive:

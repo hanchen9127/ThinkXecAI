@@ -23,11 +23,17 @@ public class NaiveRag implements RagMode {
             + "attached to it under \"" + RetrievedContext.HEADING + "\". Use them where they apply, and say so "
             + "when they do not contain the answer.";
 
+    /**
+     * The most sections a run may attach. Each one goes into every model call of the run, so a mistyped k (300
+     * for 3) would only show as failing model calls; refused at startup instead, with room for measuring.
+     */
+    static final int MAX_K = 20;
+
     private final int k;
 
     public NaiveRag(@Value("${thinkxecai.rag.naive.k}") int k) {
-        if (k < 1) {
-            throw new IllegalStateException("thinkxecai.rag.naive.k must be at least 1, got " + k);
+        if (k < 1 || k > MAX_K) {
+            throw new IllegalStateException("thinkxecai.rag.naive.k must be between 1 and " + MAX_K + ", got " + k);
         }
         this.k = k;
     }

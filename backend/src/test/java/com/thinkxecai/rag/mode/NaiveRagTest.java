@@ -48,7 +48,15 @@ class NaiveRagTest {
     void kBelowOneStopsStartup() {
         assertThatThrownBy(() -> new NaiveRag(0))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("thinkxecai.rag.naive.k must be at least 1, got 0");
+                .hasMessage("thinkxecai.rag.naive.k must be between 1 and 20, got 0");
+    }
+
+    @Test
+    void kAboveTwentyStopsStartup() {
+        assertThat(new NaiveRag(20).plan(WITH_KB)).contains(new RetrievalPlan("naive", 20));
+        assertThatThrownBy(() -> new NaiveRag(21))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("thinkxecai.rag.naive.k must be between 1 and 20, got 21");
     }
 
 }

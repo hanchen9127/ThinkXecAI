@@ -19,10 +19,9 @@ on the frontend, and PostgreSQL + pgvector for storage and retrieval.
 - **Think-Execute agent loop** — restores recent chat memory, calls the selected model,
   detects and manually executes tool calls, persists generated messages, and stops on
   completion, `terminate`, a 20-step cap, or when the user stops the chat's runs (between steps).
-- **Tool system** — fixed tools (terminate, city, date, weather) are
-  always available; optional tools (read-only PostgreSQL query, email through Gmail) are
-  selected per agent. SQL
-  runs in a read-only transaction with a 5-second limit and a 200-row cap; email goes only to an
+- **Tool system** — fixed tools (terminate, city, date, weather) are always available; optional
+  tools (read-only PostgreSQL query, email through Gmail) are selected per agent. SQL runs in a
+  read-only transaction with a 5-second limit and a 200-row cap; email goes only to an
   allowlist of recipients. Every tool result records whether the call succeeded, and if not, why:
   an unknown tool, wrong arguments, refused by a rule, or a tool error.
 - **Knowledge bases & RAG** — upload Markdown documents, parse them into sections, and embed

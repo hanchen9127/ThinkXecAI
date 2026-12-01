@@ -22,6 +22,7 @@ import org.springframework.ai.model.tool.ToolCallingManager;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -137,7 +138,9 @@ public class AgentRuntime {
     /**
      * Retrieves with the question this run answers, the last user message in memory (ADR 046 puts it last),
      * and replaces that message in memory by a copy with the sections attached; the stored row is not
-     * touched. A failure ends the run with its notice: no other results replace it (ADR 070).
+     * touched. A failure ends the run with its notice: no other results replace it (ADR 070). That includes
+     * results the block cannot be built from (none at all, a section without content): a strategy is plugged
+     * in without runtime changes, so its mistakes are retrieval failures, not unexpected errors.
      */
     private void attachRetrievedContext() {
         List<Message> messages = new ArrayList<>(conversation());
@@ -149,14 +152,16 @@ public class AgentRuntime {
             return;
         }
         UserMessage question = (UserMessage) messages.get(last);
-        List<RetrievedChunk> chunks;
+        String withContext;
         try {
-            chunks = fixedRetrieval.retrieve(question.getText());
+            List<RetrievedChunk> chunks = Objects.requireNonNull(fixedRetrieval.retrieve(question.getText()),
+                    "The retrieval strategy returned no list");
+            withContext = RetrievedContext.attach(question.getText(), chunks);
+            log.debug("Agent {} in session {}: {} sections attached to the question", agentId, sessionId, chunks.size());
         } catch (RuntimeException e) {
             throw new AgentRunFailure(AgentNotices.KNOWLEDGE_UNAVAILABLE, "Fixed retrieval failed", e);
         }
-        log.debug("Agent {} in session {}: {} sections attached to the question", agentId, sessionId, chunks.size());
-        messages.set(last, question.mutate().text(RetrievedContext.attach(question.getText(), chunks)).build());
+        messages.set(last, question.mutate().text(withContext).build());
         memory.clear(conversationId());
         memory.add(conversationId(), messages);
     }

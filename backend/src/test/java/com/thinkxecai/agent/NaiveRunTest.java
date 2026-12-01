@@ -4,6 +4,7 @@ import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.rag.mode.RetrievedContext;
+import com.thinkxecai.rag.retrieval.NaiveRetrieval;
 import com.thinkxecai.service.ServiceTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,7 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.util.Arrays;
 import java.util.List;
@@ -24,7 +26,9 @@ import java.util.function.BooleanSupplier;
 
 import static com.thinkxecai.agent.ScriptedChatModel.call;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -56,6 +60,9 @@ class NaiveRunTest extends ServiceTestSupport {
 
     @MockitoBean
     private EmbeddingModel embeddingModel;
+
+    @MockitoSpyBean
+    private NaiveRetrieval naiveRetrieval;
 
     private final ScriptedChatModel model = new ScriptedChatModel();
     private UUID agent;
@@ -155,6 +162,36 @@ class NaiveRunTest extends ServiceTestSupport {
                 .doesNotContain("Nearest section");
     }
 
+    // Scenario: A deleted knowledge base is not searched (the agent still lists its id, as a row deleted outside the
+    // API would leave it; the API also removes it from every agent, ADR 014)
+    @Test
+    void anAgentWhoseOnlyKnowledgeBaseWasDeletedSearchesNothing() {
+        UUID gone = knowledgeBase("Gone", "gone.md", "Gone section", "Gone.", 0.1f);
+        allow(gone);
+        jdbcTemplate.update("DELETE FROM knowledge_base WHERE id = ?", gone);
+        userSays("Hello");
+        model.thenReply("Hi");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        verify(embeddingModel, never()).embed(anyString());
+        assertThat(lastUserText(model.prompts.get(0))).isEqualTo("Hello");
+        assertThat(model.prompts.get(0).getInstructions().get(0).getText()).endsWith("You have no knowledge bases.");
+    }
+
+    // Scenario: A failing retrieval leaves its notice (a strategy's unusable result counts as a failure)
+    @Test
+    void aStrategyReturningNoListEndsTheRunWithTheKnowledgeNotice() {
+        allow(insertKnowledgeBase("Product docs"));
+        doReturn(null).when(naiveRetrieval).retrieve(any());
+        userSays("Hello");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(model.prompts).isEmpty();
+        assertThat(lastContent()).isEqualTo(AgentNotices.KNOWLEDGE_UNAVAILABLE);
+    }
+
     // Scenarios: The guidance replaces the knowledge tool instruction; The list ends with the mode's guidance
     @Test
     void theKnowledgeBaseListEndsWithNaivesGuidance() {
@@ -208,21 +245,22 @@ class NaiveRunTest extends ServiceTestSupport {
     @Test
     void onlyTheAnsweredQuestionCarriesTheContext() {
         allow(insertKnowledgeBase("Product docs"));
+        // the queued order (ADR 042): the second question was sent while the first run worked, so it is stored
+        // before the first answer; its run gets it last (ADR 046), and only it carries the context
         userSays("First question");
+        userSays("Second question");
         jdbcTemplate.update("INSERT INTO chat_message (session_id, role, content) VALUES (?, 'assistant', 'First answer')",
                 session);
-        userSays("Second question");
         model.thenReply("Second answer");
 
         runner.run(agent, session, lastQuestion, NOT_STOPPED);
 
-        List<String> users = model.prompts.get(0).getInstructions().stream()
-                .filter(message -> message.getMessageType() == MessageType.USER)
-                .map(Message::getText)
-                .toList();
-        assertThat(users).hasSize(2);
-        assertThat(users.get(0)).isEqualTo("First question");
-        assertThat(users.get(1)).startsWith("Second question\n\n" + RetrievedContext.HEADING);
+        List<Message> conversation = model.prompts.get(0).getInstructions();
+        assertThat(conversation).extracting(Message::getMessageType)
+                .containsExactly(MessageType.SYSTEM, MessageType.USER, MessageType.ASSISTANT, MessageType.USER);
+        assertThat(conversation.get(1).getText()).isEqualTo("First question");
+        assertThat(conversation.get(2).getText()).isEqualTo("First answer");
+        assertThat(conversation.get(3).getText()).startsWith("Second question\n\n" + RetrievedContext.HEADING);
         verify(embeddingModel).embed("Second question");
     }
 
