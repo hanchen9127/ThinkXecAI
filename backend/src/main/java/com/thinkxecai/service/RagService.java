@@ -10,9 +10,11 @@ public interface RagService {
     List<float[]> embed(List<String> texts);
 
     /**
-     * Contents of the 3 chunks of the knowledge base whose titles are nearest to the query, nearest
-     * first; empty for an unknown knowledge base. Fewer when the knowledge base has fewer chunks, or,
-     * on a very large table, when the index scan stops at {@code hnsw.max_scan_tuples} first (ADR 024).
+     * Contents of the k chunks of the knowledge base whose titles are nearest to the query, nearest
+     * first, through {@code NaiveRetrieval}; empty for an unknown knowledge base. Fewer when the knowledge
+     * base has fewer chunks, or, on a very large table, when the index scan stops at
+     * {@code hnsw.max_scan_tuples} first (ADR 024). Only for {@code KnowledgeTool}; both go when Naive's
+     * fixed retrieval replaces the tool (ADR 070).
      */
     List<String> search(UUID kbId, String query);
 

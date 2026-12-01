@@ -1,12 +1,13 @@
 package com.thinkxecai.service.impl;
 
-import com.thinkxecai.mapper.ChunkMapper;
-import com.thinkxecai.model.entity.ChunkEntity;
+import com.thinkxecai.rag.retrieval.MetadataFilter;
+import com.thinkxecai.rag.retrieval.NaiveRetrieval;
+import com.thinkxecai.rag.retrieval.RetrievalRequest;
+import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import com.thinkxecai.service.RagService;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.UUID;
@@ -14,18 +15,18 @@ import java.util.UUID;
 @Service
 public class RagServiceImpl implements RagService {
 
-    private static final int TOP_K = 3;
-
     private final EmbeddingModel embeddingModel;
-    private final ChunkMapper chunkMapper;
-    private final TransactionTemplate readOnlyTransaction;
+    private final NaiveRetrieval naiveRetrieval;
+    private final int k;
 
-    public RagServiceImpl(EmbeddingModel embeddingModel, ChunkMapper chunkMapper,
-                          PlatformTransactionManager transactionManager) {
+    public RagServiceImpl(EmbeddingModel embeddingModel, NaiveRetrieval naiveRetrieval,
+                          @Value("${thinkxecai.rag.naive.k}") int k) {
+        if (k < 1) {
+            throw new IllegalStateException("thinkxecai.rag.naive.k must be at least 1, got " + k);
+        }
         this.embeddingModel = embeddingModel;
-        this.chunkMapper = chunkMapper;
-        this.readOnlyTransaction = new TransactionTemplate(transactionManager);
-        this.readOnlyTransaction.setReadOnly(true);
+        this.naiveRetrieval = naiveRetrieval;
+        this.k = k;
     }
 
     @Override
@@ -33,19 +34,11 @@ public class RagServiceImpl implements RagService {
         return texts.isEmpty() ? List.of() : embeddingModel.embed(texts);
     }
 
-    /**
-     * The query is embedded before the transaction starts, so no database connection is held while
-     * Ollama works. The search itself needs a transaction for the scoped strict-order setting (ADR 024).
-     */
     @Override
     public List<String> search(UUID kbId, String query) {
-        float[] queryEmbedding = embeddingModel.embed(query);
-        return readOnlyTransaction.execute(status -> {
-            chunkMapper.enableStrictOrderScan();
-            return chunkMapper.searchSimilar(kbId, queryEmbedding, TOP_K).stream()
-                    .map(ChunkEntity::getContent)
-                    .toList();
-        });
+        return naiveRetrieval.retrieve(new RetrievalRequest(query, List.of(kbId), MetadataFilter.NONE, k)).stream()
+                .map(RetrievedChunk::content)
+                .toList();
     }
 
 }

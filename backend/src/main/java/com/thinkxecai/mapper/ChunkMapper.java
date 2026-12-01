@@ -1,6 +1,7 @@
 package com.thinkxecai.mapper;
 
 import com.thinkxecai.model.entity.ChunkEntity;
+import com.thinkxecai.model.entity.ChunkMatchEntity;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
@@ -28,11 +29,12 @@ public interface ChunkMapper {
     void enableStrictOrderScan();
 
     /**
-     * The {@code limit} chunks of one knowledge base closest to {@code queryEmbedding} by L2
-     * distance, nearest first. Returned without embeddings: retrieval only needs the text.
+     * The {@code limit} chunks of the given knowledge bases closest to {@code queryEmbedding} by L2
+     * distance, as one list, nearest first, with their document and knowledge-base names. An empty array
+     * matches nothing. Bound as one uuid[] parameter.
      */
-    List<ChunkEntity> searchSimilar(@Param("kbId") UUID kbId,
-                                    @Param("queryEmbedding") float[] queryEmbedding,
-                                    @Param("limit") int limit);
+    List<ChunkMatchEntity> searchSimilar(@Param("kbIds") UUID[] kbIds,
+                                         @Param("queryEmbedding") float[] queryEmbedding,
+                                         @Param("limit") int limit);
 
 }
