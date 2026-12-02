@@ -49,7 +49,8 @@ class OpenApiExportTest {
             Map.entry("/api/documents/{documentId}", List.of("delete", "patch")),
             Map.entry("/api/documents/kb/{kbId}", List.of("get")),
             Map.entry("/api/documents/upload", List.of("post")),
-            Map.entry("/api/tools", List.of("get"))));
+            Map.entry("/api/tools", List.of("get")),
+            Map.entry("/api/rag-modes", List.of("get"))));
 
     @Autowired
     private MockMvc mockMvc;
@@ -105,6 +106,13 @@ class OpenApiExportTest {
         JsonNode tool = schema("ToolVO");
         assertThat(names(tool.get("required"))).containsExactlyInAnyOrder("name", "callName", "label", "description", "type");
         assertThat(names(tool.at("/properties/type/enum"))).containsExactly("FIXED", "OPTIONAL");
+
+        // A mode name is any registered name, so it is a plain string, never an enum (ADR 071).
+        assertThat(agent.at("/properties/ragMode/type").asText()).isEqualTo("string");
+        assertThat(agent.at("/properties/ragMode/enum").isMissingNode()).isTrue();
+        JsonNode ragMode = schema("RagModeVO");
+        assertThat(names(ragMode.get("required"))).containsExactlyInAnyOrder("name", "label", "description", "isDefault");
+        assertThat(ragMode.at("/properties/isDefault/type").asText()).isEqualTo("boolean");
     }
 
     @Test

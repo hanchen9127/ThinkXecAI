@@ -22,6 +22,14 @@ class NaiveRagTest {
         assertThat(naive.plan(WITH_KB)).contains(new RetrievalPlan("naive", 3));
     }
 
+    /** The texts of the rag-modes spec, as the agent form shows them (ADR 071). */
+    @Test
+    void itDescribesItselfForTheModeList() {
+        assertThat(naive.label()).isEqualTo("Naive");
+        assertThat(naive.description()).isEqualTo("Searches your knowledge bases with each question, then answers.");
+        assertThat(naive.order()).isEqualTo(10);
+    }
+
     // Scenario: No knowledge bases, no retrieval
     @Test
     void anAgentWithoutKnowledgeBasesGetsNoRetrievalAndNoGuidance() {

@@ -31,6 +31,52 @@ class AgentFacadeServiceTest extends ServiceTestSupport {
         assertThat(created.getAllowedKbs()).isEmpty();
         assertThat(created.getChatOptions()).isEqualTo(ChatOptions.defaults());
         assertThat(created.getCreatedAt()).isNotNull();
+        // Scenario: A new agent without a mode is Naive
+        assertThat(created.getRagMode()).isEqualTo("NAIVE");
+    }
+
+    // Scenario: An unregistered or misspelt mode is refused
+    @Test
+    void anUnregisteredOrMisspeltModeIsRefusedAndWritesNothing() {
+        UUID id = UUID.fromString(service.createAgent(createRequest("Research")).getId());
+
+        for (String mode : List.of("AGENTIC", "naive", "")) {
+            CreateAgentRequest create = createRequest("Rejected");
+            create.setRagMode(mode);
+            UpdateAgentRequest update = new UpdateAgentRequest();
+            update.setRagMode(mode);
+            update.setName("Renamed");
+
+            assertThatThrownBy(() -> service.createAgent(create))
+                    .isInstanceOfSatisfying(BizException.class, ex -> {
+                        assertThat(ex.getCode()).isEqualTo(400);
+                        assertThat(ex.getMessage()).isEqualTo("ragMode: unknown RAG mode: " + mode);
+                    });
+            assertThatThrownBy(() -> service.updateAgent(id, update))
+                    .hasMessage("ragMode: unknown RAG mode: " + mode);
+        }
+        assertThat(countRows("agent", "name = ?", "Rejected")).isZero();
+        assertThat(service.listAgents()).filteredOn(agent -> agent.getId().equals(id.toString()))
+                .singleElement().satisfies(agent -> {
+                    assertThat(agent.getName()).isEqualTo("Research");
+                    assertThat(agent.getRagMode()).isEqualTo("NAIVE");
+                });
+    }
+
+    // Scenario: An update keeps the mode it does not send
+    @Test
+    void anUpdateKeepsTheModeItDoesNotSendAndSetsTheOneItSends() {
+        CreateAgentRequest create = createRequest("Research");
+        create.setRagMode("NAIVE");
+        UUID id = UUID.fromString(service.createAgent(create).getId());
+        jdbcTemplate.update("UPDATE agent SET rag_mode = 'STORED' WHERE id = ?", id);
+        UpdateAgentRequest rename = new UpdateAgentRequest();
+        rename.setName("Renamed");
+        UpdateAgentRequest naive = new UpdateAgentRequest();
+        naive.setRagMode("NAIVE");
+
+        assertThat(service.updateAgent(id, rename).getRagMode()).isEqualTo("STORED");
+        assertThat(service.updateAgent(id, naive).getRagMode()).isEqualTo("NAIVE");
     }
 
     @Test

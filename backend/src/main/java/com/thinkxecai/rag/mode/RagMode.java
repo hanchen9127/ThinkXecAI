@@ -16,6 +16,18 @@ public interface RagMode {
     /** Upper case, unique among modes, for example {@code "NAIVE"}. */
     String name();
 
+    /** What people read for this mode, for example {@code "Naive"}; not blank (ADR 071). */
+    String label();
+
+    /** One English line on how this mode gets knowledge, shown with its label; not blank (ADR 071). */
+    String description();
+
+    /**
+     * Where this mode is listed: lower first, from simple to advanced (Naive 10; Hybrid and Agentic are expected at
+     * 20 and 30), so a new mode picks its place without editing the others (ADR 071). Ties are listed by name.
+     */
+    int order();
+
     /** The strategy names this mode may plan with; startup fails when one is not registered. */
     Set<String> strategies();
 

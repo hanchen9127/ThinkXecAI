@@ -44,6 +44,21 @@ public class NaiveRag implements RagMode {
     }
 
     @Override
+    public String label() {
+        return "Naive";
+    }
+
+    @Override
+    public String description() {
+        return "Searches your knowledge bases with each question, then answers.";
+    }
+
+    @Override
+    public int order() {
+        return 10;
+    }
+
+    @Override
     public Set<String> strategies() {
         return Set.of(NaiveRetrieval.NAME);
     }

@@ -1,8 +1,9 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { type ApiCall, fakeApi } from '../test/fakeApi'
+import { type ApiCall, deferred, fakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
+import { RAG_MODES, TWO_RAG_MODES } from '../test/ragModes'
 import { TOOLS } from '../test/tools'
 
 const storeAnalyst = {
@@ -10,6 +11,7 @@ const storeAnalyst = {
   name: 'Store analyst',
   description: 'Answers questions about orders.',
   model: 'deepseek-chat',
+  ragMode: 'NAIVE',
   allowedTools: [],
   allowedKbs: [],
   chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
@@ -25,6 +27,7 @@ function backend(extra: Record<string, (call: ApiCall) => unknown> = {}) {
     'GET /knowledge-bases': [{ id: 'k1', name: 'Store policies' }],
     'GET /chat-sessions': [],
     'GET /tools': TOOLS,
+    'GET /rag-modes': RAG_MODES,
     'GET /chat-sessions/agent/a1': [{ id: 's1' }, { id: 's2' }],
     'POST /agents': ({ body }) => {
       const created = { ...storeAnalyst, ...(body as object), id: 'a2' }
@@ -131,6 +134,7 @@ describe('creating an agent', () => {
     expect(sent(api, 'POST')[0].body).toEqual({
       name: 'Trip planner',
       model: 'deepseek-chat',
+      ragMode: 'NAIVE',
       allowedTools: [],
       allowedKbs: [],
       chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
@@ -253,6 +257,119 @@ describe('editing an agent', () => {
     expect(alert).toHaveTextContent("Couldn't save the agent.")
     expect(alert).toHaveTextContent('allowedTools: not an optional tool: terminate.')
     expect(screen.getByRole('dialog', { name: 'Edit Store analyst' })).toBeInTheDocument()
+  })
+})
+
+describe('choosing a RAG mode (ADR 071)', () => {
+  async function openKnowledge(
+    path = '/agent',
+    open = () => screen.findByRole('button', { name: 'New agent' }),
+  ) {
+    renderApp(path)
+    await userEvent.click(await open())
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Knowledge' }))
+    return dialog
+  }
+
+  // Scenario: One registered mode is one chosen card
+  it('shows the one registered mode as a chosen card above the knowledge bases', async () => {
+    backend()
+    const dialog = await openKnowledge()
+
+    const group = within(dialog).getByRole('radiogroup', { name: 'RAG mode' })
+    const radios = within(group).getAllByRole('radio')
+    expect(radios).toHaveLength(1)
+    expect(radios[0]).toBeChecked()
+    expect(radios[0].closest('label')).toHaveTextContent(
+      'NaiveSearches your knowledge bases with each question, then answers.',
+    )
+    const knowledgeBases = within(dialog).getByLabelText('Knowledge bases')
+    expect(group.compareDocumentPosition(knowledgeBases)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    // The mode says how they are searched; the field has no hint of its own any more.
+    expect(within(dialog).queryByText(/Searched before every answer/)).toBeNull()
+  })
+
+  // Scenarios: A card is chosen by clicking it; A new agent gets the default mode
+  it('starts from the mode marked default, not the first listed, and sends the one clicked', async () => {
+    const api = backend({ 'GET /rag-modes': () => TWO_RAG_MODES })
+    const dialog = await openKnowledge()
+
+    const simple = within(dialog).getByRole('radio', { name: /^Simple/ })
+    const naive = within(dialog).getByRole('radio', { name: /^Naive/ })
+    expect(naive).toBeChecked()
+    expect(simple).not.toBeChecked()
+    await userEvent.click(within(dialog).getByText('Simple'))
+    expect(simple).toBeChecked()
+    expect(naive).not.toBeChecked()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Basics' }))
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Trip planner')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create agent' }))
+    await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
+    expect(sent(api, 'POST')[0].body).toMatchObject({ ragMode: 'SIMPLE' })
+  })
+
+  // Scenario: An unchanged mode is not sent (and a changed one is)
+  it("starts an edit from the agent's mode and sends it once changed", async () => {
+    const api = backend({ 'GET /rag-modes': () => TWO_RAG_MODES })
+    const dialog = await openKnowledge('/agent/a1', () =>
+      screen.findByRole('button', { name: 'Edit' }),
+    )
+
+    expect(within(dialog).getByRole('radio', { name: /^Naive/ })).toBeChecked()
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Simple/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(sent(api, 'PATCH')).toHaveLength(1))
+    expect(sent(api, 'PATCH')[0].body).toEqual({ ragMode: 'SIMPLE' })
+  })
+
+  it('says the modes are loading', async () => {
+    const modes = deferred<unknown>()
+    backend({ 'GET /rag-modes': () => modes.promise })
+    const dialog = await openKnowledge()
+
+    expect(within(dialog).getByText('Loading RAG modes…')).toBeInTheDocument()
+    modes.resolve(RAG_MODES)
+    expect(await within(dialog).findByRole('radio', { name: /^Naive/ })).toBeChecked()
+  })
+
+  // Scenario: The modes failed to load
+  it('says the modes failed to load and leaves the mode out, so the backend default applies', async () => {
+    const api = backend({
+      'GET /rag-modes': () => {
+        throw { code: 500, message: 'Internal server error' }
+      },
+    })
+    const dialog = await openKnowledge()
+
+    expect(await within(dialog).findByText(/^Couldn't load the RAG modes\./)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('radio')).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Basics' }))
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Trip planner')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create agent' }))
+    await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
+    expect(sent(api, 'POST')[0].body).not.toHaveProperty('ragMode')
+  })
+
+  it('says why the modes failed in an alert and loads them again on request', async () => {
+    let fail = true
+    backend({
+      'GET /rag-modes': () => {
+        if (fail) throw { code: 500, message: 'Internal server error' }
+        return RAG_MODES
+      },
+    })
+    const dialog = await openKnowledge()
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent("Couldn't load the RAG modes.")
+    fail = false
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+
+    expect(await within(dialog).findByRole('radio', { name: /^Naive/ })).toBeChecked()
+    expect(within(dialog).queryByRole('alert')).toBeNull()
   })
 })
 

@@ -22,13 +22,16 @@ services:
       timeout: 3s
       retries: 60
 
-  # The whole application (ADR 062): `docker compose --profile app up -d --build`. A plain
+  # The whole application (ADR 062): `docker compose --profile app up -d`. A plain
   # `docker compose up`, which CI runs, still starts only PostgreSQL.
+  # Both app images are built on every `up` and the containers do not restart with Docker, so they
+  # never run older code than the working tree (ADR 072).
   backend:
     profiles: [app]
     build: ./backend
+    pull_policy: build
     container_name: thinkxecai-backend
-    restart: unless-stopped
+    restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
@@ -65,8 +68,9 @@ services:
   frontend:
     profiles: [app]
     build: ./ui
+    pull_policy: build
     container_name: thinkxecai-frontend
-    restart: unless-stopped
+    restart: "no"
     depends_on:
       backend:
         condition: service_healthy

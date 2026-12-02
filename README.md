@@ -11,9 +11,15 @@ models, give them tools and knowledge bases, chat with them, and watch generated
 stream in live. It's built with Spring Boot + Spring AI on the backend, React + Ant Design
 on the frontend, and PostgreSQL + pgvector for storage and retrieval.
 
+Version 2, in progress, turns it into a workbench for comparing ways of retrieving knowledge. Each
+agent uses a RAG mode: Naive (search with the question, then answer) today, with Hybrid (keywords and
+meaning, fused and re-ranked) and Agentic (the model searches with its own tools) to come, each a new
+component behind one design. Retrieval and answers are then measured against a benchmark kept outside
+the repository, so the modes can be compared on numbers. See [Project Status](#project-status).
+
 ## Features
 
-- **Configurable agents** — name, description, system prompt, chat model, allowed tools,
+- **Configurable agents** — name, description, system prompt, chat model, RAG mode, allowed tools,
   allowed knowledge bases, and chat options (memory window; temperature and top-p are stored but not
   yet used at run time).
 - **Think-Execute agent loop** — restores recent chat memory, calls the selected model,
@@ -25,11 +31,14 @@ on the frontend, and PostgreSQL + pgvector for storage and retrieval.
   allowlist of recipients. Every tool result records whether the call succeeded, and if not, why:
   an unknown tool, wrong arguments, refused by a rule, or a tool error.
 - **Knowledge bases & RAG** — upload Markdown documents, parse them into sections, and embed
-  section titles with a local Ollama `bge-m3` model. Before an agent's first step, its question is
-  searched in all of the agent's knowledge bases at once (pgvector similarity, the 3 nearest
-  sections as one ranking), and the sections are attached to the question with their titles and
-  sources (Naive mode; the model has no search tool). If the search fails, the run ends with a
-  notice instead of answering without it.
+  section titles with a local Ollama `bge-m3` model. Each agent has a RAG mode, chosen at the top
+  of the agent form's Knowledge section; the backend lists the modes it has (`GET /api/rag-modes`),
+  and a changed mode applies from the agent's next answer. The one mode so far is Naive: before an
+  agent's first step, its question is searched in all of the agent's knowledge bases at once
+  (pgvector similarity, the 3 nearest sections as one ranking), and the sections are attached to
+  the question with their titles and sources; the model has no search tool. If the search fails,
+  the run ends with a notice instead of answering without it. The backend refuses to start while
+  an agent stores a mode it does not have.
 - **Chat history** — every user, assistant, and tool message is persisted in PostgreSQL.
 - **Live updates over SSE** — one Server-Sent Events connection per chat session streams
   generated assistant and tool messages to the frontend as they're produced.
@@ -48,7 +57,7 @@ token-by-token streaming, document formats other than Markdown, and a layout des
 |-----------|-----------------------------------------------------------------------------|
 | Backend   | Java 21, Spring Boot 3.5.16, Spring AI 1.1.8, MyBatis, PostgreSQL JDBC      |
 | AI models | Spring AI `ChatClient` over DeepSeek (`deepseek-chat`), Qwen (`qwen3.8-flash`, through its OpenAI-compatible API), and Google Gemini (`gemini-3.8-flash`) |
-| Database  | PostgreSQL 18 (`pgvector/pgvector:0.8.6-pg18`) with the `vector` extension  |
+| Database  | PostgreSQL 18 (`pgvector/pgvector:0.8.6-pg18`) with the `vector` extension; schema migrations with Flyway |
 | Embeddings| Local Ollama, model `bge-m3`, 1024-dim vectors                              |
 | Frontend  | React 19, TypeScript, Vite 8, React Router 8, Tailwind CSS 4, Ant Design 6 + `@ant-design/x-markdown` |
 | Realtime  | Server-Sent Events (SSE), one connection per chat session                   |
@@ -67,18 +76,42 @@ On Linux, two more things are needed, which Docker Desktop handles elsewhere:
   address (usually `172.17.0.1:11434`). `0.0.0.0` works too, but opens Ollama to your network.
 
 ```bash
-docker compose --profile app up -d --build
+docker compose --profile app up -d
 ```
 
-Then open http://localhost:5173. After changing the code, run the same command again; for daily
-work, the host setup below has hot reload. `docker compose --profile app down` stops it all and
-keeps the data. A plain `docker compose up` starts only PostgreSQL.
+Then open http://localhost:5173. Each run builds the backend and frontend images first, so the
+containers always run the code you have; with nothing changed the build is cached and takes seconds.
+After changing the code, run the same command again; for daily work, the host setup below has hot
+reload. `docker compose --profile app down` stops it all and keeps the data. The app containers do not
+come back by themselves after Docker or the machine restarts (PostgreSQL does): run the command again.
+A plain `docker compose up` starts only PostgreSQL.
 
 ## Project Status
 
-Version 1.0.0: every phase below is done, and the whole system was verified end to end against
-a real model. See [CHANGELOG.md](CHANGELOG.md) for what the release contains and
-[docs/adr/](docs/adr/README.md) for the decisions behind it.
+Version 1.0.0 was released on 2026-11-09. Version 2 is in progress on top of it, in the order
+**measure first, then improve**: run the existing search as the Naive baseline behind an extensible
+design, measure it, then add Hybrid and Agentic and measure each against it. See
+[CHANGELOG.md](CHANGELOG.md) for what 1.0.0 contains and [docs/adr/](docs/adr/README.md) for the
+decisions behind both versions (ADR 001–067 for version 1, from ADR 068 for version 2).
+
+### Version 2 (in progress)
+
+- [ ] Phase 15 — Foundation
+  - [x] Schema changes as Flyway migrations, applied at startup; a version 1 database keeps its data (ADR 068)
+  - [x] Retrieval strategies and RAG modes as registries, with Naive as the first of each; retrieved
+    sections attached to the question instead of a search tool (ADR 069, 070)
+  - [x] A RAG mode per agent, chosen in the agent form; `GET /rag-modes` (ADR 071)
+  - [ ] Document front matter as metadata, a run clock, a log of every retrieval, token usage, and
+    temperature and top-p applied
+- [ ] Phase 16 — Benchmark import, retrieval evaluation, and the measured Naive baseline
+- [ ] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters
+- [ ] Phase 18 — Agentic: the model searches with its own tools, plus typed read-only data tools
+- [ ] Phase 19 — Answer, trajectory, and multi-turn evaluation
+- [ ] Phase 20 — Feedback from real chats, a comparison of the three modes, release 2.0.0
+
+### Version 1.0.0 (released)
+
+Every phase below is done, and the whole system was verified end to end against a real model.
 
 - [x] Phase 1 — Repository baseline (`docker-compose.yml`, `backend/`, `ui/`)
 - [x] Phase 2 — Database schema (core tables + sample e-commerce data; Flyway migrations since ADR 068)
@@ -259,8 +292,10 @@ knowledge bases, fail while Ollama is not running.
 
 The icon rail on the left switches between three lists:
 
-- **Agents** — New agent opens a dialog with sections (basics, model, tools, knowledge bases, chat
-  options). Clicking an agent opens its profile; Start chat begins a chat with it.
+- **Agents** — New agent opens a dialog with sections (basics, model, tools, knowledge, chat
+  options). Knowledge starts with the RAG mode, one card per mode the backend has, the default
+  already chosen; the knowledge bases it searches follow. Clicking an agent opens its profile, which
+  shows its mode after its model; Start chat begins a chat with it.
 - **Knowledge bases** — create one, then drop Markdown files (`.md` / `.markdown`, up to 1 MB)
   onto its page. A file waits in the list while its sections are indexed. Deleting a knowledge base
   removes it from every agent that used it, and the dialog names those agents first.
@@ -327,6 +362,7 @@ Timestamps (`createdAt`, `updatedAt`) are UTC, written without an offset (`2026-
 | Knowledge bases | `GET/POST /knowledge-bases`, `PATCH/DELETE /knowledge-bases/{knowledgeBaseId}` |
 | Documents       | `GET/POST /documents`, `GET /documents/kb/{kbId}`, `POST /documents/upload`, `PATCH/DELETE /documents/{documentId}` |
 | Tools           | `GET /tools` |
+| RAG modes       | `GET /rag-modes` |
 
 `POST /documents/upload` takes a `multipart/form-data` form with `kbId` and one `file`: a UTF-8
 Markdown file (`.md` or `.markdown`, at most 1 MB, no NUL characters) with at least one and at most 500
@@ -339,7 +375,10 @@ as the chunk. The upload either fully succeeds or leaves no document, chunk, or 
 `allowedTools` may only name optional tools (`dataBaseTool`, `emailTool`), and anything else is
 rejected with `400`. A stored tool message's `metadata.toolResponse.failure` is `null` on success, or
 `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `REFUSED`, or `TOOL_ERROR`. `POST /chat-sessions/{id}/stop` answers
-`true` when the chat had a run to stop. Outside `/api`,
+`true` when the chat had a run to stop. `GET /rag-modes` lists the RAG modes the backend has, in the
+order to offer them, as `{ name, label, description, isDefault }`. An agent's `ragMode` must be one of
+those names, spelled exactly (`NAIVE`), or the request is rejected with `400`; an agent created without
+one gets the mode marked `isDefault`. Outside `/api`,
 `GET /health` and `GET /sse-test` return plain text `ok`.
 
 Live agent output streams from `GET /sse/connect/{chatSessionId}` (`text/event-stream`):

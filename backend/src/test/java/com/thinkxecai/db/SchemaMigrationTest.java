@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -152,6 +153,28 @@ class SchemaMigrationTest {
                 "SELECT name FROM knowledge_base WHERE id = ?", String.class, knowledgeBase)).isEqualTo("kept");
         assertThat(throwawayJdbc.queryForObject(
                 "SELECT agent_id FROM chat_session WHERE id = ?", UUID.class, session)).isEqualTo(agent);
+    }
+
+    // Scenario: An agent from before the change (ADR 071)
+    @Test
+    void agentsStoredBeforeTheModeColumnBecomeNaiveAndKeepTheirSettings() {
+        buildAsVersion1DidWithDbInit(V1_SCRIPTS);
+        UUID agent = throwawayJdbc.queryForObject("""
+                INSERT INTO agent (name, model, allowed_tools, chat_options)
+                VALUES ('kept', 'qwen3.8-flash', '["emailTool"]',
+                        '{"temperature": 0.2, "topP": 0.9, "messageLength": 30}')
+                RETURNING id""", UUID.class);
+
+        flyway().migrate();
+
+        Map<String, Object> row = throwawayJdbc.queryForMap(
+                "SELECT name, model, rag_mode, allowed_tools::text AS tools, chat_options->>'messageLength' AS length "
+                        + "FROM agent WHERE id = ?", agent);
+        assertThat(row).containsEntry("rag_mode", "NAIVE")
+                .containsEntry("name", "kept")
+                .containsEntry("model", "qwen3.8-flash")
+                .containsEntry("tools", "[\"emailTool\"]")
+                .containsEntry("length", "30");
     }
 
     @Test

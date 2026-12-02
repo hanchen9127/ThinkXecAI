@@ -47,17 +47,7 @@ class RetrievalStrategyRegistryTest {
     }
 
     private static RetrievalStrategy strategy(String name) {
-        return new RetrievalStrategy() {
-            @Override
-            public String name() {
-                return name;
-            }
-
-            @Override
-            public List<RetrievedChunk> retrieve(RetrievalRequest request) {
-                return List.of();
-            }
-        };
+        return new StubRetrievalStrategy(name);
     }
 
 }

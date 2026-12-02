@@ -62,6 +62,7 @@ class AgentControllerTest {
                 .andExpect(jsonPath("$.data[0].description").value("Research agent"))
                 .andExpect(jsonPath("$.data[0].systemPrompt").value("Be brief."))
                 .andExpect(jsonPath("$.data[0].model").value("deepseek-chat"))
+                .andExpect(jsonPath("$.data[0].ragMode").value("NAIVE"))
                 .andExpect(jsonPath("$.data[0].allowedTools[0]").value("dataBaseTool"))
                 .andExpect(jsonPath("$.data[0].allowedKbs[0]").value(KB.toString()))
                 .andExpect(jsonPath("$.data[0].chatOptions.temperature").value(0.7))
@@ -76,7 +77,7 @@ class AgentControllerTest {
         when(service.createAgent(any())).thenReturn(vo("Research"));
 
         send(post("/api/agents"), """
-                {"name": "Research", "model": "deepseek-chat", "allowedKbs": ["%s"],
+                {"name": "Research", "model": "deepseek-chat", "ragMode": "NAIVE", "allowedKbs": ["%s"],
                  "chatOptions": {"messageLength": 20}}""".formatted(KB))
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.id").value(ID.toString()))
@@ -84,6 +85,7 @@ class AgentControllerTest {
 
         verify(service).createAgent(argThat((CreateAgentRequest request) ->
                 request.getAllowedKbs().equals(List.of(KB))
+                        && request.getRagMode().equals("NAIVE")
                         && request.getChatOptions().equals(ChatOptionsInput.builder().messageLength(20).build())));
     }
 
@@ -141,6 +143,35 @@ class AgentControllerTest {
                 .andExpect(jsonPath("$.message").value("allowedTools[0]: must not be null"));
 
         verifyNoInteractions(service);
+    }
+
+    /**
+     * A name longer than any mode or tool name is refused before the service would echo it into its 400 message
+     * and the log; 200 characters, the limit for names (ADR 032).
+     */
+    @Test
+    void ragModeAndToolNamesAreLimitedTo200Characters() throws Exception {
+        String tooLong = "X".repeat(201);
+        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"ragMode\": \"%s\"}"
+                .formatted(tooLong))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("ragMode: size must be between 0 and 200"));
+        send(patch("/api/agents/" + ID), "{\"ragMode\": \"%s\"}".formatted(tooLong))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("ragMode: size must be between 0 and 200"));
+        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"allowedTools\": [\"%s\"]}"
+                .formatted(tooLong))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("allowedTools[0]: size must be between 0 and 200"));
+        send(patch("/api/agents/" + ID), "{\"allowedTools\": [\"emailTool\", \"%s\"]}".formatted(tooLong))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("allowedTools[1]: size must be between 0 and 200"));
+        verifyNoInteractions(service);
+
+        // 200 is still accepted by validation; the service then decides whether the name is known.
+        String longest = "X".repeat(200);
+        send(patch("/api/agents/" + ID), "{\"ragMode\": \"%s\", \"allowedTools\": [\"%s\"]}".formatted(longest, longest))
+                .andExpect(jsonPath("$.code").value(200));
     }
 
     @Test
@@ -215,6 +246,7 @@ class AgentControllerTest {
                 .description(name + " agent")
                 .systemPrompt("Be brief.")
                 .model("deepseek-chat")
+                .ragMode("NAIVE")
                 .allowedTools(List.of("dataBaseTool"))
                 .allowedKbs(List.of(KB.toString()))
                 .chatOptions(ChatOptions.defaults())

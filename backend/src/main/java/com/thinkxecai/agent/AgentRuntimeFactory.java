@@ -37,7 +37,6 @@ import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -51,7 +50,7 @@ import java.util.stream.Collectors;
  * Builds the runtime for one run from the agent and session as stored now: the agent is read again
  * (it may have been deleted after the message was saved), its model's client, the knowledge bases that
  * still exist, its tools, the one system message, the session's sanitized recent memory, and what the
- * run's RAG mode plans (a fixed retrieval before the first Think, retrieval tools, its guidance; ADR 070).
+ * agent's RAG mode plans (a fixed retrieval before the first Think, retrieval tools, its guidance; ADR 070, 071).
  */
 @Slf4j
 @Component
@@ -69,16 +68,14 @@ public class AgentRuntimeFactory {
     private final GeneratedMessagePublisher publisher;
     private final ToolCallingManager toolCallingManager;
     private final RetrievalStrategyRegistry strategies;
-    /** Every run's mode until agents store their own (rag-mode-setting); checked at startup. */
-    private final RagMode ragMode;
+    private final RagModeRegistry ragModes;
 
     public AgentRuntimeFactory(AgentMapper agentMapper, KnowledgeBaseMapper knowledgeBaseMapper,
                                ChatMessageMapper chatMessageMapper, AgentConverter agentConverter,
                                KnowledgeBaseConverter knowledgeBaseConverter, ChatMessageConverter chatMessageConverter,
                                ChatClientRegistry chatClientRegistry, ToolFacadeService toolFacadeService,
                                GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
-                               RagModeRegistry ragModes, RetrievalStrategyRegistry strategies,
-                               @Value("${thinkxecai.rag.mode}") String ragModeName) {
+                               RagModeRegistry ragModes, RetrievalStrategyRegistry strategies) {
         this.agentMapper = agentMapper;
         this.knowledgeBaseMapper = knowledgeBaseMapper;
         this.chatMessageMapper = chatMessageMapper;
@@ -90,7 +87,7 @@ public class AgentRuntimeFactory {
         this.generatedMessageService = generatedMessageService;
         this.publisher = publisher;
         this.strategies = strategies;
-        this.ragMode = ragModes.get(ragModeName);
+        this.ragModes = ragModes;
         // Tools come only from the run's options. Spring AI's default would look a name the model made up
         // in the application context and fail the run when it is missing; here the model is told instead.
         this.toolCallingManager = ToolCallingManager.builder()
@@ -118,6 +115,10 @@ public class AgentRuntimeFactory {
             throw new AgentRunFailure(AgentNotices.MODEL_UNAVAILABLE, e.getMessage(), e);
         }
 
+        // The agent's own mode, read for each run, so a change applies from its next run (ADR 071). Startup
+        // refuses a stored name that is not registered, so get() finds it; if it did not, the run would end
+        // with the generic notice through the runner's failure path.
+        RagMode ragMode = ragModes.get(agent.getRagMode());
         List<KnowledgeBaseDTO> knowledgeBases = knowledgeBases(agent.getAllowedKbs());
         RagContext ragContext = new RagContext(knowledgeBases.stream().map(KnowledgeBaseDTO::getId).toList());
         List<ToolCallback> callbacks = new ArrayList<>(toolFacadeService.toolCallbacksFor(agent.getAllowedTools()));
