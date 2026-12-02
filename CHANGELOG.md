@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+Version 2 in progress: a workbench for comparing ways of retrieving knowledge, built on 1.0.0. So far
+the existing search runs as the first RAG mode, Naive, behind a design that later modes plug into, and
+each agent stores its mode. The decisions are ADR 068–071 in [docs/adr/](docs/adr/README.md).
+
+### Database
+
+- Schema changes are Flyway migrations, applied when the backend starts (PR #23, ADR 068). The three
+  version 1 scripts are `V1`–`V3`, unchanged; an existing version 1 database keeps its data and is
+  recorded as being at `V3` after a check that it is complete, and an incomplete one is refused.
+  `db/init/` is gone: the backend creates the schema.
+
+### Retrieval
+
+- Retrieval strategies and RAG modes are two registries of named components checked at startup, so a
+  new way of retrieving is one new component (PR #24, ADR 070).
+- Naive mode: before an agent's first step, its question is searched in all of its knowledge bases at
+  once (the 3 nearest sections as one ranking), and the sections are attached to the question as a
+  numbered "Retrieved context" block with their titles and sources (ADR 069). The model no longer has a
+  knowledge-search tool, and `GET /tools` no longer lists it; stored calls to it in older chats stay
+  readable. If the search fails, the run ends with "The agent could not finish this request: knowledge
+  search is not available." instead of answering without it.
+- Each agent stores a RAG mode (`ragMode`, ADR 071). Existing agents become `NAIVE`, and a new agent
+  without one gets the default. `GET /api/rag-modes` lists the modes the backend has, with a label, a
+  one-line description, and the default marked; any other name is refused with `400`. The backend
+  refuses to start while an agent stores a mode it does not have.
+- The agent form offers the mode as cards at the top of its Knowledge section, the default already
+  chosen; the agent's profile shows its mode after its model.
+
+### Quality
+
+- 671 backend tests and 375 frontend tests.
+
 ## 1.0.0 — 2026-11-09
 
 The first release: every phase listed in the README is done, and the whole system was verified end to end
