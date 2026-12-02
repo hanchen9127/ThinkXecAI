@@ -60,6 +60,19 @@ class AgentMapperTest extends MapperTestSupport {
         assertThat(json(found.getAllowedKbs())).isEqualTo(json("[]"));
         assertThat(json(found.getChatOptions()))
                 .isEqualTo(json("{\"temperature\":0.7,\"topP\":1.0,\"messageLength\":10}"));
+        assertThat(found.getRagMode()).isEqualTo("NAIVE");
+    }
+
+    /** The mapper stores any name; which names are valid is the service's check (ADR 071). */
+    @Test
+    void ragModeIsWrittenWhenGivenAndKeptWhenNot() {
+        AgentEntity agent = insert("Research");
+
+        mapper.update(AgentEntity.builder().id(agent.getId()).ragMode("TEST_FIXED").build());
+        assertThat(mapper.selectById(agent.getId()).getRagMode()).isEqualTo("TEST_FIXED");
+
+        mapper.update(AgentEntity.builder().id(agent.getId()).name("Renamed").build());
+        assertThat(mapper.selectById(agent.getId()).getRagMode()).isEqualTo("TEST_FIXED");
     }
 
     @Test

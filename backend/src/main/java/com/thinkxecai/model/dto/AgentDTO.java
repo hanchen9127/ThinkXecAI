@@ -21,6 +21,7 @@ public class AgentDTO {
     private String description;
     private String systemPrompt;
     private String model;
+    private String ragMode;
     private List<String> allowedTools;
     private List<String> allowedKbs;
     private ChatOptions chatOptions;

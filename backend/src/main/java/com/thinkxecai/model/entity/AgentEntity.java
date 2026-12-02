@@ -23,6 +23,8 @@ public class AgentEntity {
     private String description;
     private String systemPrompt;
     private String model;
+    /** A registered RAG mode name (ADR 071); null on insert leaves the column default. */
+    private String ragMode;
     private String allowedTools;
     private String allowedKbs;
     private String chatOptions;

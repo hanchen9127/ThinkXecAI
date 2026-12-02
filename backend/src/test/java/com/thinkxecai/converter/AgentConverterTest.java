@@ -27,6 +27,7 @@ class AgentConverterTest {
                 .description("Answers research questions")
                 .systemPrompt("You are a helpful research assistant.")
                 .model("deepseek-chat")
+                .ragMode("NAIVE")
                 .allowedTools(List.of("dataBaseTool"))
                 .allowedKbs(List.of(UUID.randomUUID().toString()))
                 .chatOptions(ChatOptions.builder().temperature(0.3).topP(0.9).messageLength(5).build())
@@ -43,6 +44,8 @@ class AgentConverterTest {
         assertThat(roundTripped.getAllowedTools()).isEqualTo(dto.getAllowedTools());
         assertThat(roundTripped.getAllowedKbs()).isEqualTo(dto.getAllowedKbs());
         assertThat(roundTripped.getChatOptions()).isEqualTo(dto.getChatOptions());
+        assertThat(roundTripped.getRagMode()).isEqualTo("NAIVE");
+        assertThat(converter.toVO(roundTripped).getRagMode()).isEqualTo("NAIVE");
     }
 
     @Test
@@ -53,6 +56,7 @@ class AgentConverterTest {
         assertThat(entity.getAllowedTools()).isNull();
         assertThat(entity.getAllowedKbs()).isNull();
         assertThat(entity.getChatOptions()).isNull();
+        assertThat(entity.getRagMode()).isNull();
     }
 
     @Test
@@ -82,6 +86,8 @@ class AgentConverterTest {
         assertThat(dto.getChatOptions().getTemperature()).isEqualTo(0.7);
         assertThat(dto.getChatOptions().getTopP()).isEqualTo(1.0);
         assertThat(dto.getChatOptions().getMessageLength()).isEqualTo(10);
+        // Left to the column default (ADR 009, 071), not repeated in Java.
+        assertThat(dto.getRagMode()).isNull();
     }
 
 }

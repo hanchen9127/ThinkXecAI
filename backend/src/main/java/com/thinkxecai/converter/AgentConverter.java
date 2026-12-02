@@ -39,6 +39,7 @@ public class AgentConverter {
                 .description(entity.getDescription())
                 .systemPrompt(entity.getSystemPrompt())
                 .model(entity.getModel())
+                .ragMode(entity.getRagMode())
                 .allowedTools(readList(entity.getAllowedTools()))
                 .allowedKbs(readList(entity.getAllowedKbs()))
                 .chatOptions(readChatOptions(entity.getChatOptions()))
@@ -57,6 +58,7 @@ public class AgentConverter {
                 .description(dto.getDescription())
                 .systemPrompt(dto.getSystemPrompt())
                 .model(dto.getModel())
+                .ragMode(dto.getRagMode())
                 .allowedTools(writeJson(dto.getAllowedTools()))
                 .allowedKbs(writeJson(dto.getAllowedKbs()))
                 .chatOptions(writeJson(dto.getChatOptions()))
@@ -75,6 +77,7 @@ public class AgentConverter {
                 .description(dto.getDescription())
                 .systemPrompt(dto.getSystemPrompt())
                 .model(dto.getModel())
+                .ragMode(dto.getRagMode())
                 .allowedTools(dto.getAllowedTools())
                 .allowedKbs(dto.getAllowedKbs())
                 .chatOptions(dto.getChatOptions())
@@ -89,6 +92,8 @@ public class AgentConverter {
                 .description(request.getDescription())
                 .systemPrompt(request.getSystemPrompt())
                 .model(request.getModel())
+                // Null leaves the column out of the insert, so the database default applies (ADR 009, 071).
+                .ragMode(request.getRagMode())
                 .allowedTools(request.getAllowedTools() != null ? toolNames(request.getAllowedTools()) : List.of())
                 .allowedKbs(request.getAllowedKbs() != null ? kbIds(request.getAllowedKbs()) : List.of())
                 .chatOptions(ChatOptions.defaults().overriddenBy(request.getChatOptions()))
@@ -101,6 +106,7 @@ public class AgentConverter {
         if (request.getDescription() != null) existing.setDescription(request.getDescription());
         if (request.getSystemPrompt() != null) existing.setSystemPrompt(request.getSystemPrompt());
         if (request.getModel() != null) existing.setModel(request.getModel());
+        if (request.getRagMode() != null) existing.setRagMode(request.getRagMode());
         if (request.getAllowedTools() != null) existing.setAllowedTools(toolNames(request.getAllowedTools()));
         if (request.getAllowedKbs() != null) existing.setAllowedKbs(kbIds(request.getAllowedKbs()));
         if (request.getChatOptions() != null) existing.setChatOptions(existing.getChatOptions().overriddenBy(request.getChatOptions()));

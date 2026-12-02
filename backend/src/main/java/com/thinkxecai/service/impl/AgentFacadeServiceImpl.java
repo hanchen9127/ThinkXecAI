@@ -11,6 +11,7 @@ import com.thinkxecai.model.request.CreateAgentRequest;
 import com.thinkxecai.model.request.UpdateAgentRequest;
 import com.thinkxecai.model.vo.AgentVO;
 import com.thinkxecai.model.vo.ToolVO;
+import com.thinkxecai.rag.mode.RagModeRegistry;
 import com.thinkxecai.service.AgentFacadeService;
 import com.thinkxecai.service.ToolFacadeService;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ public class AgentFacadeServiceImpl implements AgentFacadeService {
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final AgentConverter agentConverter;
     private final ToolFacadeService toolFacadeService;
+    private final RagModeRegistry ragModes;
 
     @Override
     public List<AgentVO> listAgents() {
@@ -41,6 +43,7 @@ public class AgentFacadeServiceImpl implements AgentFacadeService {
     @Override
     @Transactional
     public AgentVO createAgent(CreateAgentRequest request) {
+        requireRegisteredMode(request.getRagMode());
         requireOptionalTools(request.getAllowedTools());
         requireKnowledgeBasesExist(request.getAllowedKbs());
         AgentDTO dto = agentConverter.fromCreateRequest(request);
@@ -53,6 +56,7 @@ public class AgentFacadeServiceImpl implements AgentFacadeService {
     @Transactional
     public AgentVO updateAgent(UUID agentId, UpdateAgentRequest request) {
         findExisting(agentId);
+        requireRegisteredMode(request.getRagMode());
         requireOptionalTools(request.getAllowedTools());
         // Knowledge bases are locked before the agent, the same order as a knowledge-base delete
         // (its row, then the agents), so the two cannot deadlock (ADR 037).
@@ -71,6 +75,16 @@ public class AgentFacadeServiceImpl implements AgentFacadeService {
     public void deleteAgent(UUID agentId) {
         if (agentMapper.deleteById(agentId) == 0) {
             throw notFound();
+        }
+    }
+
+    /**
+     * The registered modes are the valid names (ADR 070, 071), matched exactly: {@code naive} is not
+     * {@code NAIVE}. Null means "not sent": the column default on create, the stored mode on update.
+     */
+    private void requireRegisteredMode(String ragMode) {
+        if (ragMode != null && !ragModes.names().contains(ragMode)) {
+            throw new BizException(400, "ragMode: unknown RAG mode: " + ragMode);
         }
     }
 

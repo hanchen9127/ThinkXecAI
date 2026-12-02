@@ -62,6 +62,7 @@ class AgentControllerTest {
                 .andExpect(jsonPath("$.data[0].description").value("Research agent"))
                 .andExpect(jsonPath("$.data[0].systemPrompt").value("Be brief."))
                 .andExpect(jsonPath("$.data[0].model").value("deepseek-chat"))
+                .andExpect(jsonPath("$.data[0].ragMode").value("NAIVE"))
                 .andExpect(jsonPath("$.data[0].allowedTools[0]").value("dataBaseTool"))
                 .andExpect(jsonPath("$.data[0].allowedKbs[0]").value(KB.toString()))
                 .andExpect(jsonPath("$.data[0].chatOptions.temperature").value(0.7))
@@ -76,7 +77,7 @@ class AgentControllerTest {
         when(service.createAgent(any())).thenReturn(vo("Research"));
 
         send(post("/api/agents"), """
-                {"name": "Research", "model": "deepseek-chat", "allowedKbs": ["%s"],
+                {"name": "Research", "model": "deepseek-chat", "ragMode": "NAIVE", "allowedKbs": ["%s"],
                  "chatOptions": {"messageLength": 20}}""".formatted(KB))
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.id").value(ID.toString()))
@@ -84,6 +85,7 @@ class AgentControllerTest {
 
         verify(service).createAgent(argThat((CreateAgentRequest request) ->
                 request.getAllowedKbs().equals(List.of(KB))
+                        && request.getRagMode().equals("NAIVE")
                         && request.getChatOptions().equals(ChatOptionsInput.builder().messageLength(20).build())));
     }
 
@@ -215,6 +217,7 @@ class AgentControllerTest {
                 .description(name + " agent")
                 .systemPrompt("Be brief.")
                 .model("deepseek-chat")
+                .ragMode("NAIVE")
                 .allowedTools(List.of("dataBaseTool"))
                 .allowedKbs(List.of(KB.toString()))
                 .chatOptions(ChatOptions.defaults())

@@ -3,12 +3,12 @@
 <mapper namespace="com.thinkxecai.mapper.AgentMapper">
 
     <sql id="columns">
-        id, name, description, system_prompt, model, allowed_tools, allowed_kbs, chat_options, created_at, updated_at
+        id, name, description, system_prompt, model, rag_mode, allowed_tools, allowed_kbs, chat_options, created_at, updated_at
     </sql>
 
     <!--
-        JSONB parameters arrive as text, so they are cast with ::jsonb. A null JSONB field is left out
-        of the column list so the NOT NULL column keeps its default instead of failing on NULL.
+        JSONB parameters arrive as text, so they are cast with ::jsonb. A null JSONB field or rag_mode is
+        left out of the column list so the NOT NULL column keeps its default instead of failing on NULL.
         Timestamps are left to the column defaults and read back with the generated id.
     -->
     <insert id="insert" useGeneratedKeys="true"
@@ -16,12 +16,14 @@
         INSERT INTO agent
         <trim prefix="(" suffix=")" suffixOverrides=",">
             name, description, system_prompt, model,
+            <if test="ragMode != null">rag_mode,</if>
             <if test="allowedTools != null">allowed_tools,</if>
             <if test="allowedKbs != null">allowed_kbs,</if>
             <if test="chatOptions != null">chat_options,</if>
         </trim>
         <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
             #{name}, #{description}, #{systemPrompt}, #{model},
+            <if test="ragMode != null">#{ragMode},</if>
             <if test="allowedTools != null">#{allowedTools}::jsonb,</if>
             <if test="allowedKbs != null">#{allowedKbs}::jsonb,</if>
             <if test="chatOptions != null">#{chatOptions}::jsonb,</if>
@@ -63,6 +65,7 @@
             <if test="description != null">description = #{description},</if>
             <if test="systemPrompt != null">system_prompt = #{systemPrompt},</if>
             <if test="model != null">model = #{model},</if>
+            <if test="ragMode != null">rag_mode = #{ragMode},</if>
             <if test="allowedTools != null">allowed_tools = #{allowedTools}::jsonb,</if>
             <if test="allowedKbs != null">allowed_kbs = #{allowedKbs}::jsonb,</if>
             <if test="chatOptions != null">chat_options = #{chatOptions}::jsonb,</if>
