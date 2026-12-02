@@ -352,6 +352,25 @@ describe('choosing a RAG mode (ADR 071)', () => {
     await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
     expect(sent(api, 'POST')[0].body).not.toHaveProperty('ragMode')
   })
+
+  it('says why the modes failed in an alert and loads them again on request', async () => {
+    let fail = true
+    backend({
+      'GET /rag-modes': () => {
+        if (fail) throw { code: 500, message: 'Internal server error' }
+        return RAG_MODES
+      },
+    })
+    const dialog = await openKnowledge()
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent("Couldn't load the RAG modes.")
+    fail = false
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+
+    expect(await within(dialog).findByRole('radio', { name: /^Naive/ })).toBeChecked()
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+  })
 })
 
 describe('deleting an agent', () => {

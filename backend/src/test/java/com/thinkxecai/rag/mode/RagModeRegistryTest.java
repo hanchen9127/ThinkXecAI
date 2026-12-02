@@ -1,23 +1,17 @@
 package com.thinkxecai.rag.mode;
 
-import com.thinkxecai.rag.retrieval.RetrievalRequest;
-import com.thinkxecai.rag.retrieval.RetrievalStrategy;
 import com.thinkxecai.rag.retrieval.RetrievalStrategyRegistry;
-import com.thinkxecai.rag.retrieval.RetrievedChunk;
+import com.thinkxecai.rag.retrieval.StubRetrievalStrategy;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.tool.ToolCallback;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RagModeRegistryTest {
 
-    private static final RetrievalStrategyRegistry STRATEGIES =
-            new RetrievalStrategyRegistry(List.of(strategy("naive"), strategy("dense")));
+    private static final RetrievalStrategyRegistry STRATEGIES = StubRetrievalStrategy.registryOf("naive", "dense");
 
     @Test
     void modesAreFoundByTheNameTheyGiveAndTheirNamesAreTheValidModes() {
@@ -74,6 +68,7 @@ class RagModeRegistryTest {
                 .hasMessage("RAG modes without a label or description: BARE, PLAIN");
     }
 
+    /** Given in this order, LATE before ALSO_LATE: only the name tiebreak lists ALSO_LATE first. */
     @Test
     void modesAreListedByOrderThenName() {
         RagModeRegistry registry = new RagModeRegistry(List.of(mode("NAIVE", "Naive", "d", 10, "naive"),
@@ -84,65 +79,11 @@ class RagModeRegistryTest {
     }
 
     private static RagMode mode(String name, String strategy) {
-        return mode(name, name + " label", name + " description", 10, strategy);
+        return StubRagMode.of(name, strategy);
     }
 
     private static RagMode mode(String name, String label, String description, int order, String strategy) {
-        return new RagMode() {
-            @Override
-            public String name() {
-                return name;
-            }
-
-            @Override
-            public String label() {
-                return label;
-            }
-
-            @Override
-            public String description() {
-                return description;
-            }
-
-            @Override
-            public int order() {
-                return order;
-            }
-
-            @Override
-            public Set<String> strategies() {
-                return Set.of(strategy);
-            }
-
-            @Override
-            public Optional<RetrievalPlan> plan(RagContext context) {
-                return Optional.of(new RetrievalPlan(strategy, 3));
-            }
-
-            @Override
-            public List<ToolCallback> retrievalTools(RagContext context) {
-                return List.of();
-            }
-
-            @Override
-            public String guidance(RagContext context) {
-                return "";
-            }
-        };
-    }
-
-    private static RetrievalStrategy strategy(String name) {
-        return new RetrievalStrategy() {
-            @Override
-            public String name() {
-                return name;
-            }
-
-            @Override
-            public List<RetrievedChunk> retrieve(RetrievalRequest request) {
-                return List.of();
-            }
-        };
+        return StubRagMode.of(name, label, description, order, strategy);
     }
 
 }

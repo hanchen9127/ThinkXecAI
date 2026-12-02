@@ -22,8 +22,12 @@ import java.util.regex.Pattern;
 @Component
 public class RagModeCatalog {
 
-    /** PostgreSQL shows a text default as {@code 'NAIVE'::text}; a quote inside is doubled. */
-    private static final Pattern TEXT_DEFAULT = Pattern.compile("'((?:[^']|'')*)'(?:::[a-z ]+)?");
+    /**
+     * PostgreSQL shows a text default as {@code 'NAIVE'::text}. Only a quoted text without quotes inside is read: mode
+     * names are upper-case identifiers, so a default with a quote (shown doubled) could never be a registered mode,
+     * and it stops startup here instead of being unescaped first.
+     */
+    private static final Pattern TEXT_DEFAULT = Pattern.compile("'([^']*)'(?:::[a-z ]+)?");
 
     private final String defaultMode;
 
@@ -34,7 +38,7 @@ public class RagModeCatalog {
             throw new IllegalStateException("agent.rag_mode needs a text default naming a RAG mode, found: "
                     + columnDefault);
         }
-        this.defaultMode = text.group(1).replace("''", "'");
+        this.defaultMode = text.group(1);
 
         List<String> unregistered = new ArrayList<>();
         if (!ragModes.names().contains(defaultMode)) {

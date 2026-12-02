@@ -5,10 +5,13 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
@@ -59,8 +62,9 @@ public class RagModeRegistry {
             throw new IllegalStateException("RAG modes use unregistered retrieval strategies: "
                     + String.join(", ", missing));
         }
+        // In the order the beans arrive, which nothing depends on: names() and list() each sort for themselves.
         this.modes = modes.stream()
-                .collect(Collectors.toMap(RagMode::name, mode -> mode, (a, b) -> a, TreeMap::new));
+                .collect(Collectors.toMap(RagMode::name, mode -> mode, (a, b) -> a, LinkedHashMap::new));
     }
 
     /** @throws IllegalArgumentException naming the registered modes when {@code name} is not one */
@@ -68,14 +72,14 @@ public class RagModeRegistry {
         RagMode mode = modes.get(name);
         if (mode == null) {
             throw new IllegalArgumentException("Unknown RAG mode: " + name
-                    + " (registered: " + String.join(", ", modes.keySet()) + ")");
+                    + " (registered: " + String.join(", ", names()) + ")");
         }
         return mode;
     }
 
-    /** Sorted; the names an agent may store (ADR 071). */
+    /** Sorted by name; the names an agent may store (ADR 071). */
     public Collection<String> names() {
-        return modes.keySet();
+        return Collections.unmodifiableSortedSet(new TreeSet<>(modes.keySet()));
     }
 
     /** Every mode as people are offered them: by {@link RagMode#order()}, then by name (ADR 071). */

@@ -1,9 +1,9 @@
 package com.thinkxecai.agent;
 
 import com.thinkxecai.agent.model.ChatClientRegistry;
-import com.thinkxecai.rag.mode.RagContext;
 import com.thinkxecai.rag.mode.RagMode;
 import com.thinkxecai.rag.mode.RetrievalPlan;
+import com.thinkxecai.rag.mode.StubRagMode;
 import com.thinkxecai.rag.retrieval.Provenance;
 import com.thinkxecai.rag.retrieval.RetrievalRequest;
 import com.thinkxecai.rag.retrieval.RetrievalStrategy;
@@ -17,7 +17,6 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.embedding.EmbeddingModel;
-import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -64,47 +63,8 @@ class NewStrategyRunTest extends ServiceTestSupport {
 
         @Bean
         RagMode testFixedMode() {
-            return new RagMode() {
-                @Override
-                public String name() {
-                    return "TEST_FIXED";
-                }
-
-                @Override
-                public String label() {
-                    return "Test fixed";
-                }
-
-                @Override
-                public String description() {
-                    return "Returns one canned section.";
-                }
-
-                @Override
-                public int order() {
-                    return 90;
-                }
-
-                @Override
-                public Set<String> strategies() {
-                    return Set.of("test-fixed");
-                }
-
-                @Override
-                public Optional<RetrievalPlan> plan(RagContext context) {
-                    return Optional.of(new RetrievalPlan("test-fixed", 7));
-                }
-
-                @Override
-                public List<ToolCallback> retrievalTools(RagContext context) {
-                    return List.of();
-                }
-
-                @Override
-                public String guidance(RagContext context) {
-                    return "Test guidance.";
-                }
-            };
+            return new StubRagMode("TEST_FIXED", "Test fixed", "Returns one canned section.", 90,
+                    Set.of("test-fixed"), Optional.of(new RetrievalPlan("test-fixed", 7)), "Test guidance.");
         }
 
     }

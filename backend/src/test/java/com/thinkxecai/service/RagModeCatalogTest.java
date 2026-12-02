@@ -4,10 +4,7 @@ import com.thinkxecai.mapper.AgentMapper;
 import com.thinkxecai.model.entity.RagModeCountEntity;
 import com.thinkxecai.rag.mode.NaiveRag;
 import com.thinkxecai.rag.mode.RagModeRegistry;
-import com.thinkxecai.rag.retrieval.RetrievalRequest;
-import com.thinkxecai.rag.retrieval.RetrievalStrategy;
-import com.thinkxecai.rag.retrieval.RetrievalStrategyRegistry;
-import com.thinkxecai.rag.retrieval.RetrievedChunk;
+import com.thinkxecai.rag.retrieval.StubRetrievalStrategy;
 import com.thinkxecai.service.impl.RagModeCatalog;
 import org.junit.jupiter.api.Test;
 
@@ -24,18 +21,8 @@ import static org.mockito.Mockito.when;
  */
 class RagModeCatalogTest {
 
-    private static final RagModeRegistry ONLY_NAIVE = new RagModeRegistry(List.of(new NaiveRag(3)),
-            new RetrievalStrategyRegistry(List.of(new RetrievalStrategy() {
-                @Override
-                public String name() {
-                    return "naive";
-                }
-
-                @Override
-                public List<RetrievedChunk> retrieve(RetrievalRequest request) {
-                    return List.of();
-                }
-            })));
+    private static final RagModeRegistry ONLY_NAIVE =
+            new RagModeRegistry(List.of(new NaiveRag(3)), StubRetrievalStrategy.registryOf("naive"));
 
     private final AgentMapper mapper = mock(AgentMapper.class);
 
@@ -70,6 +57,11 @@ class RagModeCatalogTest {
         stored("upper('naive')");
         assertThatThrownBy(() -> new RagModeCatalog(mapper, ONLY_NAIVE))
                 .hasMessage("agent.rag_mode needs a text default naming a RAG mode, found: upper('naive')");
+
+        // A quote inside is never a mode name, so it is refused as it stands, not unescaped first.
+        stored("'IT''S'::text");
+        assertThatThrownBy(() -> new RagModeCatalog(mapper, ONLY_NAIVE))
+                .hasMessage("agent.rag_mode needs a text default naming a RAG mode, found: 'IT''S'::text");
     }
 
     // Scenario: Only registered modes are stored

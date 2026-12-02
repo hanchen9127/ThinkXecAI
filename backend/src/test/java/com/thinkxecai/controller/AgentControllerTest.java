@@ -145,6 +145,35 @@ class AgentControllerTest {
         verifyNoInteractions(service);
     }
 
+    /**
+     * A name longer than any mode or tool name is refused before the service would echo it into its 400 message
+     * and the log; 200 characters, the limit for names (ADR 032).
+     */
+    @Test
+    void ragModeAndToolNamesAreLimitedTo200Characters() throws Exception {
+        String tooLong = "X".repeat(201);
+        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"ragMode\": \"%s\"}"
+                .formatted(tooLong))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("ragMode: size must be between 0 and 200"));
+        send(patch("/api/agents/" + ID), "{\"ragMode\": \"%s\"}".formatted(tooLong))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("ragMode: size must be between 0 and 200"));
+        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"allowedTools\": [\"%s\"]}"
+                .formatted(tooLong))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("allowedTools[0]: size must be between 0 and 200"));
+        send(patch("/api/agents/" + ID), "{\"allowedTools\": [\"emailTool\", \"%s\"]}".formatted(tooLong))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("allowedTools[1]: size must be between 0 and 200"));
+        verifyNoInteractions(service);
+
+        // 200 is still accepted by validation; the service then decides whether the name is known.
+        String longest = "X".repeat(200);
+        send(patch("/api/agents/" + ID), "{\"ragMode\": \"%s\", \"allowedTools\": [\"%s\"]}".formatted(longest, longest))
+                .andExpect(jsonPath("$.code").value(200));
+    }
+
     @Test
     void allowedKbsMustBeUuids() throws Exception {
         send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"allowedKbs\": [\"kb-1\"]}")

@@ -6,6 +6,7 @@ import { useRagModes } from '../../hooks/useRagModes'
 import { useTools } from '../../hooks/useTools'
 import { cx } from '../../utils/cx'
 import { errorMessage } from '../../utils/text'
+import LoadError from '../LoadError'
 import Tag from '../Tag'
 import {
   type AgentDraft,
@@ -276,14 +277,12 @@ function KnowledgeSection({ draft, change }: SectionProps) {
  * the arrow keys and screen readers work as for any radio group. While Naive is alone it is one chosen card.
  */
 function RagModeField({ value, onChange }: { value: string; onChange: (name: string) => void }) {
-  const { ragModes, loading, error } = useRagModes()
+  const { ragModes, loading, error, reload } = useRagModes()
   return (
     <fieldset role="radiogroup" className="m-0 flex flex-col gap-1 border-0 p-0">
       <legend className="mb-1 p-0 text-xs font-semibold text-muted">RAG mode</legend>
       {error !== undefined ? (
-        <span className="text-sm text-muted">
-          Couldn't load the RAG modes. {errorMessage(error)}
-        </span>
+        <LoadError what="the RAG modes" error={error} onRetry={reload} />
       ) : loading && ragModes.length === 0 ? (
         <span className="text-sm text-muted">Loading RAG modes…</span>
       ) : (
