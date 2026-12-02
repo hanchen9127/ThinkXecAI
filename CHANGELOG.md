@@ -38,7 +38,7 @@ each agent stores its mode. The decisions are ADR 068–071 in [docs/adr/](docs/
 
 ### Quality
 
-- 671 backend tests and 375 frontend tests.
+- 672 backend tests and 376 frontend tests.
 
 ## 1.0.0 — 2026-11-09
 
