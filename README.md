@@ -76,12 +76,15 @@ On Linux, two more things are needed, which Docker Desktop handles elsewhere:
   address (usually `172.17.0.1:11434`). `0.0.0.0` works too, but opens Ollama to your network.
 
 ```bash
-docker compose --profile app up -d --build
+docker compose --profile app up -d
 ```
 
-Then open http://localhost:5173. After changing the code, run the same command again; for daily
-work, the host setup below has hot reload. `docker compose --profile app down` stops it all and
-keeps the data. A plain `docker compose up` starts only PostgreSQL.
+Then open http://localhost:5173. Each run builds the backend and frontend images first, so the
+containers always run the code you have; with nothing changed the build is cached and takes seconds.
+After changing the code, run the same command again; for daily work, the host setup below has hot
+reload. `docker compose --profile app down` stops it all and keeps the data. The app containers do not
+come back by themselves after Docker or the machine restarts (PostgreSQL does): run the command again.
+A plain `docker compose up` starts only PostgreSQL.
 
 ## Project Status
 

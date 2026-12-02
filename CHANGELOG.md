@@ -30,6 +30,12 @@ each agent stores its mode. The decisions are ADR 068–071 in [docs/adr/](docs/
 - The agent form offers the mode as cards at the top of its Knowledge section, the default already
   chosen; the agent's profile shows its mode after its model.
 
+### Running it
+
+- `docker compose --profile app up -d` builds the backend and frontend images on every run, and the app
+  containers no longer restart with Docker, so they never run older code than the working tree
+  (ADR 072); `--build` is no longer needed.
+
 ### Quality
 
 - 671 backend tests and 375 frontend tests.
