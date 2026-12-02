@@ -7,6 +7,7 @@ const agent: Agent = {
   name: 'Store analyst',
   description: 'Answers questions about orders.',
   model: 'deepseek-chat',
+  ragMode: 'NAIVE',
   allowedTools: ['dataBaseTool'],
   allowedKbs: ['k1'],
   chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
@@ -48,6 +49,19 @@ describe('toCreateRequest', () => {
       chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
     })
   })
+
+  // Scenario: The modes failed to load (the form has no mode to show, so none is sent)
+  it('leaves the RAG mode out until one is chosen, so the backend default applies', () => {
+    // What is sent: JSON drops the undefined field.
+    expect(
+      JSON.stringify(toCreateRequest({ ...emptyDraft(), name: 'Trip planner' })),
+    ).not.toContain('ragMode')
+    expect(
+      toCreateRequest({ ...emptyDraft(), name: 'Trip planner', ragMode: 'NAIVE' }),
+    ).toMatchObject({
+      ragMode: 'NAIVE',
+    })
+  })
 })
 
 describe('toUpdateRequest', () => {
@@ -84,5 +98,15 @@ describe('toUpdateRequest', () => {
     const blank = { ...agent, description: null }
 
     expect(toUpdateRequest(blank, draftFrom(blank))).toEqual({})
+  })
+
+  // Scenario: An unchanged mode is not sent
+  it('sends the RAG mode only when it changed', () => {
+    expect(
+      toUpdateRequest(agent, { ...draftFrom(agent), name: 'Shop analyst' }),
+    ).not.toHaveProperty('ragMode')
+    expect(toUpdateRequest(agent, { ...draftFrom(agent), ragMode: 'OTHER' })).toEqual({
+      ragMode: 'OTHER',
+    })
   })
 })

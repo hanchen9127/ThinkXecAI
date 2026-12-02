@@ -52,6 +52,9 @@ export type ChatMessageRole = Schemas['ChatMessageVO']['role']
 export type ToolVO = Schemas['ToolVO']
 export type ToolType = ToolVO['type']
 
+/** A RAG mode an agent may store, with its label, description, and the default mark (ADR 071). */
+export type RagMode = Schemas['RagModeVO']
+
 // ---------------------------------------------------------------------------
 // Agent
 // ---------------------------------------------------------------------------
@@ -233,6 +236,15 @@ export function deleteDocument(documentId: string, options?: { keepalive?: boole
 /** Every tool people are shown, fixed and optional, with its label (ADR 065). */
 export function listTools() {
   return http.get<ResponseData<'/api/tools', 'get'>>('/tools')
+}
+
+// ---------------------------------------------------------------------------
+// RAG modes
+// ---------------------------------------------------------------------------
+
+/** The registered modes, in the order the form offers them (ADR 071). */
+export function listRagModes() {
+  return http.get<ResponseData<'/api/rag-modes', 'get'>>('/rag-modes')
 }
 
 // ---------------------------------------------------------------------------

@@ -28,6 +28,11 @@ export interface AgentDraft {
   description: string
   systemPrompt: string
   model: AgentModel
+  /**
+   * A registered mode name; '' until chosen. A new form shows the backend's default as chosen without
+   * storing it here, so a create sends what the form shows, and nothing while the modes are unknown.
+   */
+  ragMode: string
   allowedTools: string[]
   allowedKbs: string[]
   chatOptions: ChatOptions
@@ -39,6 +44,7 @@ export function emptyDraft(): AgentDraft {
     description: '',
     systemPrompt: '',
     model: AGENT_MODELS[0],
+    ragMode: '',
     allowedTools: [],
     allowedKbs: [],
     chatOptions: { ...DEFAULT_CHAT_OPTIONS },
@@ -51,6 +57,7 @@ export function draftFrom(agent: Agent): AgentDraft {
     description: agent.description ?? '',
     systemPrompt: agent.systemPrompt ?? '',
     model: agent.model,
+    ragMode: agent.ragMode,
     allowedTools: [...agent.allowedTools],
     allowedKbs: [...agent.allowedKbs],
     chatOptions: { ...agent.chatOptions },
@@ -70,6 +77,8 @@ export function toCreateRequest(draft: AgentDraft): CreateAgentRequest {
     model: draft.model,
     description: draft.description.trim() || undefined,
     systemPrompt: draft.systemPrompt.trim() || undefined,
+    // Left out while no mode is known, so the backend's default applies (ADR 071).
+    ragMode: draft.ragMode || undefined,
     allowedTools: draft.allowedTools,
     allowedKbs: draft.allowedKbs,
     chatOptions: draft.chatOptions,
@@ -91,6 +100,7 @@ export function toUpdateRequest(agent: Agent, draft: AgentDraft): UpdateAgentReq
     request.systemPrompt = draft.systemPrompt.trim()
   }
   if (draft.model !== agent.model) request.model = draft.model
+  if (draft.ragMode !== agent.ragMode) request.ragMode = draft.ragMode
   if (!sameList(draft.allowedTools, agent.allowedTools)) request.allowedTools = draft.allowedTools
   if (!sameList(draft.allowedKbs, agent.allowedKbs)) request.allowedKbs = draft.allowedKbs
 

@@ -8,6 +8,7 @@ import KnowledgeBaseTabContent from './components/tabs/KnowledgeBaseTabContent'
 import AgentsProvider from './contexts/AgentsProvider'
 import ChatSessionsProvider from './contexts/ChatSessionsProvider'
 import KnowledgeBasesProvider from './contexts/KnowledgeBasesProvider'
+import RagModesProvider from './contexts/RagModesProvider'
 import ToolsProvider from './contexts/ToolsProvider'
 import { usePageCount } from './hooks/usePageCount'
 import Content from './layout/Content'
@@ -80,11 +81,13 @@ export function AppProviders({ children }: { children: ReactNode }) {
       select={{ menuItemSelectedIcon: <CheckOutlined /> }}
     >
       <ToolsProvider>
-        <KnowledgeBasesProvider>
-          <AgentsProvider>
-            <ChatSessionsProvider>{children}</ChatSessionsProvider>
-          </AgentsProvider>
-        </KnowledgeBasesProvider>
+        <RagModesProvider>
+          <KnowledgeBasesProvider>
+            <AgentsProvider>
+              <ChatSessionsProvider>{children}</ChatSessionsProvider>
+            </AgentsProvider>
+          </KnowledgeBasesProvider>
+        </RagModesProvider>
       </ToolsProvider>
     </ConfigProvider>
   )

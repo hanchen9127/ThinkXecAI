@@ -10,6 +10,7 @@ import { cx } from '../../utils/cx'
 import { formatApiTimestamp } from '../../utils/time'
 import DeleteMenu from '../DeleteMenu'
 import { useAgentTools } from '../../hooks/useAgentTools'
+import { useRagModes } from '../../hooks/useRagModes'
 import Tag from '../Tag'
 import LoadError from '../LoadError'
 
@@ -21,6 +22,7 @@ export default function AgentProfileView() {
   const { openEdit, openDelete, dialogs } = useAgentDialogs()
   const agent = agents.find((a) => a.id === agentId)
   const tools = useAgentTools(agent?.allowedTools ?? [])
+  const mode = useRagModes().find(agent?.ragMode ?? '')
 
   if (!agent) {
     return (
@@ -74,6 +76,17 @@ export default function AgentProfileView() {
         <dl className="m-0 rounded-ui border border-line bg-surface px-4 py-1 wide:px-7">
           <Row term="Model">
             <span className="font-mono text-xs text-muted">{agent.model}</span>
+          </Row>
+          <Row term="RAG mode">
+            {/* The stored name until the modes load, or if they fail (ADR 071, 4 A). */}
+            {mode ? (
+              <span className="flex flex-col">
+                {mode.label}
+                <span className="text-xs text-muted">{mode.description}</span>
+              </span>
+            ) : (
+              agent.ragMode
+            )}
           </Row>
           <Row term="Tools">
             {tools.error !== undefined ? (

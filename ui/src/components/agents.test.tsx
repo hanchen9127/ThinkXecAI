@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { type Route, deferred, fakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
+import { RAG_MODES } from '../test/ragModes'
 import { TOOLS } from '../test/tools'
 
 const storeAnalyst = {
@@ -10,6 +11,7 @@ const storeAnalyst = {
   name: 'Store analyst',
   description: 'Answers questions about orders and stock.',
   model: 'deepseek-chat',
+  ragMode: 'NAIVE',
   allowedTools: ['dataBaseTool', 'emailTool'],
   allowedKbs: ['k1'],
   chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
@@ -28,12 +30,17 @@ const tripPlanner = {
   systemPrompt: null,
 }
 
-function backend(agents: object[] = [storeAnalyst, tripPlanner], tools: Route = TOOLS) {
+function backend(
+  agents: object[] = [storeAnalyst, tripPlanner],
+  tools: Route = TOOLS,
+  ragModes: Route = RAG_MODES,
+) {
   return fakeApi({
     'GET /agents': agents,
     'GET /knowledge-bases': [{ id: 'k1', name: 'Store policies' }],
     'GET /chat-sessions': [],
     'GET /tools': tools,
+    'GET /rag-modes': ragModes,
   })
 }
 
@@ -191,6 +198,39 @@ describe('agent profile', () => {
       'You are a careful analyst. Prefer data over guesses.',
     )
     expect(within(setup).getByText(/^Updated /)).toHaveTextContent('Updated Nov 2, 2026')
+  })
+
+  // Scenario: A Naive agent's profile
+  it('shows the RAG mode after the model, with its description, and not in the list', async () => {
+    backend()
+    renderApp('/agent/a1')
+
+    const setup = await screen.findByRole('region', { name: 'Setup' })
+    const mode = within(setup).getByText('RAG mode')
+    expect(within(setup).getByText('Model').closest('div')?.nextElementSibling).toBe(
+      mode.closest('div'),
+    )
+    expect(
+      await within(mode.nextElementSibling as HTMLElement).findByText('Naive'),
+    ).toBeInTheDocument()
+    expect(mode.nextElementSibling).toHaveTextContent(
+      'NaiveSearches your knowledge bases with each question, then answers.',
+    )
+    expect(within(agentList()).queryByText(/Naive/)).toBeNull()
+  })
+
+  // Scenario: The name stands in for the label
+  it('names the mode by its stored name until the modes load', async () => {
+    const modes = deferred<unknown>()
+    backend(undefined, TOOLS, () => modes.promise)
+    renderApp('/agent/a1')
+
+    const setup = await screen.findByRole('region', { name: 'Setup' })
+    const value = () => within(setup).getByText('RAG mode').nextElementSibling
+    expect(value()).toHaveTextContent(/^NAIVE$/)
+
+    modes.resolve(RAG_MODES)
+    expect(await within(setup).findByText('Naive')).toBeInTheDocument()
   })
 
   it('says None for no knowledge bases and no instructions', async () => {

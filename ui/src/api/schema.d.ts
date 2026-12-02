@@ -244,6 +244,22 @@ export interface paths {
         patch: operations["updateKnowledgeBase"];
         trace?: never;
     };
+    "/api/rag-modes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRagModes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tools": {
         parameters: {
             query?: never;
@@ -275,6 +291,7 @@ export interface components {
             /** @enum {string} */
             model: "deepseek-chat" | "gemini-3.8-flash" | "qwen3.8-flash";
             name: string;
+            ragMode: string;
             systemPrompt: string | null;
             /** Format: date-time */
             updatedAt: string;
@@ -345,6 +362,12 @@ export interface components {
             data: components["schemas"]["KnowledgeBaseVO"][];
             message: string;
         };
+        ApiResponseListRagModeVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["RagModeVO"][];
+            message: string;
+        };
         ApiResponseListToolVO: {
             /** Format: int32 */
             code: number;
@@ -406,6 +429,7 @@ export interface components {
             /** @enum {string} */
             model: "deepseek-chat" | "gemini-3.8-flash" | "qwen3.8-flash";
             name: string;
+            ragMode?: string;
             systemPrompt?: string;
         };
         CreateChatMessageRequest: {
@@ -448,6 +472,12 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        RagModeVO: {
+            description: string;
+            isDefault: boolean;
+            label: string;
+            name: string;
+        };
         ToolCallMetadata: {
             arguments: string;
             id: string;
@@ -477,6 +507,7 @@ export interface components {
             /** @enum {string} */
             model?: "deepseek-chat" | "gemini-3.8-flash" | "qwen3.8-flash";
             name?: string;
+            ragMode?: string;
             systemPrompt?: string;
         };
         UpdateChatSessionRequest: {
@@ -1048,6 +1079,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseKnowledgeBaseVO"];
+                };
+            };
+        };
+    };
+    listRagModes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListRagModeVO"];
                 };
             };
         };
