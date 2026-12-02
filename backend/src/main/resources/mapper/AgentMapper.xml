@@ -88,4 +88,21 @@
         WHERE allowed_kbs @> jsonb_build_array(#{kbId}::text)
     </update>
 
+    <!-- The startup check (ADR 071): every stored mode must be a registered one. -->
+    <select id="countByRagMode" resultType="com.thinkxecai.model.entity.RagModeCountEntity">
+        SELECT rag_mode, count(*) AS agents
+        FROM agent
+        GROUP BY rag_mode
+        ORDER BY rag_mode
+    </select>
+
+    <!-- The default a new agent gets, as the schema holds it (for example 'NAIVE'::text); read, never repeated. -->
+    <select id="selectRagModeColumnDefault" resultType="string">
+        SELECT column_default
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'agent'
+          AND column_name = 'rag_mode'
+    </select>
+
 </mapper>

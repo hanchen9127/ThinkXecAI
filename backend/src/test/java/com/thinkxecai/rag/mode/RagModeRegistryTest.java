@@ -63,11 +63,50 @@ class RagModeRegistryTest {
                 .hasMessage("Unknown RAG mode: AGENTIC (registered: NAIVE)");
     }
 
+    // Scenario: A mode without a description stops startup
+    @Test
+    void aModeWithoutALabelOrDescriptionStopsStartupNamingIt() {
+        List<RagMode> modes = List.of(mode("NAIVE", "naive"), mode("PLAIN", "Plain", " ", 20, "dense"),
+                mode("BARE", null, "Has a description.", 30, "dense"));
+
+        assertThatThrownBy(() -> new RagModeRegistry(modes, STRATEGIES))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("RAG modes without a label or description: BARE, PLAIN");
+    }
+
+    @Test
+    void modesAreListedByOrderThenName() {
+        RagModeRegistry registry = new RagModeRegistry(List.of(mode("NAIVE", "Naive", "d", 10, "naive"),
+                mode("LATE", "Late", "d", 30, "dense"), mode("ALSO_LATE", "Also late", "d", 30, "dense"),
+                mode("EARLY", "Early", "d", 5, "dense")), STRATEGIES);
+
+        assertThat(registry.list()).extracting(RagMode::name).containsExactly("EARLY", "NAIVE", "ALSO_LATE", "LATE");
+    }
+
     private static RagMode mode(String name, String strategy) {
+        return mode(name, name + " label", name + " description", 10, strategy);
+    }
+
+    private static RagMode mode(String name, String label, String description, int order, String strategy) {
         return new RagMode() {
             @Override
             public String name() {
                 return name;
+            }
+
+            @Override
+            public String label() {
+                return label;
+            }
+
+            @Override
+            public String description() {
+                return description;
+            }
+
+            @Override
+            public int order() {
+                return order;
             }
 
             @Override

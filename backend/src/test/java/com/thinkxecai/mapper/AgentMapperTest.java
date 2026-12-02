@@ -3,6 +3,7 @@ package com.thinkxecai.mapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.model.entity.AgentEntity;
+import com.thinkxecai.model.entity.RagModeCountEntity;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -61,6 +62,22 @@ class AgentMapperTest extends MapperTestSupport {
         assertThat(json(found.getChatOptions()))
                 .isEqualTo(json("{\"temperature\":0.7,\"topP\":1.0,\"messageLength\":10}"));
         assertThat(found.getRagMode()).isEqualTo("NAIVE");
+    }
+
+    /** What the startup check reads (ADR 071): the default as the schema holds it, and each stored mode's count. */
+    @Test
+    void theStartupCheckReadsTheColumnDefaultAndCountsStoredModes() {
+        AgentEntity other = insert("Other");
+        insert("Naive one");
+        mapper.update(AgentEntity.builder().id(other.getId()).ragMode("OTHER").build());
+
+        assertThat(mapper.selectRagModeColumnDefault()).isEqualTo("'NAIVE'::text");
+        // Other tests' committed agents may be stored too, so only these two names are checked.
+        List<RagModeCountEntity> counts = mapper.countByRagMode();
+        assertThat(counts).filteredOn(count -> count.getRagMode().equals("OTHER"))
+                .singleElement().satisfies(count -> assertThat(count.getAgents()).isEqualTo(1));
+        assertThat(counts).filteredOn(count -> count.getRagMode().equals("NAIVE"))
+                .singleElement().satisfies(count -> assertThat(count.getAgents()).isPositive());
     }
 
     /** The mapper stores any name; which names are valid is the service's check (ADR 071). */

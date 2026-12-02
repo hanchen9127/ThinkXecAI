@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -12,7 +13,8 @@ import java.util.stream.Collectors;
 
 /**
  * Every {@link RagMode} bean under the name it gives; the names are the valid modes (ADR 070). A blank or
- * duplicate name, or a mode that uses a strategy no registered strategy provides, stops startup, naming it.
+ * duplicate name, a blank label or description (ADR 071), or a mode that uses a strategy no registered strategy
+ * provides, stops startup, naming it.
  */
 @Component
 public class RagModeRegistry {
@@ -26,6 +28,16 @@ public class RagModeRegistry {
                 .toList();
         if (!blank.isEmpty()) {
             throw new IllegalStateException("RAG modes without a name: " + String.join(", ", blank));
+        }
+        // People choose a mode by its label and description (ADR 071), so a mode must give both.
+        List<String> undescribed = modes.stream()
+                .filter(mode -> isBlank(mode.label()) || isBlank(mode.description()))
+                .map(RagMode::name)
+                .sorted()
+                .toList();
+        if (!undescribed.isEmpty()) {
+            throw new IllegalStateException("RAG modes without a label or description: "
+                    + String.join(", ", undescribed));
         }
         List<String> duplicates = modes.stream()
                 .collect(Collectors.groupingBy(RagMode::name, TreeMap::new, Collectors.counting()))
@@ -61,9 +73,20 @@ public class RagModeRegistry {
         return mode;
     }
 
-    /** Sorted; what agents may choose from once they have a mode setting. */
+    /** Sorted; the names an agent may store (ADR 071). */
     public Collection<String> names() {
         return modes.keySet();
+    }
+
+    /** Every mode as people are offered them: by {@link RagMode#order()}, then by name (ADR 071). */
+    public List<RagMode> list() {
+        return modes.values().stream()
+                .sorted(Comparator.comparingInt(RagMode::order).thenComparing(RagMode::name))
+                .toList();
+    }
+
+    private static boolean isBlank(String text) {
+        return text == null || text.isBlank();
     }
 
 }

@@ -71,6 +71,21 @@ class NewStrategyRunTest extends ServiceTestSupport {
                 }
 
                 @Override
+                public String label() {
+                    return "Test fixed";
+                }
+
+                @Override
+                public String description() {
+                    return "Returns one canned section.";
+                }
+
+                @Override
+                public int order() {
+                    return 90;
+                }
+
+                @Override
                 public Set<String> strategies() {
                     return Set.of("test-fixed");
                 }

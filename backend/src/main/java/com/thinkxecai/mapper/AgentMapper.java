@@ -1,6 +1,7 @@
 package com.thinkxecai.mapper;
 
 import com.thinkxecai.model.entity.AgentEntity;
+import com.thinkxecai.model.entity.RagModeCountEntity;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
@@ -41,5 +42,14 @@ public interface AgentMapper {
      * transaction. Returns the number of agents changed.
      */
     int removeAllowedKb(@Param("kbId") UUID kbId);
+
+    /** Each RAG mode name agents store, with how many store it (the startup check, ADR 071). */
+    List<RagModeCountEntity> countByRagMode();
+
+    /**
+     * The rag_mode column default as PostgreSQL shows it, for example {@code 'NAIVE'::text}; null when the column
+     * has none. The mode a new agent gets (ADR 071).
+     */
+    String selectRagModeColumnDefault();
 
 }
