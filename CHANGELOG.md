@@ -4,7 +4,8 @@
 
 Version 2 in progress: a workbench for comparing ways of retrieving knowledge, built on 1.0.0. So far
 the existing search runs as the first RAG mode, Naive, behind a design that later modes plug into, and
-each agent stores its mode, and each run has one clock. The decisions are ADR 068–073 in
+each agent stores its mode, each run has one clock, and every retrieval is logged and shown with its
+question. The decisions are ADR 068–074 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -13,6 +14,7 @@ each agent stores its mode, and each run has one clock. The decisions are ADR 06
   version 1 scripts are `V1`–`V3`, unchanged; an existing version 1 database keeps its data and is
   recorded as being at `V3` after a check that it is complete, and an incomplete one is refused.
   `db/init/` is gone: the backend creates the schema.
+- `V5` adds the `retrieval_log` table; an existing database gains it empty, keeping its chats.
 
 ### Retrieval
 
@@ -30,6 +32,22 @@ each agent stores its mode, and each run has one clock. The decisions are ADR 06
   refuses to start while an agent stores a mode it does not have.
 - The agent form offers the mode as cards at the top of its Knowledge section, the default already
   chosen; the agent's profile shows its mode after its model.
+- Every retrieval is logged before the model is called (ADR 074): the question it was made for, the
+  mode, the strategy, the query, the filter, the knowledge bases searched, how long it took, and each
+  section returned with its text, names, rank, and how each stage ranked it. A row keeps the sections
+  as the model saw them after a document is changed or deleted, and goes with its chat. A retrieval
+  that fails is not logged; if a row cannot be written, the run ends with "The agent could not finish
+  this request: an unexpected error occurred." instead of answering without its record.
+- `GET /api/retrieval-log/session/{sessionId}` lists a chat's retrievals, oldest first.
+
+### Chat
+
+- A question shows what its retrieval returned on its band: "With 3 sections from Store policies and
+  Shipping guide", or "No matching sections in …". Show opens a table of the sections (rank, title,
+  document and knowledge base, dense rank) without their text; a row opens the section in a side panel
+  from the right, with Previous and Next. An answered run's folded line starts with the count: "3
+  sections · 2 steps in 4.1 s". The chat loads the log with its messages and again when a run's first
+  message arrives.
 
 ### Agent runs
 
@@ -47,7 +65,8 @@ each agent stores its mode, and each run has one clock. The decisions are ADR 06
 
 ### Quality
 
-- 687 backend tests and 376 frontend tests.
+- 716 backend tests and 393 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
+  retrieval row per answered question.
 
 ## 1.0.0 — 2026-11-09
 
