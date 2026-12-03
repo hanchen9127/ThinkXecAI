@@ -10,6 +10,8 @@ import type {
   CreateAgentRequest,
   CreateChatMessageRequest,
   Document,
+  RetrievalLogEntry,
+  RetrievedChunk,
   ToolType,
   ToolVO,
   UpdateChatSessionRequest,
@@ -17,6 +19,7 @@ import type {
   deleteAgent,
   listAgents,
   listChatMessagesBySession,
+  listRetrievalLog,
   listTools,
   uploadDocument,
 } from './api'
@@ -46,4 +49,9 @@ export type ApiTypeChecks = [
   Expect<Equal<ChatOptionsInput['temperature'], number | undefined>>,
   Expect<Equal<keyof UpdateChatSessionRequest, 'title'>>,
   Expect<Equal<CreateChatMessageRequest, { sessionId: string; content: string }>>,
+  Expect<Equal<Data<typeof listRetrievalLog>, RetrievalLogEntry[]>>,
+  Expect<Equal<RetrievalLogEntry['kind'], 'RETRIEVAL' | 'DATA_TOOL'>>,
+  Expect<Equal<RetrievalLogEntry['chunks'], RetrievedChunk[]>>,
+  Expect<Equal<RetrievalLogEntry['toolMessageId'], string | null>>,
+  Expect<Equal<RetrievedChunk['provenance']['denseRank'], number | null>>,
 ]
