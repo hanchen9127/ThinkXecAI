@@ -2,9 +2,13 @@ package com.thinkxecai.agent;
 
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.mapper.ChunkMapper;
+import com.thinkxecai.model.RetrievalLogEntry;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.rag.mode.RetrievedContext;
 import com.thinkxecai.rag.retrieval.NaiveRetrieval;
+import com.thinkxecai.rag.retrieval.Provenance;
+import com.thinkxecai.rag.retrieval.RetrievedChunk;
+import com.thinkxecai.service.RetrievalLogService;
 import com.thinkxecai.service.ServiceTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +19,7 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
@@ -29,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -63,6 +69,9 @@ class NaiveRunTest extends ServiceTestSupport {
 
     @MockitoSpyBean
     private NaiveRetrieval naiveRetrieval;
+
+    @MockitoSpyBean
+    private RetrievalLogService retrievalLog;
 
     private final ScriptedChatModel model = new ScriptedChatModel();
     private UUID agent;
@@ -262,6 +271,29 @@ class NaiveRunTest extends ServiceTestSupport {
         assertThat(conversation.get(2).getText()).isEqualTo("First answer");
         assertThat(conversation.get(3).getText()).startsWith("Second question\n\n" + RetrievedContext.HEADING);
         verify(embeddingModel).embed("Second question");
+        // retrieval-log: the row names the question the sections were attached to
+        assertThat(retrievalLog.listBySession(session)).singleElement().satisfies(row -> {
+            assertThat(row.triggerMessageId()).isEqualTo(lastQuestion);
+            assertThat(row.query()).isEqualTo("Second question");
+        });
+    }
+
+    // Scenario: The answered question carries the context (retrieval-log: the first question's run, with a second
+    // one queued, names the first)
+    @Test
+    void aRunForAnEarlierQuestionNamesThatQuestionAndNotTheQueuedOne() {
+        allow(insertKnowledgeBase("Product docs"));
+        userSays("First question");
+        UUID first = lastQuestion;
+        userSays("Second question");
+        model.thenReply("First answer");
+
+        runner.run(agent, session, first, NOT_STOPPED);
+
+        assertThat(retrievalLog.listBySession(session)).singleElement().satisfies(row -> {
+            assertThat(row.triggerMessageId()).isEqualTo(first);
+            assertThat(row.query()).isEqualTo("First question");
+        });
     }
 
     // Scenario: A stopped queued run does not retrieve
@@ -307,6 +339,173 @@ class NaiveRunTest extends ServiceTestSupport {
 
         assertThat(model.prompts).hasSize(AgentLimits.MAX_STEPS);
         assertThat(lastContent()).isEqualTo(AgentNotices.MAX_STEPS);
+    }
+
+    // Scenario: A Naive run is logged
+    @Test
+    void aNaiveRunWritesOneRowWithEverythingItRetrieved() {
+        UUID policies = knowledgeBase("Store policies", "returns.md", "Return window", "Returns are accepted for 30 days.", 0.1f);
+        section(policies, "returns.md", "Refunds to the original card", "Refunds go back to the card used.", 0.2f);
+        UUID shipping = knowledgeBase("Shipping guide", "shipping.md", "Delivery times", "Orders arrive in 3 days.", 0.3f);
+        allow(policies, shipping);
+        userSays("How many days do I have to return an item?");
+        model.thenReply("30 days.");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(retrievalLog.listBySession(session)).singleElement().satisfies(row -> {
+            assertThat(row.sessionId()).isEqualTo(session);
+            assertThat(row.triggerMessageId()).isEqualTo(lastQuestion);
+            assertThat(row.kind()).isEqualTo(RetrievalLogEntry.Kind.RETRIEVAL);
+            assertThat(row.mode()).isEqualTo("NAIVE");
+            assertThat(row.strategy()).isEqualTo("naive");
+            assertThat(row.query()).isEqualTo("How many days do I have to return an item?");
+            assertThat(row.kbIds()).containsExactly(policies, shipping);
+            assertThat(row.filters().isEmpty()).isTrue();
+            assertThat(row.chunks()).extracting(RetrievedChunk::title)
+                    .containsExactly("Return window", "Refunds to the original card", "Delivery times");
+            assertThat(row.chunks()).extracting(RetrievedChunk::kbName)
+                    .containsExactly("Store policies", "Store policies", "Shipping guide");
+            assertThat(row.chunks().get(1).content()).isEqualTo("Refunds go back to the card used.");
+            assertThat(row.chunks().get(1).documentName()).isEqualTo("returns.md");
+            assertThat(row.durationMs()).isNotNegative();
+            assertThat(row.toolMessageId()).isNull();
+            assertThat(row.toolName()).isNull();
+            assertThat(row.recordIds()).isNull();
+        });
+    }
+
+    // Scenario: Naive's provenance
+    @Test
+    void naivesSecondSectionHasDenseRankTwoAndNoOtherStage() {
+        UUID policies = knowledgeBase("Store policies", "returns.md", "Return window", "30 days.", 0.1f);
+        section(policies, "returns.md", "Refunds to the original card", "To the card.", 0.2f);
+        allow(policies);
+        userSays("Question");
+        model.thenReply("Answer");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        RetrievedChunk second = retrievalLog.listBySession(session).get(0).chunks().get(1);
+        assertThat(second.rank()).isEqualTo(2);
+        assertThat(second.provenance()).isEqualTo(new Provenance(2, null, null, null));
+    }
+
+    // Scenario: No matching sections
+    @Test
+    void aRetrievalWithoutSectionsIsLoggedWithAnEmptyList() {
+        UUID empty = insertKnowledgeBase("Empty");
+        allow(empty);
+        userSays("Hello");
+        model.thenReply("Hi");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(retrievalLog.listBySession(session)).singleElement().satisfies(row -> {
+            assertThat(row.chunks()).isEmpty();
+            assertThat(row.kbIds()).containsExactly(empty);
+        });
+    }
+
+    // Scenario: An agent without knowledge bases (nothing is logged)
+    @Test
+    void anAgentWithoutKnowledgeBasesLogsNothing() {
+        userSays("Hello");
+        model.thenReply("Hi");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(countRows("retrieval_log", "session_id = ?", session)).isZero();
+    }
+
+    // Scenario: A stopped queued run does not retrieve (nothing is logged)
+    @Test
+    void aRunStoppedBeforeItStartsLogsNothing() {
+        allow(insertKnowledgeBase("Product docs"));
+        userSays("Hello");
+
+        runner.run(agent, session, lastQuestion, () -> true);
+
+        assertThat(countRows("retrieval_log", "session_id = ?", session)).isZero();
+    }
+
+    // Scenario: The embedding service is down (nothing is logged)
+    @Test
+    void aFailedRetrievalLogsNothingAndKeepsItsNotice() {
+        allow(insertKnowledgeBase("Product docs"));
+        when(embeddingModel.embed(anyString())).thenThrow(new IllegalStateException("Connection refused"));
+        userSays("Hello");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(countRows("retrieval_log", "session_id = ?", session)).isZero();
+        assertThat(lastContent()).isEqualTo("The agent could not finish this request: knowledge search is not available.");
+    }
+
+    // Scenario: The log row cannot be written
+    @Test
+    void aRowThatCannotBeWrittenEndsTheRunWithTheUnexpectedNotice() {
+        allow(knowledgeBase("Product docs", "install.md", "Database setup", "Run the init script.", 0.1f));
+        doThrow(new DataAccessResourceFailureException("database is gone")).when(retrievalLog).record(any());
+        userSays("Hello");
+        model.thenReply("Hi");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(model.prompts).isEmpty();
+        assertThat(lastContent()).isEqualTo("The agent could not finish this request: an unexpected error occurred.");
+    }
+
+    // Scenario: The session is deleted during the retrieval
+    @Test
+    void aSessionDeletedDuringTheRetrievalEndsTheRunQuietly() {
+        allow(knowledgeBase("Product docs", "install.md", "Database setup", "Run the init script.", 0.1f));
+        when(embeddingModel.embed(anyString())).thenAnswer(invocation -> {
+            jdbcTemplate.update("DELETE FROM chat_session WHERE id = ?", session);
+            return vector(10, 1f);
+        });
+        userSays("Hello");
+        model.thenReply("Hi");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(model.prompts).isEmpty();
+        assertThat(countRows("retrieval_log", "session_id = ?", session)).isZero();
+        assertThat(countRows("chat_message", "session_id = ?", session)).isZero();
+        verify(retrievalLog).record(any());
+        verify(publisher, never()).publish(any(), any());
+    }
+
+    // Scenario: The document is deleted afterwards
+    @Test
+    void aDocumentDeletedAfterTheRunLeavesItsRowUnchanged() {
+        UUID kb = knowledgeBase("Store policies", "returns.md", "Return window", "Returns are accepted for 30 days.", 0.1f);
+        allow(kb);
+        userSays("Question");
+        model.thenReply("Answer");
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+        List<RetrievedChunk> before = retrievalLog.listBySession(session).get(0).chunks();
+
+        jdbcTemplate.update("DELETE FROM document WHERE kb_id = ?", kb);
+        jdbcTemplate.update("DELETE FROM knowledge_base WHERE id = ?", kb);
+
+        List<RetrievedChunk> after = retrievalLog.listBySession(session).get(0).chunks();
+        assertThat(after).isEqualTo(before);
+        assertThat(after).singleElement().satisfies(chunk -> {
+            assertThat(chunk.title()).isEqualTo("Return window");
+            assertThat(chunk.content()).isEqualTo("Returns are accepted for 30 days.");
+            assertThat(chunk.documentName()).isEqualTo("returns.md");
+            assertThat(chunk.kbName()).isEqualTo("Store policies");
+            assertThat(chunk.rank()).isEqualTo(1);
+            assertThat(chunk.provenance()).isEqualTo(Provenance.dense(1));
+        });
+    }
+
+    /** Another section in {@code kb}, in a new document named {@code document}, at distance {@code offset}. */
+    private void section(UUID kb, String document, String title, String content, float offset) {
+        UUID doc = insertDocument(kb, document);
+        chunkMapper.insert(ChunkEntity.builder().kbId(kb).docId(doc).title(title).content(content)
+                .embedding(vector(10, 1f, 11, offset)).build());
     }
 
     /** A knowledge base with one document and one section at distance {@code offset} from the query. */

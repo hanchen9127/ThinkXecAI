@@ -24,10 +24,9 @@ import com.thinkxecai.rag.mode.RagContext;
 import com.thinkxecai.rag.mode.RagMode;
 import com.thinkxecai.rag.mode.RagModeRegistry;
 import com.thinkxecai.rag.retrieval.MetadataFilter;
-import com.thinkxecai.rag.retrieval.RetrievalRequest;
-import com.thinkxecai.rag.retrieval.RetrievalStrategy;
 import com.thinkxecai.rag.retrieval.RetrievalStrategyRegistry;
 import com.thinkxecai.service.GeneratedMessageService;
+import com.thinkxecai.service.RetrievalLogService;
 import com.thinkxecai.service.ToolFacadeService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -69,6 +68,7 @@ public class AgentRuntimeFactory {
     private final ToolFacadeService toolFacadeService;
     private final GeneratedMessageService generatedMessageService;
     private final GeneratedMessagePublisher publisher;
+    private final RetrievalLogService retrievalLog;
     private final ToolCallingManager toolCallingManager;
     private final RetrievalStrategyRegistry strategies;
     private final RagModeRegistry ragModes;
@@ -80,7 +80,7 @@ public class AgentRuntimeFactory {
                                ChatClientRegistry chatClientRegistry, ToolFacadeService toolFacadeService,
                                GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
                                RagModeRegistry ragModes, RetrievalStrategyRegistry strategies,
-                               RunClockFactory runClocks) {
+                               RunClockFactory runClocks, RetrievalLogService retrievalLog) {
         this.agentMapper = agentMapper;
         this.knowledgeBaseMapper = knowledgeBaseMapper;
         this.chatMessageMapper = chatMessageMapper;
@@ -94,6 +94,7 @@ public class AgentRuntimeFactory {
         this.strategies = strategies;
         this.ragModes = ragModes;
         this.runClocks = runClocks;
+        this.retrievalLog = retrievalLog;
         // Tools come only from the run's options. Spring AI's default would look a name the model made up
         // in the application context and fail the run when it is missing; here the model is told instead.
         this.toolCallingManager = ToolCallingManager.builder()
@@ -140,11 +141,10 @@ public class AgentRuntimeFactory {
                 // Passed to every tool call of the run, never to the model.
                 .toolContext(Map.of(RunClock.CONTEXT_KEY, runClock))
                 .build();
-        FixedRetrieval fixedRetrieval = ragMode.plan(ragContext).map(plan -> {
-            RetrievalStrategy strategy = strategies.get(plan.strategy());
-            return (FixedRetrieval) query -> strategy.retrieve(
-                    new RetrievalRequest(query, ragContext.knowledgeBaseIds(), MetadataFilter.NONE, plan.k()));
-        }).orElse(null);
+        FixedRetrieval fixedRetrieval = ragMode.plan(ragContext)
+                .map(plan -> new FixedRetrieval(ragMode.name(), strategies.get(plan.strategy()),
+                        ragContext.knowledgeBaseIds(), MetadataFilter.NONE, plan.k()))
+                .orElse(null);
 
         int messageLength = agent.getChatOptions().getMessageLength();
         SystemMessage systemMessage = RuntimeInstructions.systemMessage(agent.getSystemPrompt(), knowledgeBases,
@@ -154,7 +154,7 @@ public class AgentRuntimeFactory {
                 messageLength);
 
         return new AgentRuntime(agentId, sessionId, chatClient, memory, options, toolCallingManager, outcomes,
-                generatedMessageService, publisher, fixedRetrieval);
+                generatedMessageService, publisher, fixedRetrieval, retrievalLog);
     }
 
     /**
