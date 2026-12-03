@@ -17,8 +17,12 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -51,6 +55,16 @@ class AgentRunnerTest extends ServiceTestSupport {
 
     @Autowired
     private AgentRuntimeFactory runtimeFactory;
+
+    /** Every run here starts at 2026-12-03 03:05 UTC (ADR 073), so the system message is known exactly. */
+    @TestBean
+    private RunClockFactory runClockFactory;
+
+    static RunClockFactory runClockFactory() {
+        return new RunClockFactory("UTC", Clock.fixed(Instant.parse("2026-12-03T03:05:00Z"), ZoneOffset.UTC));
+    }
+
+    private static final String TIME_LINE = "The current time is 2026-12-03 03:05 (UTC).";
 
     @MockitoBean
     private ChatClientRegistry chatClientRegistry;
@@ -139,6 +153,9 @@ class AgentRunnerTest extends ServiceTestSupport {
                 + "WHERE session_id = ? AND role = 'tool'", String.class, session);
         assertThat(callId).startsWith("call_").isEqualTo(resultId);
         assertThat(failures()).containsExactly((String) null);
+        // getDate answers the run's date (ADR 073).
+        assertThat(jdbcTemplate.queryForObject("SELECT content FROM chat_message WHERE session_id = ? AND role = 'tool'",
+                String.class, session)).contains("2026-12-03");
         // The second model call sees the call and its result.
         List<Message> second = prompt(1).getInstructions();
         assertThat(second.get(second.size() - 2)).isInstanceOfSatisfying(AssistantMessage.class, assistant ->
@@ -423,7 +440,8 @@ class AgentRunnerTest extends ServiceTestSupport {
         assertThat(instructions.get(0)).isInstanceOf(SystemMessage.class);
         assertThat(instructions.get(0).getText())
                 .startsWith("You answer in English.\n\n")
-                .contains(RuntimeInstructions.GUIDANCE, "- " + kb + ": Product docs — Manuals and FAQ - fake: entry");
+                .contains(RuntimeInstructions.GUIDANCE + "\n\n" + TIME_LINE + "\n\n",
+                        "- " + kb + ": Product docs — Manuals and FAQ - fake: entry");
         assertThat(roles()).doesNotContain("system");
     }
 
@@ -435,7 +453,7 @@ class AgentRunnerTest extends ServiceTestSupport {
         runner.run(agent, session, lastQuestion, NOT_STOPPED);
 
         assertThat(prompt(0).getInstructions().get(0).getText())
-                .isEqualTo(RuntimeInstructions.GUIDANCE + "\n\nYou have no knowledge bases.");
+                .isEqualTo(RuntimeInstructions.GUIDANCE + "\n\n" + TIME_LINE + "\n\nYou have no knowledge bases.");
     }
 
     @Test

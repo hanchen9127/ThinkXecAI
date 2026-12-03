@@ -147,7 +147,7 @@ public class AgentRuntimeFactory {
 
         int messageLength = agent.getChatOptions().getMessageLength();
         SystemMessage systemMessage = RuntimeInstructions.systemMessage(agent.getSystemPrompt(), knowledgeBases,
-                ragMode.guidance(ragContext));
+                ragMode.guidance(ragContext), runClock);
         ChatMemory memory = AgentMemoryWindow.create(sessionId.toString(), systemMessage,
                 MemoryMessages.toSpringAi(MemorySanitizer.sanitize(storedTurn(sessionId, triggerId, messageLength))),
                 messageLength);

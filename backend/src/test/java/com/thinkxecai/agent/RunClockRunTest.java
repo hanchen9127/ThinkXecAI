@@ -8,6 +8,8 @@ import com.thinkxecai.rag.mode.RetrievalPlan;
 import com.thinkxecai.service.ServiceTestSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -22,6 +24,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -173,6 +177,37 @@ class RunClockRunTest extends ServiceTestSupport {
             assertThat(runClock.zone()).isEqualTo(ZoneId.of("Australia/Sydney"));
         });
         assertThat(NOW.get()).isEqualTo(start.plus(Duration.ofMinutes(1)));
+    }
+
+    // Scenarios: Tools and the text share the run's time; Every model call of a run states the same time;
+    // The prompt, guidance, and knowledge bases are in one message (with the run's time)
+    @Test
+    void theSystemMessageOfEveryModelCallAndGetDateShareTheRunsStartTime() {
+        ScriptedChatModel model = new ScriptedChatModel()
+                .thenCall("", call("d", "getDate", "{}"))
+                .thenReply("Today is the date shown.");
+        when(chatClientRegistry.get("deepseek-chat")).thenReturn(ChatClient.builder(model).build());
+        UUID agent = insertAgent("Dated");
+        jdbcTemplate.update("UPDATE agent SET system_prompt = 'Be brief.' WHERE id = ?", agent);
+        UUID session = insertChatSession(agent, "chat");
+        UUID question = jdbcTemplate.queryForObject("INSERT INTO chat_message (session_id, role, content) "
+                + "VALUES (?, 'user', 'What is the date?') RETURNING id", UUID.class, session);
+        ZonedDateTime start = NOW.get().atZone(ZoneId.of("Australia/Sydney"));
+
+        runner.run(agent, session, question, () -> false);
+
+        String timeLine = "The current time is "
+                + start.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) + " (Australia/Sydney).";
+        assertThat(model.prompts).hasSize(2);
+        assertThat(model.prompts).allSatisfy(prompt -> {
+            List<Message> system = prompt.getInstructions().stream()
+                    .filter(message -> message.getMessageType() == MessageType.SYSTEM).toList();
+            assertThat(system).hasSize(1);
+            assertThat(system.get(0).getText()).startsWith("Be brief.\n\n" + RuntimeInstructions.GUIDANCE)
+                    .contains("\n\n" + timeLine + "\n\n" + RuntimeInstructions.NO_KNOWLEDGE_BASES);
+        });
+        assertThat(jdbcTemplate.queryForObject("SELECT content FROM chat_message WHERE session_id = ? AND role = 'tool'",
+                String.class, session)).contains(start.toLocalDate().toString());
     }
 
 }
