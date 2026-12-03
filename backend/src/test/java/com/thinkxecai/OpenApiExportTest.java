@@ -50,7 +50,8 @@ class OpenApiExportTest {
             Map.entry("/api/documents/kb/{kbId}", List.of("get")),
             Map.entry("/api/documents/upload", List.of("post")),
             Map.entry("/api/tools", List.of("get")),
-            Map.entry("/api/rag-modes", List.of("get"))));
+            Map.entry("/api/rag-modes", List.of("get")),
+            Map.entry("/api/retrieval-log/session/{sessionId}", List.of("get"))));
 
     @Autowired
     private MockMvc mockMvc;
@@ -113,6 +114,25 @@ class OpenApiExportTest {
         JsonNode ragMode = schema("RagModeVO");
         assertThat(names(ragMode.get("required"))).containsExactlyInAnyOrder("name", "label", "description", "isDefault");
         assertThat(ragMode.at("/properties/isDefault/type").asText()).isEqualTo("boolean");
+
+        // The retrieval log (ADR 074): every field present; only the data-tool fields, the strategy, and the
+        // stages a strategy may not run can be null.
+        JsonNode log = schema("RetrievalLogVO");
+        assertThat(names(log.get("required"))).containsExactlyInAnyOrder("id", "sessionId", "triggerMessageId",
+                "toolMessageId", "kind", "mode", "strategy", "toolName", "query", "filters", "kbIds", "chunks",
+                "recordIds", "durationMs", "createdAt");
+        assertThat(names(log.at("/properties/kind/enum"))).containsExactly("RETRIEVAL", "DATA_TOOL");
+        assertThat(names(log.at("/properties/toolMessageId/type"))).containsExactly("string", "null");
+        assertThat(names(log.at("/properties/query/type"))).containsExactly("string");
+        assertThat(log.at("/properties/chunks/items/$ref").asText()).isEqualTo("#/components/schemas/RetrievedChunkVO");
+        JsonNode chunk = schema("RetrievedChunkVO");
+        assertThat(names(chunk.get("required"))).containsExactlyInAnyOrder("chunkId", "documentId", "kbId", "title",
+                "content", "documentName", "kbName", "rank", "provenance");
+        JsonNode provenance = schema("ProvenanceVO");
+        assertThat(names(provenance.get("required"))).containsExactlyInAnyOrder("denseRank", "keywordRank",
+                "fusedScore", "rerankScore");
+        assertThat(names(provenance.at("/properties/denseRank/type"))).containsExactly("integer", "null");
+        assertThat(names(schema("MetadataFilterVO").at("/properties/effectiveAt/type"))).containsExactly("string", "null");
     }
 
     @Test

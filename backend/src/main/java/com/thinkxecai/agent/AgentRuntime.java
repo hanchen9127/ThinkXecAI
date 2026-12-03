@@ -1,12 +1,13 @@
 package com.thinkxecai.agent;
 
+import com.thinkxecai.agent.memory.MemoryMessages;
 import com.thinkxecai.agent.tool.TerminateTool;
 import com.thinkxecai.model.ToolFailureKind;
 import com.thinkxecai.model.dto.ChatMessageDTO;
 import com.thinkxecai.model.vo.ChatMessageVO;
 import com.thinkxecai.rag.mode.RetrievedContext;
-import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import com.thinkxecai.service.GeneratedMessageService;
+import com.thinkxecai.service.RetrievalLogService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
@@ -22,7 +23,6 @@ import org.springframework.ai.model.tool.ToolCallingManager;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -32,8 +32,8 @@ import java.util.function.BooleanSupplier;
  * a reply asks for no tool, when {@code terminate} was called, after {@link AgentLimits#MAX_STEPS}
  * steps, or when a stop was requested (checked before each Think and each Execute, so a model call or
  * tool already running finishes first; ADR 060). Spring AI never runs tools itself here (ADR 040): the loop does, so every step is saved.
- * Before the loop, the run makes its RAG mode's fixed retrieval, if any, and attaches the sections to its
- * in-memory copy of the question (ADR 069, 070); that is not a step.
+ * Before the loop, the run makes its RAG mode's fixed retrieval, if any, records it in the retrieval log, and
+ * attaches the sections to its in-memory copy of the question (ADR 069, 070, 074); that is not a step.
  * <p>
  * Each saved message is handed to the {@link GeneratedMessagePublisher}; whatever delivery does, the
  * run goes on (ISSUE-007). Built by {@link AgentRuntimeFactory}, run once by {@link AgentRunner}.
@@ -63,11 +63,12 @@ public class AgentRuntime {
     private boolean answerOnly;
     /** The mode's retrieval before the first Think; null when the mode plans none. */
     private final FixedRetrieval fixedRetrieval;
+    private final RetrievalLogService retrievalLog;
 
     AgentRuntime(UUID agentId, UUID sessionId, ChatClient chatClient, ChatMemory memory,
                  ToolCallingChatOptions options, ToolCallingManager toolCallingManager, ToolOutcomes outcomes,
                  GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
-                 FixedRetrieval fixedRetrieval) {
+                 FixedRetrieval fixedRetrieval, RetrievalLogService retrievalLog) {
         this.agentId = agentId;
         this.sessionId = sessionId;
         this.chatClient = chatClient;
@@ -78,6 +79,7 @@ public class AgentRuntime {
         this.generatedMessageService = generatedMessageService;
         this.publisher = publisher;
         this.fixedRetrieval = fixedRetrieval;
+        this.retrievalLog = retrievalLog;
     }
 
     public AgentState state() {
@@ -139,8 +141,13 @@ public class AgentRuntime {
      * Retrieves with the question this run answers, the last user message in memory (ADR 046 puts it last),
      * and replaces that message in memory by a copy with the sections attached; the stored row is not
      * touched. A failure ends the run with its notice: no other results replace it (ADR 070). That includes
-     * results the block cannot be built from (none at all, a section without content): a strategy is plugged
+     * results the block cannot be built from or logged (none at all, a section without content or provenance): a
+     * strategy is plugged
      * in without runtime changes, so its mistakes are retrieval failures, not unexpected errors.
+     * <p>
+     * A retrieval that returned is logged, naming the message the sections are attached to (ADR 074). The write
+     * is outside the retrieval's failure path: a deleted session ends the run quietly
+     * ({@link com.thinkxecai.exception.ChatSessionGoneException}), any other write failure as unexpected.
      */
     private void attachRetrievedContext() {
         List<Message> messages = new ArrayList<>(conversation());
@@ -152,15 +159,19 @@ public class AgentRuntime {
             return;
         }
         UserMessage question = (UserMessage) messages.get(last);
+        // Never null for a stored question; without one the row's NOT NULL column fails as unexpected.
+        UUID questionId = MemoryMessages.messageId(question);
+        FixedRetrieval.Result result;
         String withContext;
         try {
-            List<RetrievedChunk> chunks = Objects.requireNonNull(fixedRetrieval.retrieve(question.getText()),
-                    "The retrieval strategy returned no list");
-            withContext = RetrievedContext.attach(question.getText(), chunks);
-            log.debug("Agent {} in session {}: {} sections attached to the question", agentId, sessionId, chunks.size());
+            result = fixedRetrieval.retrieve(question.getText());
+            withContext = RetrievedContext.attach(question.getText(), result.chunks());
         } catch (RuntimeException e) {
             throw new AgentRunFailure(AgentNotices.KNOWLEDGE_UNAVAILABLE, "Fixed retrieval failed", e);
         }
+        retrievalLog.record(fixedRetrieval.logEntry(sessionId, questionId, question.getText(), result));
+        log.debug("Agent {} in session {}: {} sections attached to the question", agentId, sessionId,
+                result.chunks().size());
         messages.set(last, question.mutate().text(withContext).build());
         memory.clear(conversationId());
         memory.add(conversationId(), messages);

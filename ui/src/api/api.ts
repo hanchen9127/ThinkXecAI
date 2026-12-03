@@ -248,6 +248,21 @@ export function listRagModes() {
 }
 
 // ---------------------------------------------------------------------------
+// Retrieval log
+// ---------------------------------------------------------------------------
+
+/** One retrieval a run made, with every section as the model saw it (ADR 074). */
+export type RetrievalLogEntry = Schemas['RetrievalLogVO']
+export type RetrievedChunk = Schemas['RetrievedChunkVO']
+
+/** A session's retrievals, oldest first. */
+export function listRetrievalLog(sessionId: string) {
+  return http.get<ResponseData<'/api/retrieval-log/session/{sessionId}', 'get'>>(
+    path`/retrieval-log/session/${sessionId}`,
+  )
+}
+
+// ---------------------------------------------------------------------------
 // SSE (not described by OpenAPI, so typed by hand)
 // ---------------------------------------------------------------------------
 

@@ -2,7 +2,9 @@ package com.thinkxecai.agent;
 
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.model.entity.ChunkEntity;
+import com.thinkxecai.model.RetrievalLogEntry;
 import com.thinkxecai.service.EmbeddingService;
+import com.thinkxecai.service.RetrievalLogService;
 import com.thinkxecai.service.ServiceTestSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -51,9 +53,13 @@ class AgentRunExternalTest extends ServiceTestSupport {
     @Autowired
     private ChunkMapper chunkMapper;
 
+    @Autowired
+    private RetrievalLogService retrievalLog;
+
     /**
      * Naive (ADR 069, 070): the section attached to the question is a fact the model cannot know, and the
-     * session's history holds a version 1 KnowledgeTool call and result, which no run offers any more.
+     * session's history holds a version 1 KnowledgeTool call and result, which no run offers any more. The
+     * retrieval is logged once, for the answered question, with the section and its dense rank (ADR 074).
      */
     @ParameterizedTest
     @ValueSource(strings = {"deepseek-chat", "qwen3.8-flash"})
@@ -86,6 +92,18 @@ class AgentRunExternalTest extends ServiceTestSupport {
         assertEndsWithAnAnswer(rows);
         assertThat(rows).filteredOn(row -> "assistant".equals(row.get("role")))
                 .extracting(row -> (String) row.get("content")).last().asString().contains("7341");
+        assertThat(retrievalLog.listBySession(session)).singleElement().satisfies(entry -> {
+            log.info("naive {} retrieval log: {} sections in {} ms", model, entry.chunks().size(), entry.durationMs());
+            assertThat(entry.triggerMessageId()).isEqualTo(question);
+            assertThat(entry.kind()).isEqualTo(RetrievalLogEntry.Kind.RETRIEVAL);
+            assertThat(entry.mode()).isEqualTo("NAIVE");
+            assertThat(entry.query()).isEqualTo("Which port does the staging server listen on?");
+            assertThat(entry.chunks()).first().satisfies(chunk -> {
+                assertThat(chunk.title()).isEqualTo(title);
+                assertThat(chunk.content()).contains("7341");
+                assertThat(chunk.provenance().denseRank()).isEqualTo(1);
+            });
+        });
     }
 
     @ParameterizedTest

@@ -12,6 +12,8 @@ import org.springframework.ai.chat.messages.UserMessage;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Turns sanitized stored messages into Spring AI messages for the agent's memory. The results of one
@@ -20,8 +22,14 @@ import java.util.List;
  * one turn. Stored {@code system} rows are skipped (the runtime never writes them; the system message
  * is built for each run). Tool results and call arguments go through {@link ToolJson}, so a stored
  * plain text or a malformed argument string cannot break a Gemini request.
+ * <p>
+ * A user message carries its stored id in its metadata, so the runtime can name the
+ * question a retrieval was made for (ADR 074); the model is never sent metadata.
  */
 public final class MemoryMessages {
+
+    /** The metadata key of a user message's stored id; absent for a row without one. */
+    private static final String MESSAGE_ID = "messageId";
 
     private MemoryMessages() {
     }
@@ -36,7 +44,7 @@ public final class MemoryMessages {
                 pendingResults = new ArrayList<>();
             }
             switch (message.getRole()) {
-                case USER -> converted.add(new UserMessage(text(message)));
+                case USER -> converted.add(userMessage(message));
                 case ASSISTANT -> converted.add(AssistantMessage.builder()
                         .content(text(message))
                         .toolCalls(toolCalls(message))
@@ -50,6 +58,19 @@ public final class MemoryMessages {
             converted.add(toolResults(pendingResults));
         }
         return converted;
+    }
+
+    /** The stored id of a user message in memory, or null when it has none. */
+    public static UUID messageId(UserMessage message) {
+        return message.getMetadata().get(MESSAGE_ID) instanceof UUID id ? id : null;
+    }
+
+    private static UserMessage userMessage(ChatMessageDTO message) {
+        UserMessage.Builder builder = UserMessage.builder().text(text(message));
+        if (message.getId() != null) {
+            builder.metadata(Map.of(MESSAGE_ID, message.getId()));
+        }
+        return builder.build();
     }
 
     private static String text(ChatMessageDTO message) {

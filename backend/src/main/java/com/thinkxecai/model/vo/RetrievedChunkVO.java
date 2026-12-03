@@ -1,0 +1,27 @@
+package com.thinkxecai.model.vo;
+
+import jakarta.annotation.Nullable;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/** One logged section, as the model saw it when it was retrieved (ADR 074). */
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class RetrievedChunkVO {
+
+    private String chunkId;
+    private String documentId;
+    private String kbId;
+    private String title;
+    private String content;
+    private String documentName;
+    private String kbName;
+    /** The final rank in the strategy's result, from 1. */
+    private Integer rank;
+    private ProvenanceVO provenance;
+
+}

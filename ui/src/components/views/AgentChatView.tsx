@@ -9,6 +9,8 @@ import { useChatMessages } from '../../hooks/useChatMessages'
 import { useChatSessions } from '../../hooks/useChatSessions'
 import { useChatStream } from '../../hooks/useChatStream'
 import { useFollowLatest } from '../../hooks/useFollowLatest'
+import { useKnowledgeBaseNames } from '../../hooks/useKnowledgeBaseNames'
+import { useRetrievalLog } from '../../hooks/useRetrievalLog'
 import { newestMessage, useWorking } from '../../hooks/useWorking'
 import { COLUMN, ITEM_HEADER } from '../../layout/column'
 import BackToList from '../BackToList'
@@ -16,7 +18,15 @@ import { cx } from '../../utils/cx'
 import { errorMessage } from '../../utils/text'
 import AgentRun, { StepsExplained } from '../chat/AgentRun'
 import Composer from '../chat/Composer'
-import { chatTitle, groupHistory, retryQuestion, titleFrom } from '../chat/messages'
+import {
+  chatTitle,
+  groupHistory,
+  retrievalLine,
+  retrievalsByQuestion,
+  retryQuestion,
+  titleFrom,
+} from '../chat/messages'
+import RetrievedSections from '../chat/RetrievedSections'
 import LoadError from '../LoadError'
 
 /**
@@ -159,6 +169,12 @@ function Chat({ sessionId }: { sessionId: string }) {
   // What failed (sending or stopping) and why, shown above the composer.
   const [problem, setProblem] = useState<{ title: string; error: unknown }>()
   const history = useMemo(() => groupHistory(messages), [messages])
+  // What each question's retrieval returned (ADR 074), loaded with the history.
+  const retrievals = useRetrievalLog(sessionId)
+  const byQuestion = useMemo(() => retrievalsByQuestion(retrievals.entries), [retrievals.entries])
+  // Before the list first arrives every id would read "Unknown knowledge base": a line naming the
+  // knowledge bases searched waits for it.
+  const { names: kbNames, pending: kbsPending } = useKnowledgeBaseNames()
   const newest = useMemo(() => newestMessage(messages), [messages])
   // The newest message when a stop found no run (a backend restart ended it): nothing will follow.
   const [abandoned, setAbandoned] = useState<string>()
@@ -175,8 +191,18 @@ function Chat({ sessionId }: { sessionId: string }) {
   const stream = useChatStream(
     sessionId,
     {
-      onInit: reload,
-      onMessage: receive,
+      onInit: () => {
+        reload()
+        retrievals.reload()
+      },
+      onMessage: (message) => {
+        receive(message)
+        // A run's first message comes after its retrieval was logged: load the log until its question has a row.
+        // An agent without knowledge bases retrieves nothing, so its questions never get one.
+        const question = messages.findLast((m) => m.role === 'user')
+        const kbs = agents.agents.find((a) => a.id === session?.agentId)?.allowedKbs
+        if (question && !byQuestion.has(question.id) && kbs?.length !== 0) retrievals.reload()
+      },
       onGone: () => {
         chatSessions.reload()
         navigate('/chat/new', { replace: true, state: { deleted: true } })
@@ -310,20 +336,35 @@ function Chat({ sessionId }: { sessionId: string }) {
         {!loading && error === undefined && messages.length === 0 && (
           <p className="m-0 text-muted">No messages yet.</p>
         )}
-        {history.map((item, i) =>
-          item.kind === 'user' ? (
+        {history.map((item, i) => {
+          if (item.kind === 'user') {
+            const retrieval = byQuestion.get(item.message.id)
             // The user's message as a prompt line on a band, not a bubble (ADR 059); no border, so
             // the answer, not the question, is the strongest text of an exchange (critique of 2026-11-08).
-            <div
-              key={item.message.id}
-              className="flex gap-2.5 rounded-ui bg-surface px-3 py-2.5 not-first:mt-5"
-            >
-              <span aria-hidden="true" className="font-mono text-sm text-muted">
-                &gt;
-              </span>
-              <p className="m-0 min-w-0 break-words whitespace-pre-wrap">{item.message.content}</p>
-            </div>
-          ) : (
+            // What its retrieval returned is a line on the band, not a step on the rail (ADR 074).
+            return (
+              <div
+                key={item.message.id}
+                className="flex flex-col gap-1.5 rounded-ui bg-surface px-3 py-2.5 not-first:mt-5"
+              >
+                <div className="flex gap-2.5">
+                  <span aria-hidden="true" className="font-mono text-sm text-muted">
+                    &gt;
+                  </span>
+                  <p className="m-0 min-w-0 break-words whitespace-pre-wrap">
+                    {item.message.content}
+                  </p>
+                </div>
+                {retrieval && (retrieval.chunks.length > 0 || !kbsPending) && (
+                  <RetrievedSections entry={retrieval} line={retrievalLine(retrieval, kbNames)} />
+                )}
+              </div>
+            )
+          }
+          const before = history[i - 1]
+          const sections =
+            before?.kind === 'user' ? byQuestion.get(before.message.id)?.chunks.length : undefined
+          return (
             <AgentRun
               key={item.id}
               agentName={agentName}
@@ -337,9 +378,10 @@ function Chat({ sessionId }: { sessionId: string }) {
                   ? () => retry(item.id, question)
                   : undefined
               }
+              sections={sections}
             />
-          ),
-        )}
+          )
+        })}
         {/* Nothing from the agent yet: its trace starts with the waiting row. */}
         {working && history.at(-1)?.kind === 'user' && (
           <AgentRun agentName={agentName} steps={[]} answers={[]} working since={since} />

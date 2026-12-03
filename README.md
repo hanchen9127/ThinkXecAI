@@ -41,13 +41,19 @@ the repository, so the modes can be compared on numbers. See [Project Status](#p
   the question with their titles and sources; the model has no search tool. If the search fails,
   the run ends with a notice instead of answering without it. The backend refuses to start while
   an agent stores a mode it does not have.
+- **Retrieval log** — every retrieval a run makes is stored before the model is called: the
+  question, the mode and strategy, the knowledge bases searched, and each section returned with its
+  text and how it was ranked, so it stays as the model saw it after a document changes. If it cannot
+  be stored, the run ends with a notice instead of answering without its record.
 - **Chat history** — every user, assistant, and tool message is persisted in PostgreSQL.
 - **Live updates over SSE** — one Server-Sent Events connection per chat session streams
   generated assistant and tool messages to the frontend as they're produced.
 - **React frontend** — an icon rail with lists of agents, chats, and knowledge bases; agent
   profiles and dialogs to create, edit, and delete; Markdown upload; a chat view that shows each
   run as a trace of its steps and tool results, live over SSE, with a timer while the agent works,
-  failed and refused calls marked, a Stop button, and Try again on a run that did not answer.
+  failed and refused calls marked, a Stop button, and Try again on a run that did not answer. A
+  question shows what its retrieval returned ("With 3 sections from …"); Show opens a table of the
+  sections, and a row opens that section's text in a side panel.
   Built for desktop browsers and usable from the keyboard; narrow windows show the list or the item.
 
 Out of scope by design: authentication/authorization, multi-tenancy, WebSocket transport,
@@ -104,8 +110,9 @@ decisions behind both versions (ADR 001–067 for version 1, from ADR 068 for ve
     sections attached to the question instead of a search tool (ADR 069, 070)
   - [x] A RAG mode per agent, chosen in the agent form; `GET /rag-modes` (ADR 071)
   - [x] A run clock: one time per run, stated to the model and used by the date tool (ADR 073)
-  - [ ] Document front matter as metadata, a log of every retrieval, token usage, and temperature and
-    top-p applied
+  - [x] A log of every retrieval, shown with its question in the chat;
+    `GET /retrieval-log/session/{sessionId}` (ADR 074)
+  - [ ] Document front matter as metadata, token usage, and temperature and top-p applied
 - [ ] Phase 16 — Benchmark import, retrieval evaluation, and the measured Naive baseline
 - [ ] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters
 - [ ] Phase 18 — Agentic: the model searches with its own tools, plus typed read-only data tools
@@ -371,6 +378,7 @@ Timestamps (`createdAt`, `updatedAt`) are UTC, written without an offset (`2026-
 | Documents       | `GET/POST /documents`, `GET /documents/kb/{kbId}`, `POST /documents/upload`, `PATCH/DELETE /documents/{documentId}` |
 | Tools           | `GET /tools` |
 | RAG modes       | `GET /rag-modes` |
+| Retrieval log   | `GET /retrieval-log/session/{sessionId}` |
 
 `POST /documents/upload` takes a `multipart/form-data` form with `kbId` and one `file`: a UTF-8
 Markdown file (`.md` or `.markdown`, at most 1 MB, no NUL characters) with at least one and at most 500
@@ -386,7 +394,12 @@ rejected with `400`. A stored tool message's `metadata.toolResponse.failure` is 
 `true` when the chat had a run to stop. `GET /rag-modes` lists the RAG modes the backend has, in the
 order to offer them, as `{ name, label, description, isDefault }`. An agent's `ragMode` must be one of
 those names, spelled exactly (`NAIVE`), or the request is rejected with `400`; an agent created without
-one gets the mode marked `isDefault`. Outside `/api`,
+one gets the mode marked `isDefault`. `GET /retrieval-log/session/{sessionId}` lists a chat's
+retrievals, oldest first: each names the user message it was made for (`triggerMessageId`), its
+`kind` (`RETRIEVAL`), `mode`, `strategy`, `query`, `filters`, `kbIds`, `durationMs`, and `chunks`, the
+sections as the model saw them (ids, `title`, `content`, `documentName`, `kbName`, `rank`, and a
+`provenance` with `denseRank`, `keywordRank`, `fusedScore`, `rerankScore`, null where a stage did not
+run); `toolMessageId`, `toolName`, and `recordIds` are for data tools, null for now. Outside `/api`,
 `GET /health` and `GET /sse-test` return plain text `ok`.
 
 Live agent output streams from `GET /sse/connect/{chatSessionId}` (`text/event-stream`):

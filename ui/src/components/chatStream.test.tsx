@@ -5,6 +5,7 @@ import { getSseUrl } from '../api/api'
 import { type ApiCall, deferred, fakeApi } from '../test/fakeApi'
 import { FakeEventSource } from '../test/fakeEventSource'
 import { renderApp } from '../test/renderApp'
+import { retrievalLogEntry, retrievedChunk } from '../test/retrievalLog'
 
 const storeAnalyst = {
   id: 'a1',
@@ -142,6 +143,88 @@ describe('live replies', () => {
     renderApp('/chat/s7')
     expect(await screen.findByRole('heading', { name: 'Chat not found' })).toBeInTheDocument()
     expect(FakeEventSource.instances).toEqual([])
+  })
+})
+
+describe('the retrieval log', () => {
+  const logged = retrievalLogEntry({
+    query: 'Which phones are out of stock?',
+    chunks: [
+      retrievedChunk(1, {
+        title: 'Restock rule',
+        content: 'Phones are restocked weekly.',
+        documentName: 'stock.md',
+      }),
+    ],
+  })
+  // An agent that searches a knowledge base: only its questions get a row.
+  const searching = { 'GET /agents': () => [{ ...storeAnalyst, allowedKbs: ['kb1'] }] }
+  const logLoads = (api: { calls: ApiCall[] }) =>
+    api.calls.filter((c) => c.path === '/retrieval-log/session/s1').length
+
+  // Scenario: A live run's retrieval appears
+  it("loads the log again when a run's message arrives, until its question has a row", async () => {
+    let log: object[] = []
+    const { api } = backend({ ...searching, 'GET /retrieval-log/session/s1': () => log })
+    const source = await openChat()
+    await waitFor(() => expect(logLoads(api)).toBe(1))
+
+    log = [logged]
+    source.emit('message', generated(answer))
+
+    expect(await screen.findByText('With 1 section from Store policies')).toBeInTheDocument()
+    expect(logLoads(api)).toBe(2)
+    // The question has its row: later messages of the run do not load the log again.
+    source.emit('message', generated(message('m3', 'assistant', 'Restocked weekly.', 3)))
+    expect(await screen.findByText('Restocked weekly.')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(logLoads(api)).toBe(2)
+  })
+
+  it('does not load the log again for an agent without knowledge bases', async () => {
+    const { api } = backend({ 'GET /retrieval-log/session/s1': () => [] })
+    const source = await openChat()
+    await waitFor(() => expect(logLoads(api)).toBe(1))
+
+    source.emit('message', generated(answer))
+
+    expect(await screen.findByText('One phone is out of stock.')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(logLoads(api)).toBe(1)
+  })
+
+  // Scenario: The log cannot be loaded (it is loaded again on the next occasion)
+  it('loads the log again after a failed load, on the next message', async () => {
+    let fail = true
+    const { api } = backend({
+      ...searching,
+      'GET /retrieval-log/session/s1': () => {
+        if (fail) throw { code: 500, message: 'Internal server error' }
+        return [logged]
+      },
+    })
+    const source = await openChat()
+    await waitFor(() => expect(logLoads(api)).toBe(1))
+    expect(screen.queryByText(/sections? from/)).toBeNull()
+
+    fail = false
+    source.emit('message', generated(answer))
+
+    expect(await screen.findByText('With 1 section from Store policies')).toBeInTheDocument()
+    expect(logLoads(api)).toBe(2)
+  })
+
+  it('loads the log again on init, with the history', async () => {
+    let log: object[] = []
+    const { api } = backend({ ...searching, 'GET /retrieval-log/session/s1': () => log })
+    const source = await openChat()
+    await waitFor(() => expect(logLoads(api)).toBe(1))
+
+    log = [logged]
+    source.emit('init', 'connected')
+
+    expect(await screen.findByText('With 1 section from Store policies')).toBeInTheDocument()
+    expect(logLoads(api)).toBe(2)
   })
 })
 

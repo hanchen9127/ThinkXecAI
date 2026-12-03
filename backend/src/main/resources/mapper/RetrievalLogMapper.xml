@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.thinkxecai.mapper.RetrievalLogMapper">
+
+    <sql id="columns">
+        id, session_id, trigger_message_id, tool_message_id, kind, mode, strategy, tool_name, query,
+        filters, kb_ids, chunks, record_ids, duration_ms, created_at
+    </sql>
+
+    <!-- JSONB parameters arrive as text, so they are cast with ::jsonb (as in AgentMapper.xml). -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id,createdAt" keyColumn="id,created_at">
+        INSERT INTO retrieval_log (session_id, trigger_message_id, tool_message_id, kind, mode, strategy, tool_name,
+                                   query, filters, kb_ids, chunks, record_ids, duration_ms)
+        VALUES (#{sessionId}, #{triggerMessageId}, #{toolMessageId}, #{kind}, #{mode}, #{strategy}, #{toolName},
+                #{query}, #{filters}::jsonb, #{kbIds}::jsonb, #{chunks}::jsonb, #{recordIds}::jsonb, #{durationMs})
+    </insert>
+
+    <!-- id breaks a tie in created_at, so the order is stable. -->
+    <select id="listBySessionId" resultType="com.thinkxecai.model.entity.RetrievalLogEntity">
+        SELECT <include refid="columns"/>
+        FROM retrieval_log
+        WHERE session_id = #{sessionId}
+        ORDER BY created_at, id
+    </select>
+
+</mapper>

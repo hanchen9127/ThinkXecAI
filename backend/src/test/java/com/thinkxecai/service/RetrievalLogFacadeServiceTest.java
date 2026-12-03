@@ -1,0 +1,85 @@
+package com.thinkxecai.service;
+
+import com.thinkxecai.exception.BizException;
+import com.thinkxecai.model.RetrievalLogEntry;
+import com.thinkxecai.model.vo.RetrievalLogVO;
+import com.thinkxecai.rag.retrieval.MetadataFilter;
+import com.thinkxecai.rag.retrieval.Provenance;
+import com.thinkxecai.rag.retrieval.RetrievedChunk;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Listing a session's retrieval log through the API's service (spec retrieval-log), against the database. */
+class RetrievalLogFacadeServiceTest extends ServiceTestSupport {
+
+    @Autowired
+    private RetrievalLogFacadeService service;
+
+    @Autowired
+    private RetrievalLogService retrievalLog;
+
+    private UUID userSays(UUID session, String text) {
+        return jdbcTemplate.queryForObject("INSERT INTO chat_message (session_id, role, content) VALUES (?, 'user', ?) "
+                + "RETURNING id", UUID.class, session, text);
+    }
+
+    // Scenario: Two questions in a chat
+    @Test
+    void twoQuestionsAreListedOldestFirstEachNamingItsQuestion() {
+        UUID session = insertChatSession(insertAgent("Helper"), "chat");
+        UUID kb = UUID.randomUUID();
+        UUID first = userSays(session, "First question");
+        RetrievedChunk section = new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), kb, "Return window",
+                "Returns are accepted for 30 days.", "returns.md", "Store policies", 1, Provenance.dense(1));
+        retrievalLog.record(RetrievalLogEntry.retrieval(session, first, "NAIVE", "naive", "First question",
+                MetadataFilter.NONE, List.of(kb), List.of(section), 84));
+        UUID second = userSays(session, "Second question");
+        retrievalLog.record(RetrievalLogEntry.retrieval(session, second, "NAIVE", "naive", "Second question",
+                MetadataFilter.NONE, List.of(kb), List.of(), 12));
+
+        List<RetrievalLogVO> rows = service.listRetrievalLogBySession(session);
+
+        assertThat(rows).extracting(RetrievalLogVO::getTriggerMessageId)
+                .containsExactly(first.toString(), second.toString());
+        RetrievalLogVO row = rows.get(0);
+        assertThat(row.getId()).isNotNull();
+        assertThat(row.getSessionId()).isEqualTo(session.toString());
+        assertThat(row.getKind()).isEqualTo(RetrievalLogEntry.Kind.RETRIEVAL);
+        assertThat(row.getKbIds()).containsExactly(kb.toString());
+        assertThat(row.getFilters().getDocTypes()).isEmpty();
+        assertThat(row.getDurationMs()).isEqualTo(84);
+        assertThat(row.getCreatedAt()).isNotNull();
+        assertThat(row.getChunks()).singleElement().satisfies(chunk -> {
+            assertThat(chunk.getChunkId()).isEqualTo(section.chunkId().toString());
+            assertThat(chunk.getDocumentId()).isEqualTo(section.documentId().toString());
+            assertThat(chunk.getKbId()).isEqualTo(kb.toString());
+            assertThat(chunk.getTitle()).isEqualTo("Return window");
+            assertThat(chunk.getContent()).isEqualTo("Returns are accepted for 30 days.");
+            assertThat(chunk.getDocumentName()).isEqualTo("returns.md");
+            assertThat(chunk.getKbName()).isEqualTo("Store policies");
+            assertThat(chunk.getRank()).isEqualTo(1);
+            assertThat(chunk.getProvenance().getDenseRank()).isEqualTo(1);
+            assertThat(chunk.getProvenance().getKeywordRank()).isNull();
+        });
+        assertThat(rows.get(1).getChunks()).isEmpty();
+    }
+
+    @Test
+    void aSessionWithoutRowsListsNothing() {
+        assertThat(service.listRetrievalLogBySession(insertChatSession(insertAgent("Helper"), "chat"))).isEmpty();
+    }
+
+    // Scenario: An unknown session
+    @Test
+    void anUnknownSessionIs404() {
+        assertThatThrownBy(() -> service.listRetrievalLogBySession(UUID.randomUUID()))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(404));
+    }
+
+}

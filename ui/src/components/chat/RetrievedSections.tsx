@@ -1,0 +1,190 @@
+import { Drawer } from 'antd'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { RetrievalLogEntry, RetrievedChunk } from '../../api/api'
+import { cx } from '../../utils/cx'
+import Expandable from '../Expandable'
+
+/**
+ * What went with a question to the model (ADR 074): a quiet line after a document mark, and Show, which opens
+ * a table of the sections in place. Rows hold no text, so a long section never stretches the chat; a row opens
+ * its section in a side panel from the right, without a mask, so the table stays in view.
+ */
+export default function RetrievedSections({
+  entry,
+  line,
+}: {
+  entry: RetrievalLogEntry
+  line: string
+}) {
+  const [shown, setShown] = useState(false)
+  // The index of the section in the panel; null when it is closed.
+  const [current, setCurrent] = useState<number | null>(null)
+  const rows = useRef<(HTMLButtonElement | null)[]>([])
+  // The row to focus once the panel has closed: the one it showed last.
+  const [returnTo, setReturnTo] = useState<number | null>(null)
+  const chunks = entry.chunks
+  const id = useId()
+  const section = current === null ? undefined : chunks[current]
+
+  useEffect(() => {
+    if (returnTo === null) return
+    // After the panel's own focus handling on close.
+    const timer = setTimeout(() => {
+      rows.current[returnTo]?.focus()
+      setReturnTo(null)
+    })
+    return () => clearTimeout(timer)
+  }, [returnTo])
+
+  function close() {
+    setReturnTo(current)
+    setCurrent(null)
+  }
+
+  function step(by: number) {
+    setCurrent((i) => (i === null ? i : (i + by + chunks.length) % chunks.length))
+  }
+
+  return (
+    <div className="flex flex-col gap-2 pl-5">
+      <p className="m-0 flex flex-wrap items-center gap-1.5 text-sm text-muted">
+        <svg
+          aria-hidden="true"
+          width="11"
+          height="12"
+          viewBox="0 0 11 12"
+          fill="none"
+          className="shrink-0 stroke-muted"
+          strokeWidth="1.3"
+        >
+          <path d="M1.5 1.5h6l2 2v7h-8z" />
+        </svg>
+        <span>{line}</span>
+        {chunks.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={shown}
+            onClick={() => setShown(!shown)}
+            className="cursor-pointer text-ink underline"
+          >
+            {shown ? 'Hide' : 'Show'}
+          </button>
+        )}
+      </p>
+      {chunks.length > 0 && (
+        <Expandable open={shown} motion="slide">
+          <div className="overflow-hidden rounded-ui border border-line bg-surface">
+            <div aria-hidden="true" className="flex gap-2 px-3 py-1.75 text-xs text-muted">
+              <span className="w-5.5 shrink-0">#</span>
+              <span className="min-w-0 flex-1">Section</span>
+              <span className="w-14 shrink-0 text-right">Dense</span>
+            </div>
+            <ul aria-label="Retrieved sections" className="m-0 list-none p-0">
+              {chunks.map((chunk, i) => (
+                <li key={chunk.chunkId} className="border-t border-hairline">
+                  <button
+                    ref={(button) => {
+                      rows.current[i] = button
+                    }}
+                    type="button"
+                    aria-label={chunk.title}
+                    aria-describedby={`${id}-${i}`}
+                    aria-pressed={current === i}
+                    onClick={() => (current === i ? close() : setCurrent(i))}
+                    className={cx(
+                      'flex w-full cursor-pointer gap-2 border-0 px-3 py-2.25 text-left text-sm text-ink hover:bg-ground',
+                      current === i ? 'bg-ground' : 'bg-transparent',
+                    )}
+                  >
+                    <span className="w-5.5 shrink-0 font-mono text-xs leading-5">{chunk.rank}</span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="font-semibold break-words">{chunk.title}</span>
+                      <span id={`${id}-${i}`} className="break-words text-muted">
+                        {source(chunk)}
+                        {/* The column headers are not read out: say what the last column is. */}
+                        {dense(chunk) !== undefined && (
+                          <span className="sr-only">, dense {dense(chunk)}</span>
+                        )}
+                      </span>
+                    </span>
+                    <span className="w-14 shrink-0 text-right font-mono text-xs leading-5">
+                      {dense(chunk) ?? ''}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Expandable>
+      )}
+      <Drawer
+        open={section !== undefined}
+        onClose={close}
+        placement="right"
+        size={480}
+        mask={false}
+        closable={false}
+        aria-label={section?.title ?? 'Section'}
+        styles={{ body: { padding: 0 } }}
+      >
+        {section && current !== null && (
+          <div className="box-border flex h-full flex-col gap-2.5 p-5 text-ink">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-mono text-xs text-muted">
+                Section {current + 1} of {chunks.length}
+              </span>
+              <button
+                type="button"
+                onClick={close}
+                className="cursor-pointer text-sm text-ink underline"
+              >
+                Close
+              </button>
+            </div>
+            <h2 className="m-0 text-lg font-semibold break-words">{section.title}</h2>
+            <p className="m-0 text-sm break-words text-muted">
+              {source(section)}
+              {dense(section) !== undefined && (
+                <>
+                  {' · '}
+                  <span className="font-mono text-xs">dense {dense(section)}</span>
+                </>
+              )}
+            </p>
+            {/* Plain text, as the model saw it: not Markdown, so nothing in it can load or run. */}
+            <p className="m-0 min-h-0 flex-1 overflow-y-auto border-t border-hairline pt-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
+              {section.content}
+            </p>
+            <div className="flex gap-3.5 border-t border-hairline pt-2.5">
+              <button
+                type="button"
+                onClick={() => step(-1)}
+                className="cursor-pointer text-sm text-ink underline"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                onClick={() => step(1)}
+                className="cursor-pointer text-sm text-ink underline"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </Drawer>
+    </div>
+  )
+}
+
+/** "returns.md · Store policies" */
+function source(chunk: RetrievedChunk) {
+  return `${chunk.documentName} · ${chunk.kbName}`
+}
+
+/** "#2", or undefined when the section was not found by dense search. */
+function dense(chunk: RetrievedChunk) {
+  const rank = chunk.provenance.denseRank
+  return rank === null ? undefined : `#${rank}`
+}

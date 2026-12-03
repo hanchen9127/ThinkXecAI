@@ -12,6 +12,7 @@ import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -98,6 +99,22 @@ class MemoryMessagesTest {
         List<Message> messages = MemoryMessages.toSpringAi(List.of(row(ChatMessageRole.ASSISTANT, null, null)));
 
         assertThat(messages.get(0).getText()).isEmpty();
+    }
+
+    // retrieval-log: the row names the question its retrieval was made for
+    @Test
+    void aUserMessageCarriesItsStoredIdAndOnlyThat() {
+        UUID id = UUID.randomUUID();
+        ChatMessageDTO stored = ChatMessageDTO.builder().id(id).role(ChatMessageRole.USER).content("q").build();
+
+        List<Message> messages = MemoryMessages.toSpringAi(List.of(stored, row(ChatMessageRole.USER, "no id", null)));
+
+        assertThat(messages.get(0)).isInstanceOfSatisfying(UserMessage.class, user -> {
+            assertThat(MemoryMessages.messageId(user)).isEqualTo(id);
+            assertThat(user.getText()).isEqualTo("q");
+            assertThat(MemoryMessages.messageId(user.mutate().text("q with context").build())).isEqualTo(id);
+        });
+        assertThat(MemoryMessages.messageId((UserMessage) messages.get(1))).isNull();
     }
 
 }

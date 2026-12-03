@@ -18,7 +18,7 @@ import LoadError from '../LoadError'
 export default function AgentProfileView() {
   const { agentId } = useParams()
   const { agents, loading, error } = useAgents()
-  const kbNames = useKnowledgeBaseNames()
+  const kbNames = useKnowledgeBaseNames().names
   const { openEdit, openDelete, dialogs } = useAgentDialogs()
   const agent = agents.find((a) => a.id === agentId)
   const tools = useAgentTools(agent?.allowedTools ?? [])

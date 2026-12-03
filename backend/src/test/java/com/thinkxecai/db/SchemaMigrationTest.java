@@ -177,6 +177,26 @@ class SchemaMigrationTest {
                 .containsEntry("length", "30");
     }
 
+    // Scenario: Upgrading a database with chats (retrieval-log)
+    @Test
+    void aDatabaseWithChatsGainsAnEmptyRetrievalLogAndKeepsItsChats() {
+        buildAsVersion1DidWithDbInit(V1_SCRIPTS);
+        UUID session = throwawayJdbc.queryForObject(
+                "INSERT INTO chat_session (agent_id, title) VALUES (?, 'kept') RETURNING id", UUID.class, insertAgent());
+        UUID message = throwawayJdbc.queryForObject(
+                "INSERT INTO chat_message (session_id, role, content) VALUES (?, 'user', 'kept') RETURNING id",
+                UUID.class, session);
+
+        flyway().migrate();
+
+        assertThat(tableExists("retrieval_log")).isTrue();
+        assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM retrieval_log", Long.class)).isZero();
+        assertThat(throwawayJdbc.queryForObject(
+                "SELECT title FROM chat_session WHERE id = ?", String.class, session)).isEqualTo("kept");
+        assertThat(throwawayJdbc.queryForObject(
+                "SELECT content FROM chat_message WHERE id = ?", String.class, message)).isEqualTo("kept");
+    }
+
     @Test
     void aPartlyCreatedV1DatabaseIsNotBaselined() {
         buildAsVersion1DidWithDbInit(V1_SCRIPTS[0]);

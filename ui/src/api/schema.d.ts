@@ -260,6 +260,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/retrieval-log/session/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRetrievalLogBySession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tools": {
         parameters: {
             query?: never;
@@ -368,6 +384,12 @@ export interface components {
             data: components["schemas"]["RagModeVO"][];
             message: string;
         };
+        ApiResponseListRetrievalLogVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["RetrievalLogVO"][];
+            message: string;
+        };
         ApiResponseListToolVO: {
             /** Format: int32 */
             code: number;
@@ -472,11 +494,60 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        MetadataFilterVO: {
+            apiVersion: string | null;
+            docTypes: string[];
+            /** Format: date */
+            effectiveAt: string | null;
+            errorCodes: string[];
+        };
+        ProvenanceVO: {
+            /** Format: int32 */
+            denseRank: number | null;
+            /** Format: double */
+            fusedScore: number | null;
+            /** Format: int32 */
+            keywordRank: number | null;
+            /** Format: double */
+            rerankScore: number | null;
+        };
         RagModeVO: {
             description: string;
             isDefault: boolean;
             label: string;
             name: string;
+        };
+        RetrievalLogVO: {
+            chunks: components["schemas"]["RetrievedChunkVO"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int32 */
+            durationMs: number;
+            filters: components["schemas"]["MetadataFilterVO"];
+            id: string;
+            kbIds: string[];
+            /** @enum {string} */
+            kind: "RETRIEVAL" | "DATA_TOOL";
+            mode: string;
+            query: string;
+            recordIds: string[] | null;
+            sessionId: string;
+            strategy: string | null;
+            toolMessageId: string | null;
+            toolName: string | null;
+            triggerMessageId: string;
+        };
+        RetrievedChunkVO: {
+            chunkId: string;
+            content: string;
+            documentId: string;
+            documentName: string;
+            kbId: string;
+            kbName: string;
+            provenance: components["schemas"]["ProvenanceVO"];
+            /** Format: int32 */
+            rank: number;
+            title: string;
         };
         ToolCallMetadata: {
             arguments: string;
@@ -1099,6 +1170,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseListRagModeVO"];
+                };
+            };
+        };
+    };
+    listRetrievalLogBySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListRetrievalLogVO"];
                 };
             };
         };

@@ -1,5 +1,7 @@
 package com.thinkxecai.rag.retrieval;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import java.time.LocalDate;
 import java.util.List;
 
@@ -23,6 +25,8 @@ public record MetadataFilter(LocalDate effectiveAt, String apiVersion, List<Stri
         errorCodes = errorCodes == null ? List.of() : List.copyOf(errorCodes);
     }
 
+    /** Not a field: kept out of the filter's JSON in the retrieval log. */
+    @JsonIgnore
     public boolean isEmpty() {
         return effectiveAt == null && apiVersion == null && docTypes.isEmpty() && errorCodes.isEmpty();
     }
