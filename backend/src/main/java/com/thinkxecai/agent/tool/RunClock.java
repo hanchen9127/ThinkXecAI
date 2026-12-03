@@ -11,8 +11,8 @@ import java.util.Objects;
 
 /**
  * The one time of a run (ADR 073): read once when the run starts, or set to a case's time in an evaluation run,
- * and never moving after that. The runtime instructions and every tool of the run use it, so "today" means the
- * same in the model's text and in the tools. Tools read it from their {@link ToolContext} with {@link #from}.
+ * and never moving after that. The runtime instructions and every tool that answers the time or date use it, so
+ * "today" means the same in the model's text and in the tools. Tools read it from their {@link ToolContext} with {@link #from}.
  */
 public final class RunClock {
 

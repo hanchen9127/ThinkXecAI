@@ -108,7 +108,7 @@ public class AgentRuntimeFactory {
      * @throws AgentRunFailure if the agent no longer exists or its model is not registered
      */
     public AgentRuntime create(UUID agentId, UUID sessionId, UUID triggerId) {
-        // The run starts now: its one time, for the instructions and every tool call (ADR 073).
+        // The run starts now: its one time, for the instructions and the tools that tell the time (ADR 073).
         RunClock runClock = runClocks.startRun();
         AgentEntity entity = agentMapper.selectById(agentId);
         if (entity == null) {

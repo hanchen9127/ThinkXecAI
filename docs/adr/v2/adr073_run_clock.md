@@ -19,7 +19,7 @@ Four things need deciding: when a chat run reads the time, which zone it is in, 
 
 ## Decision
 
-Each run has a run clock, created once when the run starts (when it leaves its session's queue, not when its message was saved), holding that one instant. The runtime instructions and every tool call of the run use it; nothing in a run reads a later time. A run that lasts past midnight keeps its start date.
+Each run has a run clock, created once when the run starts (when it leaves its session's queue, not when its message was saved), holding that one instant. The runtime instructions and every tool that answers the time or date use it, so neither reports a later time. A run that lasts past midnight keeps its start date.
 
 The clock's zone is `thinkxecai.run-clock.zone`. When it is not set, or is blank, it is the backend machine's zone, so nothing changes out of the box; a value that is not a valid zone id stops startup with an error that names the setting. The Docker stack passes `THINKXECAI_RUN_CLOCK_ZONE` to the backend, whose container otherwise runs in UTC.
 
@@ -35,4 +35,5 @@ Owner, 2026-12-03.
 - The model is told the time on every run, whether it needs it or not: one short line of the system message.
 - A misconfigured zone stops the backend instead of falling back, so a typo is found at startup rather than as wrong dates.
 - The Docker backend's default zone is the container's, usually UTC, so its "today" can differ from the user's until the zone is set.
+- The optional database tool runs SQL in PostgreSQL, so `now()` or `CURRENT_DATE` in a query gives the database's live time, not the run's. Making SQL see the run's time is not part of this decision; the data tools planned for the Agentic mode take the run's time explicitly.
 - A tool that needs the clock depends on the runtime passing it; a tool called without it fails and the model is told, instead of answering from the machine's clock.
