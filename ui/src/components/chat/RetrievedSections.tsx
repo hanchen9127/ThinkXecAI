@@ -1,5 +1,5 @@
 import { Drawer } from 'antd'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { RetrievalLogEntry, RetrievedChunk } from '../../api/api'
 import { cx } from '../../utils/cx'
 import Expandable from '../Expandable'
@@ -23,6 +23,7 @@ export default function RetrievedSections({
   // The row to focus once the panel has closed: the one it showed last.
   const [returnTo, setReturnTo] = useState<number | null>(null)
   const chunks = entry.chunks
+  const id = useId()
   const section = current === null ? undefined : chunks[current]
 
   useEffect(() => {
@@ -87,6 +88,7 @@ export default function RetrievedSections({
                     }}
                     type="button"
                     aria-label={chunk.title}
+                    aria-describedby={`${id}-${i}`}
                     aria-pressed={current === i}
                     onClick={() => (current === i ? close() : setCurrent(i))}
                     className={cx(
@@ -97,7 +99,13 @@ export default function RetrievedSections({
                     <span className="w-5.5 shrink-0 font-mono text-xs leading-5">{chunk.rank}</span>
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="font-semibold break-words">{chunk.title}</span>
-                      <span className="break-words text-muted">{source(chunk)}</span>
+                      <span id={`${id}-${i}`} className="break-words text-muted">
+                        {source(chunk)}
+                        {/* The column headers are not read out: say what the last column is. */}
+                        {dense(chunk) !== undefined && (
+                          <span className="sr-only">, dense {dense(chunk)}</span>
+                        )}
+                      </span>
                     </span>
                     <span className="w-14 shrink-0 text-right font-mono text-xs leading-5">
                       {dense(chunk) ?? ''}

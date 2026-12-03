@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { RetrievalLogEntry, RetrievedChunk } from '../api/api'
-import { type Route, fakeApi } from '../test/fakeApi'
+import { type Route, deferred, fakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
 
 // A question's retrieval in the chat (ADR 074, spec web-chat): the band's line, the sections table, and
@@ -101,10 +101,10 @@ const logged = (chunks: RetrievedChunk[], kbIds = ['kb1', 'kb2']): RetrievalLogE
   createdAt: '2026-12-03T09:12:02',
 })
 
-function backend(log: Route) {
+function backend(log: Route, knowledgeBases?: Route) {
   return fakeApi({
     'GET /agents': [agent],
-    'GET /knowledge-bases': [
+    'GET /knowledge-bases': knowledgeBases ?? [
       knowledgeBase('kb1', 'Store policies'),
       knowledgeBase('kb2', 'Shipping guide'),
     ],
@@ -201,6 +201,23 @@ describe("a question's retrieval", () => {
     expect(rows.map((row) => row.textContent?.slice(-2))).toEqual(['#1', '#2', '#3'])
     expect(table).not.toHaveTextContent('Items can be returned')
     expect(within(band(question)).getByRole('button', { name: 'Hide' })).toBeInTheDocument()
+    // The headers are not read out, so each row says what its last column is.
+    expect(rows[1]).toHaveAccessibleDescription('returns.md · Store policies, dense #2')
+  })
+
+  it('waits for the knowledge-base list before naming the ones searched', async () => {
+    const list = deferred<object[]>()
+    backend([logged([], ['kb1'])], () => list.promise)
+    const question = await openChat()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(band(question)).not.toHaveTextContent('Unknown knowledge base')
+    expect(band(question)).not.toHaveTextContent('No matching sections')
+
+    list.resolve([knowledgeBase('kb1', 'Store policies')])
+
+    expect(
+      await within(band(question)).findByText('No matching sections in Store policies'),
+    ).toBeInTheDocument()
   })
 
   // Scenario: Reading a section
@@ -227,6 +244,28 @@ describe("a question's retrieval", () => {
 
     await userEvent.click(row)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('shows another section when another row is clicked', async () => {
+    backend([logged(SECTIONS)])
+    const question = await openChat()
+    await userEvent.click(await within(band(question)).findByRole('button', { name: 'Show' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Return window' }))
+    expect(await screen.findByText('Section 1 of 3')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delivery times' }))
+
+    const panel = screen.getByRole('dialog', { name: 'Delivery times' })
+    expect(within(panel).getByText('Section 3 of 3')).toBeInTheDocument()
+    expect(within(panel).getByText('Orders arrive in 3 days.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Return window' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    expect(screen.getByRole('button', { name: 'Delivery times' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
   })
 
   // Scenario: Moving to the next section

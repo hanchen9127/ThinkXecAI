@@ -197,6 +197,26 @@ describe('the retrieval log', () => {
     expect(logLoads(api)).toBe(2)
   })
 
+  // Scenario: The log cannot be loaded (it is loaded again on the next occasion)
+  it('loads the log again after a failed load, on the next message', async () => {
+    let fail = true
+    const { api } = backend({
+      'GET /retrieval-log/session/s1': () => {
+        if (fail) throw { code: 500, message: 'Internal server error' }
+        return [logged]
+      },
+    })
+    const source = await openChat()
+    await waitFor(() => expect(logLoads(api)).toBe(1))
+    expect(screen.queryByText(/sections? from/)).toBeNull()
+
+    fail = false
+    source.emit('message', generated(answer))
+
+    expect(await screen.findByText('With 1 section from Store policies')).toBeInTheDocument()
+    expect(logLoads(api)).toBe(2)
+  })
+
   it('loads the log again on init, with the history', async () => {
     let log: object[] = []
     const { api } = backend({ 'GET /retrieval-log/session/s1': () => log })

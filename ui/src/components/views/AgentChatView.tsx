@@ -10,6 +10,7 @@ import { useChatSessions } from '../../hooks/useChatSessions'
 import { useChatStream } from '../../hooks/useChatStream'
 import { useFollowLatest } from '../../hooks/useFollowLatest'
 import { useKnowledgeBaseNames } from '../../hooks/useKnowledgeBaseNames'
+import { useKnowledgeBases } from '../../hooks/useKnowledgeBases'
 import { useRetrievalLog } from '../../hooks/useRetrievalLog'
 import { newestMessage, useWorking } from '../../hooks/useWorking'
 import { COLUMN, ITEM_HEADER } from '../../layout/column'
@@ -173,6 +174,10 @@ function Chat({ sessionId }: { sessionId: string }) {
   const retrievals = useRetrievalLog(sessionId)
   const byQuestion = useMemo(() => retrievalsByQuestion(retrievals.entries), [retrievals.entries])
   const kbNames = useKnowledgeBaseNames()
+  // Before the list first arrives every id would read "Unknown knowledge base": a line naming the
+  // knowledge bases searched waits for it.
+  const knowledgeBases = useKnowledgeBases()
+  const kbsPending = knowledgeBases.loading && knowledgeBases.knowledgeBases.length === 0
   const newest = useMemo(() => newestMessage(messages), [messages])
   // The newest message when a stop found no run (a backend restart ended it): nothing will follow.
   const [abandoned, setAbandoned] = useState<string>()
@@ -351,7 +356,7 @@ function Chat({ sessionId }: { sessionId: string }) {
                     {item.message.content}
                   </p>
                 </div>
-                {retrieval && (
+                {retrieval && (retrieval.chunks.length > 0 || !kbsPending) && (
                   <RetrievedSections entry={retrieval} line={retrievalLine(retrieval, kbNames)} />
                 )}
               </div>
