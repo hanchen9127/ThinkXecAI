@@ -196,7 +196,8 @@ public class AgentRuntime {
      * was seen calling it without text again after that result.
      */
     private boolean execute(AssistantMessage reply) {
-        // The prompt carries the tool callbacks and the tool context (the agent's knowledge bases).
+        // The prompt carries the tool callbacks and the tool context: the run's clock (ADR 073), to which Spring AI
+        // adds the conversation so far.
         Prompt prompt = new Prompt(conversation(), options);
         ChatResponse calls = new ChatResponse(List.of(new Generation(reply)));
         outcomes.start();

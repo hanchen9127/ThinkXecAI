@@ -30,6 +30,8 @@ the repository, so the modes can be compared on numbers. See [Project Status](#p
   read-only transaction with a 5-second limit and a 200-row cap; email goes only to an
   allowlist of recipients. Every tool result records whether the call succeeded, and if not, why:
   an unknown tool, wrong arguments, refused by a rule, or a tool error.
+- **Run clock** — each run reads the time once, when it starts: the model is told that date, time,
+  and zone, and the date tool answers the same date, even if the run lasts past midnight.
 - **Knowledge bases & RAG** — upload Markdown documents, parse them into sections, and embed
   section titles with a local Ollama `bge-m3` model. Each agent has a RAG mode, chosen at the top
   of the agent form's Knowledge section; the backend lists the modes it has (`GET /api/rag-modes`),
@@ -101,8 +103,9 @@ decisions behind both versions (ADR 001–067 for version 1, from ADR 068 for ve
   - [x] Retrieval strategies and RAG modes as registries, with Naive as the first of each; retrieved
     sections attached to the question instead of a search tool (ADR 069, 070)
   - [x] A RAG mode per agent, chosen in the agent form; `GET /rag-modes` (ADR 071)
-  - [ ] Document front matter as metadata, a run clock, a log of every retrieval, token usage, and
-    temperature and top-p applied
+  - [x] A run clock: one time per run, stated to the model and used by the date tool (ADR 073)
+  - [ ] Document front matter as metadata, a log of every retrieval, token usage, and temperature and
+    top-p applied
 - [ ] Phase 16 — Benchmark import, retrieval evaluation, and the measured Naive baseline
 - [ ] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters
 - [ ] Phase 18 — Agentic: the model searches with its own tools, plus typed read-only data tools
@@ -168,6 +171,11 @@ paid key (or DeepSeek or Qwen) before working with private data.
 The Qwen key must come from Model Studio's international site (Singapore): the backend calls
 `https://dashscope-intl.aliyuncs.com/compatible-mode`, and such keys are refused by the mainland and
 US endpoints.
+
+Optional: `THINKXECAI_RUN_CLOCK_ZONE`, the zone each run's time is read in, as a zone id such as
+`Australia/Sydney`. Empty means the backend machine's zone. Set it when running in Docker: the
+backend container runs in UTC, so without it "today" can be a day off from yours. An invalid zone
+stops the backend at startup.
 
 Optional variables, only for the email tool. Startup never checks them; until all four Gmail
 values are set, the tool answers that email is not configured and names what is missing.

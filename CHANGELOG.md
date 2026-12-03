@@ -4,7 +4,8 @@
 
 Version 2 in progress: a workbench for comparing ways of retrieving knowledge, built on 1.0.0. So far
 the existing search runs as the first RAG mode, Naive, behind a design that later modes plug into, and
-each agent stores its mode. The decisions are ADR 068–071 in [docs/adr/](docs/adr/README.md).
+each agent stores its mode, and each run has one clock. The decisions are ADR 068–073 in
+[docs/adr/](docs/adr/README.md).
 
 ### Database
 
@@ -30,15 +31,23 @@ each agent stores its mode. The decisions are ADR 068–071 in [docs/adr/](docs/
 - The agent form offers the mode as cards at the top of its Knowledge section, the default already
   chosen; the agent's profile shows its mode after its model.
 
+### Agent runs
+
+- Each run reads the time once, when it starts (ADR 073). The model is told it on one line ("The
+  current time is 2026-12-03 14:05 (Australia/Sydney).") and the date tool answers that date, so the
+  two agree even if the run lasts past midnight. The zone is `THINKXECAI_RUN_CLOCK_ZONE`, the backend
+  machine's zone when empty; an invalid zone stops startup.
+
 ### Running it
 
 - `docker compose --profile app up -d` builds the backend and frontend images on every run, and the app
   containers no longer restart with Docker, so they never run older code than the working tree
-  (ADR 072); `--build` is no longer needed.
+  (ADR 072); `--build` is no longer needed. The backend container gets `THINKXECAI_RUN_CLOCK_ZONE` from
+  `.env`.
 
 ### Quality
 
-- 672 backend tests and 376 frontend tests.
+- 687 backend tests and 376 frontend tests.
 
 ## 1.0.0 — 2026-11-09
 

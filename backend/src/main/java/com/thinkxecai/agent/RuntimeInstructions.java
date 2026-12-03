@@ -1,15 +1,17 @@
 package com.thinkxecai.agent;
 
+import com.thinkxecai.agent.tool.RunClock;
 import com.thinkxecai.model.dto.KnowledgeBaseDTO;
 import org.springframework.ai.chat.messages.SystemMessage;
 
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.stream.Collectors;
 
 /**
  * The one system message of a run (ADR 041): the agent's own system prompt, then the decision
- * guidance of the starting design (in English), the agent's knowledge bases, and the RAG mode's guidance
- * on how knowledge reaches it (ADR 069). One message because Spring AI's Gemini model allows only one
+ * guidance of the starting design (in English), the run's time (ADR 073), the agent's knowledge bases, and the
+ * RAG mode's guidance on how knowledge reaches it (ADR 069). One message because Spring AI's Gemini model allows only one
  * system message per prompt. Built per run and never stored.
  */
 public final class RuntimeInstructions {
@@ -29,18 +31,30 @@ public final class RuntimeInstructions {
     static final String NO_KNOWLEDGE_BASES = "You have no knowledge bases.";
     static final String KNOWLEDGE_BASES = "Your knowledge bases:";
 
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
     private RuntimeInstructions() {
     }
 
-    /** @param modeGuidance the RAG mode's part, after the knowledge-base list; blank for none */
+    /**
+     * @param modeGuidance the RAG mode's part, after the knowledge-base list; blank for none
+     * @param runClock     the run's clock; the message is built once per run, so every model call states one time
+     */
     public static SystemMessage systemMessage(String systemPrompt, List<KnowledgeBaseDTO> knowledgeBases,
-                                              String modeGuidance) {
+                                              String modeGuidance, RunClock runClock) {
         StringBuilder text = new StringBuilder();
         if (systemPrompt != null && !systemPrompt.isBlank()) {
             text.append(systemPrompt.strip()).append("\n\n");
         }
-        text.append(GUIDANCE).append("\n\n").append(knowledgeBaseSection(knowledgeBases, modeGuidance));
+        text.append(GUIDANCE).append("\n\n")
+                .append(timeLine(runClock)).append("\n\n")
+                .append(knowledgeBaseSection(knowledgeBases, modeGuidance));
         return new SystemMessage(text.toString());
+    }
+
+    /** {@code The current time is 2026-12-03 14:05 (Australia/Sydney).} */
+    static String timeLine(RunClock runClock) {
+        return "The current time is " + runClock.time().format(TIME) + " (" + runClock.zone().getId() + ").";
     }
 
     private static String knowledgeBaseSection(List<KnowledgeBaseDTO> knowledgeBases, String modeGuidance) {

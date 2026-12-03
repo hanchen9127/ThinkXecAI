@@ -51,6 +51,8 @@ services:
       THINKXECAI_GMAIL_CLIENT_SECRET: ${THINKXECAI_GMAIL_CLIENT_SECRET:-}
       THINKXECAI_GMAIL_REFRESH_TOKEN: ${THINKXECAI_GMAIL_REFRESH_TOKEN:-}
       THINKXECAI_MAIL_ALLOWED_RECIPIENTS: ${THINKXECAI_MAIL_ALLOWED_RECIPIENTS:-}
+      # The run clock's zone (ADR 073). The container itself runs in UTC, so set it in .env for local dates.
+      THINKXECAI_RUN_CLOCK_ZONE: ${THINKXECAI_RUN_CLOCK_ZONE:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

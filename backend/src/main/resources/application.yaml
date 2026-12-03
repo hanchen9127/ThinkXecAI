@@ -119,6 +119,10 @@ thinkxecai:
   rag:
     naive:
       k: 3
+  # The run clock (ADR 073): each run reads the time once, when it starts, in this zone (a zone id such as
+  # Australia/Sydney). Empty means the backend machine's zone; an invalid id stops startup.
+  run-clock:
+    zone: ${THINKXECAI_RUN_CLOCK_ZONE:}
   # How long an Ollama call (embedding an upload's titles or a search query) may wait for an answer.
   ollama:
     read-timeout: 60s

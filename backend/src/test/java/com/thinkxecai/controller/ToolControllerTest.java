@@ -32,7 +32,7 @@ class ToolControllerTest {
     @Test
     void listReturnsEveryShownToolWithItsLabelAndCallName() throws Exception {
         when(service.listTools()).thenReturn(List.of(
-                new ToolVO("dateTool", "getDate", "Date", "Returns today's date.", ToolType.FIXED),
+                new ToolVO("dateTool", "getDate", "Date", "Returns the run's date.", ToolType.FIXED),
                 new ToolVO("dataBaseTool", "databaseQuery", "Database", "Runs read-only SQL.", ToolType.OPTIONAL)));
 
         mockMvc.perform(get("/api/tools"))

@@ -6,16 +6,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 
-import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The tool names agents store and the method names the model sees are part of the spec, so they are
@@ -51,11 +53,34 @@ class FixedToolsTest {
         assertThat(new CityTool().getCity()).isEqualTo("Sydney (sample value, not the user's real location)");
     }
 
-    @Test
-    void getDateFormatsTodayAsIsoDate() {
-        Clock clock = Clock.fixed(Instant.parse("2026-03-04T10:15:30Z"), ZoneId.of("UTC"));
+    private static ToolContext runAt(String instant, String zone) {
+        return new ToolContext(Map.of(RunClock.CONTEXT_KEY, RunClock.fixed(Instant.parse(instant), ZoneId.of(zone))));
+    }
 
-        assertThat(new DateTool(clock).getDate()).isEqualTo("2026-03-04");
+    // Scenario: Today's date in the expected form. The dates here are far from the present, so a tool reading
+    // the real clock cannot pass by chance; "A run that crosses midnight keeps its date" is in RunClockFactoryTest.
+    @Test
+    void getDateAnswersTheRunsDateAsIsoDate() {
+        // a run started at 08:00 in Sydney on 2030-01-15 (21:00 UTC the day before)
+        assertThat(new DateTool().getDate(runAt("2030-01-14T21:00:00Z", "Australia/Sydney"))).isEqualTo("2030-01-15");
+    }
+
+    // Scenario: A fixed run clock gives its own date
+    @Test
+    void aFixedRunClockGivesItsOwnDateWhateverTheMachinesDate() {
+        assertThat(new DateTool().getDate(runAt("2021-03-15T09:30:00Z", "UTC"))).isEqualTo("2021-03-15");
+    }
+
+    @Test
+    void theModelSeesGetDateWithoutArgumentsAndItReadsTheContextThroughSpringAi() throws Exception {
+        ToolCallback callback = MethodToolCallbackProvider.builder().toolObjects(new DateTool()).build()
+                .getToolCallbacks()[0];
+        JsonNode schema = JSON.readTree(callback.getToolDefinition().inputSchema());
+
+        assertThat(schema.path("properties").size()).isZero();
+        assertThat(callback.getToolDefinition().description()).contains("date of this run");
+        assertThat(callback.call("{}", runAt("2021-03-15T09:30:00Z", "UTC"))).isEqualTo("\"2021-03-15\"");
+        assertThatThrownBy(() -> callback.call("{}", new ToolContext(Map.of()))).isInstanceOf(RuntimeException.class);
     }
 
     @Test
