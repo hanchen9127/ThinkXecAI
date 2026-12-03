@@ -1,7 +1,9 @@
 package com.thinkxecai.agent;
 
+import com.thinkxecai.agent.tool.DateTool;
 import com.thinkxecai.agent.tool.RunClock;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.time.Clock;
@@ -11,6 +13,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.Map;
+import java.util.TimeZone;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,12 +38,21 @@ class RunClockFactoryTest {
         assertThat(losAngeles.date()).isEqualTo(LocalDate.of(2026, 12, 2));
     }
 
-    // Scenario: No zone configured uses the machine's
+    // Scenario: No zone configured uses the machine's. The machine's zone is set to one that is neither UTC
+    // nor this machine's own, so a factory that fell back to anything else fails here and on CI alike.
     @Test
     void noZoneOrABlankOneUsesTheMachinesZone() {
-        assertThat(new RunClockFactory("", DEC_2_8PM_UTC).startRun().zone()).isEqualTo(ZoneId.systemDefault());
-        assertThat(new RunClockFactory("  ", DEC_2_8PM_UTC).zone()).isEqualTo(ZoneId.systemDefault());
-        assertThat(new RunClockFactory(null, DEC_2_8PM_UTC).zone()).isEqualTo(ZoneId.systemDefault());
+        TimeZone before = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
+            ZoneId kolkata = ZoneId.of("Asia/Kolkata");
+
+            assertThat(new RunClockFactory("", DEC_2_8PM_UTC).startRun().zone()).isEqualTo(kolkata);
+            assertThat(new RunClockFactory("  ", DEC_2_8PM_UTC).zone()).isEqualTo(kolkata);
+            assertThat(new RunClockFactory(null, DEC_2_8PM_UTC).zone()).isEqualTo(kolkata);
+        } finally {
+            TimeZone.setDefault(before);
+        }
     }
 
     // Scenario: An invalid zone stops startup
@@ -67,29 +80,53 @@ class RunClockFactoryTest {
 
     @Test
     void aRunsTimeIsReadOnceWhenItStarts() {
-        Instant[] now = {Instant.parse("2026-12-03T23:59:00Z")};
-        Clock moving = new Clock() {
-            @Override
-            public ZoneId getZone() {
-                return ZoneOffset.UTC;
-            }
+        MovableClock realTime = new MovableClock(Instant.parse("2031-07-14T10:00:00Z"));
+        RunClock runClock = new RunClockFactory("UTC", realTime).startRun();
 
-            @Override
-            public Clock withZone(ZoneId zone) {
-                return this;
-            }
+        realTime.now = realTime.now.plus(Duration.ofMinutes(5));
 
-            @Override
-            public Instant instant() {
-                return now[0];
-            }
-        };
-        RunClock runClock = new RunClockFactory("UTC", moving).startRun();
+        assertThat(runClock.time().toInstant()).isEqualTo(Instant.parse("2031-07-14T10:00:00Z"));
+    }
 
-        now[0] = now[0].plus(Duration.ofMinutes(5));
+    // Scenario: A run that crosses midnight keeps its date
+    @Test
+    void aRunThatCrossesMidnightKeepsItsDate() {
+        // 23:59 on 2031-07-14 in Sydney (UTC+10 in July); far from the present, so the real date cannot match
+        MovableClock realTime = new MovableClock(Instant.parse("2031-07-14T13:59:00Z"));
+        RunClockFactory runClocks = new RunClockFactory("Australia/Sydney", realTime);
+        RunClock runClock = runClocks.startRun();
+        ToolContext toolContext = new ToolContext(Map.of(RunClock.CONTEXT_KEY, runClock));
 
-        assertThat(runClock.time().toInstant()).isEqualTo(Instant.parse("2026-12-03T23:59:00Z"));
-        assertThat(runClock.date()).isEqualTo(LocalDate.of(2026, 12, 3));
+        realTime.now = Instant.parse("2031-07-14T14:30:00Z");
+
+        assertThat(runClocks.startRun().date()).as("a run starting now").isEqualTo(LocalDate.of(2031, 7, 15));
+        assertThat(new DateTool().getDate(toolContext)).isEqualTo("2031-07-14");
+    }
+
+    /** The real time, as a test sets it. */
+    private static final class MovableClock extends Clock {
+
+        private Instant now;
+
+        private MovableClock(Instant now) {
+            this.now = now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
     }
 
 }

@@ -6,6 +6,7 @@ import com.thinkxecai.model.vo.ChatMessageVO;
 import com.thinkxecai.service.ServiceTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -17,6 +18,8 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -520,7 +523,8 @@ class AgentRunnerTest extends ServiceTestSupport {
     }
 
     @Test
-    void aToolTheAgentDoesNotHaveIsAnsweredWithAnErrorAndTheRunGoesOn() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void aToolTheAgentDoesNotHaveIsAnsweredWithAnErrorAndTheRunGoesOn(CapturedOutput output) {
         userSays("Count the orders.");
         model.thenCall("", call("x", "databaseQuery", "{\"sql\":\"SELECT 1\"}")).thenReply("I cannot query the database.");
 
@@ -532,6 +536,8 @@ class AgentRunnerTest extends ServiceTestSupport {
         // as JSON, like every tool result: Spring AI's Gemini model parses them (ToolJson)
         assertThat(result).isEqualTo("\"Unknown tool: databaseQuery. Use only the tools you were given.\"");
         assertThat(failures()).containsExactly("UNKNOWN_TOOL");
+        // The run's tool context reaches it too; it answers without Spring AI's "context is not used" log line.
+        assertThat(output).doesNotContain("tool context is not used");
     }
 
     @Test

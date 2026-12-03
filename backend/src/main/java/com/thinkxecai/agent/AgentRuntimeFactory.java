@@ -33,6 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
@@ -231,6 +232,13 @@ public class AgentRuntimeFactory {
             @Override
             public String call(String toolInput) {
                 return "Unknown tool: " + name + ". Use only the tools you were given.";
+            }
+
+            // Every call of a run gets the run's tool context (ADR 073); Spring AI's default for this method logs
+            // that the context is ignored, once per made-up name. The answer needs no context.
+            @Override
+            public String call(String toolInput, ToolContext toolContext) {
+                return call(toolInput);
             }
         };
     }

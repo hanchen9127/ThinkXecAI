@@ -57,24 +57,18 @@ class FixedToolsTest {
         return new ToolContext(Map.of(RunClock.CONTEXT_KEY, RunClock.fixed(Instant.parse(instant), ZoneId.of(zone))));
     }
 
-    // Scenario: Today's date in the expected form
+    // Scenario: Today's date in the expected form. The dates here are far from the present, so a tool reading
+    // the real clock cannot pass by chance; "A run that crosses midnight keeps its date" is in RunClockFactoryTest.
     @Test
     void getDateAnswersTheRunsDateAsIsoDate() {
-        // a run started at 08:00 in Sydney on 2026-12-03 (21:00 UTC the day before)
-        assertThat(new DateTool().getDate(runAt("2026-12-02T21:00:00Z", "Australia/Sydney"))).isEqualTo("2026-12-03");
+        // a run started at 08:00 in Sydney on 2030-01-15 (21:00 UTC the day before)
+        assertThat(new DateTool().getDate(runAt("2030-01-14T21:00:00Z", "Australia/Sydney"))).isEqualTo("2030-01-15");
     }
 
     // Scenario: A fixed run clock gives its own date
     @Test
     void aFixedRunClockGivesItsOwnDateWhateverTheMachinesDate() {
-        assertThat(new DateTool().getDate(runAt("2026-03-15T09:30:00Z", "UTC"))).isEqualTo("2026-03-15");
-    }
-
-    // Scenario: A run that crosses midnight keeps its date
-    @Test
-    void aRunThatStartedBeforeMidnightKeepsItsDate() {
-        // started at 23:59 on 2026-12-03 in Sydney; the date is asked when the real time is long past midnight
-        assertThat(new DateTool().getDate(runAt("2026-12-03T12:59:00Z", "Australia/Sydney"))).isEqualTo("2026-12-03");
+        assertThat(new DateTool().getDate(runAt("2021-03-15T09:30:00Z", "UTC"))).isEqualTo("2021-03-15");
     }
 
     @Test
@@ -85,7 +79,7 @@ class FixedToolsTest {
 
         assertThat(schema.path("properties").size()).isZero();
         assertThat(callback.getToolDefinition().description()).contains("date of this run");
-        assertThat(callback.call("{}", runAt("2026-03-15T09:30:00Z", "UTC"))).isEqualTo("\"2026-03-15\"");
+        assertThat(callback.call("{}", runAt("2021-03-15T09:30:00Z", "UTC"))).isEqualTo("\"2021-03-15\"");
         assertThatThrownBy(() -> callback.call("{}", new ToolContext(Map.of()))).isInstanceOf(RuntimeException.class);
     }
 
