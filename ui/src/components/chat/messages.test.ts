@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ChatMessage, RetrievalLogEntry, RetrievedChunk } from '../../api/api'
+import type { ChatMessage, RetrievedChunk } from '../../api/api'
 import {
   type ToolCall,
   type ToolFailure,
@@ -16,6 +16,7 @@ import {
   summarizeResult,
   titleFrom,
 } from './messages'
+import { retrievalLogEntry, retrievedChunk } from '../../test/retrievalLog'
 
 let clock = 0
 function message(
@@ -279,38 +280,10 @@ describe('tool failures (ADR 064)', () => {
   })
 })
 
-const chunk = (rank: number, kbName: string): RetrievedChunk => ({
-  chunkId: `c${rank}`,
-  documentId: 'd1',
-  kbId: kbName === 'Store policies' ? 'kb1' : 'kb2',
-  title: `Section ${rank}`,
-  content: 'Text',
-  documentName: 'returns.md',
-  kbName,
-  rank,
-  provenance: { denseRank: rank, keywordRank: null, fusedScore: null, rerankScore: null },
-})
-const retrieval = (
-  triggerMessageId: string,
-  chunks: RetrievedChunk[],
-  kbIds = ['kb1'],
-): RetrievalLogEntry => ({
-  id: `r-${triggerMessageId}`,
-  sessionId: 's1',
-  triggerMessageId,
-  toolMessageId: null,
-  kind: 'RETRIEVAL',
-  mode: 'NAIVE',
-  strategy: 'naive',
-  toolName: null,
-  query: 'q',
-  filters: { effectiveAt: null, apiVersion: null, docTypes: [], errorCodes: [] },
-  kbIds,
-  chunks,
-  recordIds: null,
-  durationMs: 80,
-  createdAt: '2026-12-03T09:12:05',
-})
+const chunk = (rank: number, kbName: string) =>
+  retrievedChunk(rank, { kbName, kbId: kbName === 'Store policies' ? 'kb1' : 'kb2' })
+const retrieval = (triggerMessageId: string, chunks: RetrievedChunk[], kbIds = ['kb1']) =>
+  retrievalLogEntry({ id: `r-${triggerMessageId}`, triggerMessageId, chunks, kbIds })
 const names = (ids: string[]) =>
   ids.map(
     (id) => ({ kb1: 'Store policies', kb2: 'Shipping guide' })[id] ?? 'Unknown knowledge base',

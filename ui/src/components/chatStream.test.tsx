@@ -5,6 +5,7 @@ import { getSseUrl } from '../api/api'
 import { type ApiCall, deferred, fakeApi } from '../test/fakeApi'
 import { FakeEventSource } from '../test/fakeEventSource'
 import { renderApp } from '../test/renderApp'
+import { retrievalLogEntry, retrievedChunk } from '../test/retrievalLog'
 
 const storeAnalyst = {
   id: 'a1',
@@ -146,42 +147,25 @@ describe('live replies', () => {
 })
 
 describe('the retrieval log', () => {
-  const logged = {
-    id: 'r1',
-    sessionId: 's1',
-    triggerMessageId: 'm1',
-    toolMessageId: null,
-    kind: 'RETRIEVAL',
-    mode: 'NAIVE',
-    strategy: 'naive',
-    toolName: null,
+  const logged = retrievalLogEntry({
     query: 'Which phones are out of stock?',
-    filters: { effectiveAt: null, apiVersion: null, docTypes: [], errorCodes: [] },
-    kbIds: ['kb1'],
     chunks: [
-      {
-        chunkId: 'c1',
-        documentId: 'd1',
-        kbId: 'kb1',
+      retrievedChunk(1, {
         title: 'Restock rule',
         content: 'Phones are restocked weekly.',
         documentName: 'stock.md',
-        kbName: 'Store policies',
-        rank: 1,
-        provenance: { denseRank: 1, keywordRank: null, fusedScore: null, rerankScore: null },
-      },
+      }),
     ],
-    recordIds: null,
-    durationMs: 80,
-    createdAt: '2026-11-02T03:00:01',
-  }
+  })
+  // An agent that searches a knowledge base: only its questions get a row.
+  const searching = { 'GET /agents': () => [{ ...storeAnalyst, allowedKbs: ['kb1'] }] }
   const logLoads = (api: { calls: ApiCall[] }) =>
     api.calls.filter((c) => c.path === '/retrieval-log/session/s1').length
 
   // Scenario: A live run's retrieval appears
   it("loads the log again when a run's message arrives, until its question has a row", async () => {
     let log: object[] = []
-    const { api } = backend({ 'GET /retrieval-log/session/s1': () => log })
+    const { api } = backend({ ...searching, 'GET /retrieval-log/session/s1': () => log })
     const source = await openChat()
     await waitFor(() => expect(logLoads(api)).toBe(1))
 
@@ -197,10 +181,23 @@ describe('the retrieval log', () => {
     expect(logLoads(api)).toBe(2)
   })
 
+  it('does not load the log again for an agent without knowledge bases', async () => {
+    const { api } = backend({ 'GET /retrieval-log/session/s1': () => [] })
+    const source = await openChat()
+    await waitFor(() => expect(logLoads(api)).toBe(1))
+
+    source.emit('message', generated(answer))
+
+    expect(await screen.findByText('One phone is out of stock.')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(logLoads(api)).toBe(1)
+  })
+
   // Scenario: The log cannot be loaded (it is loaded again on the next occasion)
   it('loads the log again after a failed load, on the next message', async () => {
     let fail = true
     const { api } = backend({
+      ...searching,
       'GET /retrieval-log/session/s1': () => {
         if (fail) throw { code: 500, message: 'Internal server error' }
         return [logged]
@@ -219,7 +216,7 @@ describe('the retrieval log', () => {
 
   it('loads the log again on init, with the history', async () => {
     let log: object[] = []
-    const { api } = backend({ 'GET /retrieval-log/session/s1': () => log })
+    const { api } = backend({ ...searching, 'GET /retrieval-log/session/s1': () => log })
     const source = await openChat()
     await waitFor(() => expect(logLoads(api)).toBe(1))
 

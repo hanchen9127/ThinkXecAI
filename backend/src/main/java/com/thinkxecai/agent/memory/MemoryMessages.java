@@ -23,13 +23,13 @@ import java.util.UUID;
  * is built for each run). Tool results and call arguments go through {@link ToolJson}, so a stored
  * plain text or a malformed argument string cannot break a Gemini request.
  * <p>
- * A user message carries its stored id in its metadata under {@link #MESSAGE_ID}, so the runtime can name the
+ * A user message carries its stored id in its metadata, so the runtime can name the
  * question a retrieval was made for (ADR 074); the model is never sent metadata.
  */
 public final class MemoryMessages {
 
     /** The metadata key of a user message's stored id; absent for a row without one. */
-    public static final String MESSAGE_ID = "messageId";
+    private static final String MESSAGE_ID = "messageId";
 
     private MemoryMessages() {
     }

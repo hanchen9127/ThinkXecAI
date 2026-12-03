@@ -65,7 +65,7 @@ function AgentItem({
   onEdit: () => void
   onDelete: () => void
 }) {
-  const kbNames = useKnowledgeBaseNames()
+  const kbNames = useKnowledgeBaseNames().names
   const tools = useAgentTools(agent.allowedTools)
   const [shown, setShown] = useState<'tools' | 'knowledge' | null>(null)
   // Focus goes back to ⋯ when the dialog an item opens is closed (Phase 14, D6).

@@ -8,6 +8,7 @@ import com.thinkxecai.rag.retrieval.Provenance;
 import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -126,9 +127,21 @@ class RetrievalLogServiceTest extends ServiceTestSupport {
         service.record(naive(session, first, "first", List.of()));
         service.record(naive(other, insertUserMessage(other, "elsewhere"), "elsewhere", List.of()));
         service.record(naive(session, second, "second", List.of()));
+        // Moved to before the first row: the table now holds the rows in another order than their times.
+        jdbcTemplate.update("UPDATE retrieval_log SET created_at = created_at - interval '1 hour' "
+                + "WHERE trigger_message_id = ?", second);
 
         assertThat(service.listBySession(session)).extracting(RetrievalLogEntry::triggerMessageId)
-                .containsExactly(first, second);
+                .containsExactly(second, first);
+    }
+
+    @Test
+    void aRowCanOnlyBeOfAKnownKind() {
+        UUID session = insertChatSession(insertAgent("Research"), "chat");
+        service.record(naive(session, insertUserMessage(session, "q"), "q", List.of()));
+
+        assertThatThrownBy(() -> jdbcTemplate.update("UPDATE retrieval_log SET kind = 'SEARCH' WHERE session_id = ?",
+                session)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test

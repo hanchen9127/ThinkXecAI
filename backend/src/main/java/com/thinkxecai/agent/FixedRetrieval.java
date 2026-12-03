@@ -37,13 +37,17 @@ final class FixedRetrieval {
 
     /**
      * Ranked sections for {@code query}, timed around the strategy's call; throws when retrieval fails (a
-     * strategy that returns no list included), never returns another strategy's results.
+     * strategy that returns no list, or a section without provenance, included), never returns another strategy's
+     * results. A section without provenance could be logged but not listed (ADR 074).
      */
     Result retrieve(String query) {
         long start = System.nanoTime();
         List<RetrievedChunk> chunks = Objects.requireNonNull(
                 strategy.retrieve(new RetrievalRequest(query, knowledgeBaseIds, filter, k)),
                 "The retrieval strategy returned no list");
+        if (chunks.stream().anyMatch(chunk -> chunk.provenance() == null)) {
+            throw new IllegalStateException("The retrieval strategy returned a section without provenance");
+        }
         int durationMs = (int) Math.min(Integer.MAX_VALUE, (System.nanoTime() - start) / 1_000_000);
         return new Result(chunks, durationMs);
     }

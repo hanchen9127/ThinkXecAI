@@ -51,6 +51,8 @@ class NaiveRunTest extends ServiceTestSupport {
 
     private static final String MODEL = "deepseek-chat";
     private static final BooleanSupplier NOT_STOPPED = () -> false;
+    /** How long the embedding takes in the logged-run test, so its duration cannot be 0. */
+    private static final int SLOW_EMBEDDING_MS = 50;
 
     @Autowired
     private AgentRunner runner;
@@ -199,6 +201,21 @@ class NaiveRunTest extends ServiceTestSupport {
 
         assertThat(model.prompts).isEmpty();
         assertThat(lastContent()).isEqualTo(AgentNotices.KNOWLEDGE_UNAVAILABLE);
+    }
+
+    // Scenario: A failing retrieval leaves its notice (a section without provenance could not be listed)
+    @Test
+    void aSectionWithoutProvenanceEndsTheRunWithTheKnowledgeNoticeAndLogsNothing() {
+        allow(insertKnowledgeBase("Product docs"));
+        doReturn(List.of(new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Setup",
+                "Run the init script.", "install.md", "Product docs", 1, null))).when(naiveRetrieval).retrieve(any());
+        userSays("Hello");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(model.prompts).isEmpty();
+        assertThat(lastContent()).isEqualTo(AgentNotices.KNOWLEDGE_UNAVAILABLE);
+        assertThat(countRows("retrieval_log", "session_id = ?", session)).isZero();
     }
 
     // Scenarios: The guidance replaces the knowledge tool instruction; The list ends with the mode's guidance
@@ -350,6 +367,10 @@ class NaiveRunTest extends ServiceTestSupport {
         allow(policies, shipping);
         userSays("How many days do I have to return an item?");
         model.thenReply("30 days.");
+        when(embeddingModel.embed(anyString())).thenAnswer(invocation -> {
+            Thread.sleep(SLOW_EMBEDDING_MS);
+            return vector(10, 1f);
+        });
 
         runner.run(agent, session, lastQuestion, NOT_STOPPED);
 
@@ -368,7 +389,7 @@ class NaiveRunTest extends ServiceTestSupport {
                     .containsExactly("Store policies", "Store policies", "Shipping guide");
             assertThat(row.chunks().get(1).content()).isEqualTo("Refunds go back to the card used.");
             assertThat(row.chunks().get(1).documentName()).isEqualTo("returns.md");
-            assertThat(row.durationMs()).isNotNegative();
+            assertThat(row.durationMs()).isGreaterThanOrEqualTo(SLOW_EMBEDDING_MS);
             assertThat(row.toolMessageId()).isNull();
             assertThat(row.toolName()).isNull();
             assertThat(row.recordIds()).isNull();

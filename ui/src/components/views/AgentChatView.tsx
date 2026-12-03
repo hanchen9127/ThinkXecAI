@@ -10,7 +10,6 @@ import { useChatSessions } from '../../hooks/useChatSessions'
 import { useChatStream } from '../../hooks/useChatStream'
 import { useFollowLatest } from '../../hooks/useFollowLatest'
 import { useKnowledgeBaseNames } from '../../hooks/useKnowledgeBaseNames'
-import { useKnowledgeBases } from '../../hooks/useKnowledgeBases'
 import { useRetrievalLog } from '../../hooks/useRetrievalLog'
 import { newestMessage, useWorking } from '../../hooks/useWorking'
 import { COLUMN, ITEM_HEADER } from '../../layout/column'
@@ -173,11 +172,9 @@ function Chat({ sessionId }: { sessionId: string }) {
   // What each question's retrieval returned (ADR 074), loaded with the history.
   const retrievals = useRetrievalLog(sessionId)
   const byQuestion = useMemo(() => retrievalsByQuestion(retrievals.entries), [retrievals.entries])
-  const kbNames = useKnowledgeBaseNames()
   // Before the list first arrives every id would read "Unknown knowledge base": a line naming the
   // knowledge bases searched waits for it.
-  const knowledgeBases = useKnowledgeBases()
-  const kbsPending = knowledgeBases.loading && knowledgeBases.knowledgeBases.length === 0
+  const { names: kbNames, pending: kbsPending } = useKnowledgeBaseNames()
   const newest = useMemo(() => newestMessage(messages), [messages])
   // The newest message when a stop found no run (a backend restart ended it): nothing will follow.
   const [abandoned, setAbandoned] = useState<string>()
@@ -201,8 +198,10 @@ function Chat({ sessionId }: { sessionId: string }) {
       onMessage: (message) => {
         receive(message)
         // A run's first message comes after its retrieval was logged: load the log until its question has a row.
+        // An agent without knowledge bases retrieves nothing, so its questions never get one.
         const question = messages.findLast((m) => m.role === 'user')
-        if (question && !byQuestion.has(question.id)) retrievals.reload()
+        const kbs = agents.agents.find((a) => a.id === session?.agentId)?.allowedKbs
+        if (question && !byQuestion.has(question.id) && kbs?.length !== 0) retrievals.reload()
       },
       onGone: () => {
         chatSessions.reload()

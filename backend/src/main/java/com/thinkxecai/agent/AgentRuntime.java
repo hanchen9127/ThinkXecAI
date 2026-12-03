@@ -141,7 +141,8 @@ public class AgentRuntime {
      * Retrieves with the question this run answers, the last user message in memory (ADR 046 puts it last),
      * and replaces that message in memory by a copy with the sections attached; the stored row is not
      * touched. A failure ends the run with its notice: no other results replace it (ADR 070). That includes
-     * results the block cannot be built from (none at all, a section without content): a strategy is plugged
+     * results the block cannot be built from or logged (none at all, a section without content or provenance): a
+     * strategy is plugged
      * in without runtime changes, so its mistakes are retrieval failures, not unexpected errors.
      * <p>
      * A retrieval that returned is logged, naming the message the sections are attached to (ADR 074). The write
@@ -158,10 +159,8 @@ public class AgentRuntime {
             return;
         }
         UserMessage question = (UserMessage) messages.get(last);
+        // Never null for a stored question; without one the row's NOT NULL column fails as unexpected.
         UUID questionId = MemoryMessages.messageId(question);
-        if (questionId == null) {
-            throw new IllegalStateException("The question in memory has no stored id");
-        }
         FixedRetrieval.Result result;
         String withContext;
         try {

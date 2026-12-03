@@ -1,9 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { RetrievalLogEntry, RetrievedChunk } from '../api/api'
+import type { RetrievedChunk } from '../api/api'
 import { type Route, deferred, fakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
+import { retrievalLogEntry, retrievedChunk } from '../test/retrievalLog'
 
 // A question's retrieval in the chat (ADR 074, spec web-chat): the band's line, the sections table, and
 // the side panel.
@@ -55,17 +56,15 @@ const section = (
   documentName: string,
   kbName: string,
   content: string,
-): RetrievedChunk => ({
-  chunkId: `c${rank}`,
-  documentId: `d-${documentName}`,
-  kbId: kbName === 'Store policies' ? 'kb1' : 'kb2',
-  title,
-  content,
-  documentName,
-  kbName,
-  rank,
-  provenance: { denseRank: rank, keywordRank: null, fusedScore: null, rerankScore: null },
-})
+) =>
+  retrievedChunk(rank, {
+    documentId: `d-${documentName}`,
+    kbId: kbName === 'Store policies' ? 'kb1' : 'kb2',
+    title,
+    content,
+    documentName,
+    kbName,
+  })
 const SECTIONS = [
   section(
     1,
@@ -83,23 +82,8 @@ const SECTIONS = [
   ),
   section(3, 'Delivery times', 'shipping.md', 'Shipping guide', 'Orders arrive in 3 days.'),
 ]
-const logged = (chunks: RetrievedChunk[], kbIds = ['kb1', 'kb2']): RetrievalLogEntry => ({
-  id: 'r1',
-  sessionId: 's1',
-  triggerMessageId: 'm1',
-  toolMessageId: null,
-  kind: 'RETRIEVAL',
-  mode: 'NAIVE',
-  strategy: 'naive',
-  toolName: null,
-  query: 'How many days do I have to return an item?',
-  filters: { effectiveAt: null, apiVersion: null, docTypes: [], errorCodes: [] },
-  kbIds,
-  chunks,
-  recordIds: null,
-  durationMs: 80,
-  createdAt: '2026-12-03T09:12:02',
-})
+const logged = (chunks: RetrievedChunk[], kbIds = ['kb1', 'kb2']) =>
+  retrievalLogEntry({ query: 'How many days do I have to return an item?', kbIds, chunks })
 
 function backend(log: Route, knowledgeBases?: Route) {
   return fakeApi({
@@ -127,7 +111,12 @@ async function openChat() {
   return screen.findByText('How many days do I have to return an item?')
 }
 
-const band = (question: HTMLElement) => question.closest('.rounded-ui') as HTMLElement
+// The band is the question's rounded container; it has no role or name of its own.
+function band(question: HTMLElement): HTMLElement {
+  const found = question.closest<HTMLElement>('.rounded-ui')
+  if (!found) throw new Error('The question has no band')
+  return found
+}
 
 describe("a question's retrieval", () => {
   // Scenario: Sections from two knowledge bases
@@ -198,7 +187,8 @@ describe("a question's retrieval", () => {
     ])
     expect(rows[0]).toHaveTextContent('returns.md · Store policies')
     expect(rows[2]).toHaveTextContent('shipping.md · Shipping guide')
-    expect(rows.map((row) => row.textContent?.slice(-2))).toEqual(['#1', '#2', '#3'])
+    // The visible Dense cell, not the row's screen-reader text (", dense #1"), which getByText does not match.
+    rows.forEach((row, i) => expect(within(row).getByText(`#${i + 1}`)).toBeVisible())
     expect(table).not.toHaveTextContent('Items can be returned')
     expect(within(band(question)).getByRole('button', { name: 'Hide' })).toBeInTheDocument()
     // The headers are not read out, so each row says what its last column is.
