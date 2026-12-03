@@ -6,6 +6,7 @@ import com.thinkxecai.agent.memory.MemoryMessages;
 import com.thinkxecai.agent.memory.MemorySanitizer;
 import com.thinkxecai.agent.memory.RunTurn;
 import com.thinkxecai.agent.model.ChatClientRegistry;
+import com.thinkxecai.agent.tool.RunClock;
 import com.thinkxecai.agent.tool.ToolCallFailure;
 import com.thinkxecai.converter.AgentConverter;
 import com.thinkxecai.converter.ChatMessageConverter;
@@ -50,7 +51,8 @@ import java.util.stream.Collectors;
  * Builds the runtime for one run from the agent and session as stored now: the agent is read again
  * (it may have been deleted after the message was saved), its model's client, the knowledge bases that
  * still exist, its tools, the one system message, the session's sanitized recent memory, and what the
- * agent's RAG mode plans (a fixed retrieval before the first Think, retrieval tools, its guidance; ADR 070, 071).
+ * agent's RAG mode plans (a fixed retrieval before the first Think, retrieval tools, its guidance; ADR 070, 071),
+ * and the run's clock, read once here, when the run starts (ADR 073).
  */
 @Slf4j
 @Component
@@ -69,13 +71,15 @@ public class AgentRuntimeFactory {
     private final ToolCallingManager toolCallingManager;
     private final RetrievalStrategyRegistry strategies;
     private final RagModeRegistry ragModes;
+    private final RunClockFactory runClocks;
 
     public AgentRuntimeFactory(AgentMapper agentMapper, KnowledgeBaseMapper knowledgeBaseMapper,
                                ChatMessageMapper chatMessageMapper, AgentConverter agentConverter,
                                KnowledgeBaseConverter knowledgeBaseConverter, ChatMessageConverter chatMessageConverter,
                                ChatClientRegistry chatClientRegistry, ToolFacadeService toolFacadeService,
                                GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
-                               RagModeRegistry ragModes, RetrievalStrategyRegistry strategies) {
+                               RagModeRegistry ragModes, RetrievalStrategyRegistry strategies,
+                               RunClockFactory runClocks) {
         this.agentMapper = agentMapper;
         this.knowledgeBaseMapper = knowledgeBaseMapper;
         this.chatMessageMapper = chatMessageMapper;
@@ -88,6 +92,7 @@ public class AgentRuntimeFactory {
         this.publisher = publisher;
         this.strategies = strategies;
         this.ragModes = ragModes;
+        this.runClocks = runClocks;
         // Tools come only from the run's options. Spring AI's default would look a name the model made up
         // in the application context and fail the run when it is missing; here the model is told instead.
         this.toolCallingManager = ToolCallingManager.builder()
@@ -103,6 +108,8 @@ public class AgentRuntimeFactory {
      * @throws AgentRunFailure if the agent no longer exists or its model is not registered
      */
     public AgentRuntime create(UUID agentId, UUID sessionId, UUID triggerId) {
+        // The run starts now: its one time, for the instructions and every tool call (ADR 073).
+        RunClock runClock = runClocks.startRun();
         AgentEntity entity = agentMapper.selectById(agentId);
         if (entity == null) {
             throw new AgentRunFailure(AgentNotices.AGENT_GONE, "Agent not found: " + agentId, null);
@@ -129,6 +136,8 @@ public class AgentRuntimeFactory {
                 .toolCallbacks(outcomes.callbacks())
                 // Request options replace the client's defaults, so this is set again here (ADR 040).
                 .internalToolExecutionEnabled(false)
+                // Passed to every tool call of the run, never to the model.
+                .toolContext(Map.of(RunClock.CONTEXT_KEY, runClock))
                 .build();
         FixedRetrieval fixedRetrieval = ragMode.plan(ragContext).map(plan -> {
             RetrievalStrategy strategy = strategies.get(plan.strategy());
