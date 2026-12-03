@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ChatMessage } from '../../api/api'
+import type { ChatMessage, RetrievalLogEntry, RetrievedChunk } from '../../api/api'
 import {
   type ToolCall,
   type ToolFailure,
@@ -10,6 +10,9 @@ import {
   formatDuration,
   groupHistory,
   isNotice,
+  joinNames,
+  retrievalLine,
+  retrievalsByQuestion,
   summarizeResult,
   titleFrom,
 } from './messages'
@@ -273,5 +276,82 @@ describe('tool failures (ADR 064)', () => {
       refused: false,
     })
     expect(failedLabel(calls('INVALID_ARGUMENTS'))).toEqual({ text: '1 failed', refused: false })
+  })
+})
+
+const chunk = (rank: number, kbName: string): RetrievedChunk => ({
+  chunkId: `c${rank}`,
+  documentId: 'd1',
+  kbId: kbName === 'Store policies' ? 'kb1' : 'kb2',
+  title: `Section ${rank}`,
+  content: 'Text',
+  documentName: 'returns.md',
+  kbName,
+  rank,
+  provenance: { denseRank: rank, keywordRank: null, fusedScore: null, rerankScore: null },
+})
+const retrieval = (
+  triggerMessageId: string,
+  chunks: RetrievedChunk[],
+  kbIds = ['kb1'],
+): RetrievalLogEntry => ({
+  id: `r-${triggerMessageId}`,
+  sessionId: 's1',
+  triggerMessageId,
+  toolMessageId: null,
+  kind: 'RETRIEVAL',
+  mode: 'NAIVE',
+  strategy: 'naive',
+  toolName: null,
+  query: 'q',
+  filters: { effectiveAt: null, apiVersion: null, docTypes: [], errorCodes: [] },
+  kbIds,
+  chunks,
+  recordIds: null,
+  durationMs: 80,
+  createdAt: '2026-12-03T09:12:05',
+})
+const names = (ids: string[]) =>
+  ids.map(
+    (id) => ({ kb1: 'Store policies', kb2: 'Shipping guide' })[id] ?? 'Unknown knowledge base',
+  )
+
+describe("a question's retrieval line", () => {
+  it('joins names as A, A and B, and A, B and C', () => {
+    expect(joinNames(['A'])).toBe('A')
+    expect(joinNames(['A', 'B'])).toBe('A and B')
+    expect(joinNames(['A', 'B', 'C'])).toBe('A, B and C')
+  })
+
+  // Scenario: Sections from two knowledge bases
+  it('counts the sections and names their knowledge bases in rank order, each once', () => {
+    const entry = retrieval('m1', [
+      chunk(1, 'Store policies'),
+      chunk(2, 'Store policies'),
+      chunk(3, 'Shipping guide'),
+    ])
+    expect(retrievalLine(entry, names)).toBe(
+      'With 3 sections from Store policies and Shipping guide',
+    )
+    expect(retrievalLine(retrieval('m1', [chunk(1, 'Shipping guide')]), names)).toBe(
+      'With 1 section from Shipping guide',
+    )
+  })
+
+  // Scenario: Nothing matched
+  it('names the knowledge bases searched when nothing matched, a gone one as unknown', () => {
+    expect(retrievalLine(retrieval('m1', []), names)).toBe('No matching sections in Store policies')
+    expect(retrievalLine(retrieval('m1', [], ['kb1', 'gone']), names)).toBe(
+      'No matching sections in Store policies and Unknown knowledge base',
+    )
+  })
+
+  it('finds each retrieval by the question it was made for', () => {
+    const first = retrieval('m1', [])
+    const second = retrieval('m4', [])
+    const byQuestion = retrievalsByQuestion([first, second])
+    expect(byQuestion.get('m1')).toBe(first)
+    expect(byQuestion.get('m4')).toBe(second)
+    expect(byQuestion.has('m2')).toBe(false)
   })
 })

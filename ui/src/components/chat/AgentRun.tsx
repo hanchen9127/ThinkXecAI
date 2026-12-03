@@ -33,7 +33,8 @@ type Row =
  * the rail and its kind before its summary, and the folded line counts the failures. A run that ends
  * with a notice ("Stopped.", a failure) stays open, and its notices are a quiet line after a mark,
  * not an answer (ADR 059, amended 2026-11-08). With `onRetry`, the last notice is followed by Try
- * again (ADR 060).
+ * again (ADR 060). `sections`, the count its question's retrieval returned, starts the folded line
+ * ("3 sections · 4 steps in 6.8 s", ADR 074); the steps stay the rail's own rows.
  */
 export default function AgentRun({
   agentName,
@@ -43,6 +44,7 @@ export default function AgentRun({
   working = false,
   since,
   onRetry,
+  sections,
 }: {
   agentName: string
   steps: Step[]
@@ -52,6 +54,7 @@ export default function AgentRun({
   working?: boolean
   since?: string
   onRetry?: () => void
+  sections?: number
 }) {
   const [expanded, setExpanded] = useState(false)
   const rows = toRows(steps)
@@ -76,6 +79,9 @@ export default function AgentRun({
           {folded && rows.length > 0 && (
             <div className="flex flex-wrap items-baseline gap-2.5 text-sm text-muted">
               <span>
+                {sections !== undefined &&
+                  sections > 0 &&
+                  `${countLabel(sections, 'section', 'sections')} · `}
                 {countLabel(rows.length, 'step', 'steps')}
                 {ms !== undefined && ` in ${formatDuration(ms)}`}
               </span>

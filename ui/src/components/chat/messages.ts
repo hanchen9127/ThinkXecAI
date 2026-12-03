@@ -1,4 +1,10 @@
-import type { ChatMessage, ToolCallMetadata, ToolResponseMetadata } from '../../api/api'
+import type {
+  ChatMessage,
+  RetrievalLogEntry,
+  ToolCallMetadata,
+  ToolResponseMetadata,
+} from '../../api/api'
+import { countLabel } from '../../utils/text'
 import { parseApiTimestamp } from '../../utils/time'
 
 /** Why a tool call failed, as the backend recorded it (ADR 064); null when it succeeded. */
@@ -252,4 +258,29 @@ export function titleFrom(content: string): string {
 /** What a chat is called in lists and its header; a chat may have no title. */
 export function chatTitle(session: { title: string | null }): string {
   return session.title?.trim() ? session.title : 'Untitled chat'
+}
+
+/** "A", "A and B", "A, B and C". */
+export function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? ''
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+}
+
+/** Each logged retrieval by the user message it was made for (ADR 074). */
+export function retrievalsByQuestion(entries: RetrievalLogEntry[]): Map<string, RetrievalLogEntry> {
+  return new Map(entries.map((entry) => [entry.triggerMessageId, entry]))
+}
+
+/**
+ * The question's line: "With 3 sections from Store policies and Shipping guide" (the knowledge bases the
+ * sections came from, in rank order, each once), or "No matching sections in Store policies" (the knowledge
+ * bases searched, named from the current list by `kbNames`).
+ */
+export function retrievalLine(
+  entry: RetrievalLogEntry,
+  kbNames: (ids: string[]) => string[],
+): string {
+  if (entry.chunks.length === 0) return `No matching sections in ${joinNames(kbNames(entry.kbIds))}`
+  const sources = [...new Set(entry.chunks.map((chunk) => chunk.kbName))]
+  return `With ${countLabel(entry.chunks.length, 'section', 'sections')} from ${joinNames(sources)}`
 }

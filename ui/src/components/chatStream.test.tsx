@@ -145,6 +145,72 @@ describe('live replies', () => {
   })
 })
 
+describe('the retrieval log', () => {
+  const logged = {
+    id: 'r1',
+    sessionId: 's1',
+    triggerMessageId: 'm1',
+    toolMessageId: null,
+    kind: 'RETRIEVAL',
+    mode: 'NAIVE',
+    strategy: 'naive',
+    toolName: null,
+    query: 'Which phones are out of stock?',
+    filters: { effectiveAt: null, apiVersion: null, docTypes: [], errorCodes: [] },
+    kbIds: ['kb1'],
+    chunks: [
+      {
+        chunkId: 'c1',
+        documentId: 'd1',
+        kbId: 'kb1',
+        title: 'Restock rule',
+        content: 'Phones are restocked weekly.',
+        documentName: 'stock.md',
+        kbName: 'Store policies',
+        rank: 1,
+        provenance: { denseRank: 1, keywordRank: null, fusedScore: null, rerankScore: null },
+      },
+    ],
+    recordIds: null,
+    durationMs: 80,
+    createdAt: '2026-11-02T03:00:01',
+  }
+  const logLoads = (api: { calls: ApiCall[] }) =>
+    api.calls.filter((c) => c.path === '/retrieval-log/session/s1').length
+
+  // Scenario: A live run's retrieval appears
+  it("loads the log again when a run's message arrives, until its question has a row", async () => {
+    let log: object[] = []
+    const { api } = backend({ 'GET /retrieval-log/session/s1': () => log })
+    const source = await openChat()
+    await waitFor(() => expect(logLoads(api)).toBe(1))
+
+    log = [logged]
+    source.emit('message', generated(answer))
+
+    expect(await screen.findByText('With 1 section from Store policies')).toBeInTheDocument()
+    expect(logLoads(api)).toBe(2)
+    // The question has its row: later messages of the run do not load the log again.
+    source.emit('message', generated(message('m3', 'assistant', 'Restocked weekly.', 3)))
+    expect(await screen.findByText('Restocked weekly.')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(logLoads(api)).toBe(2)
+  })
+
+  it('loads the log again on init, with the history', async () => {
+    let log: object[] = []
+    const { api } = backend({ 'GET /retrieval-log/session/s1': () => log })
+    const source = await openChat()
+    await waitFor(() => expect(logLoads(api)).toBe(1))
+
+    log = [logged]
+    source.emit('init', 'connected')
+
+    expect(await screen.findByText('With 1 section from Store policies')).toBeInTheDocument()
+    expect(logLoads(api)).toBe(2)
+  })
+})
+
 describe('the chat open in another tab', () => {
   it('closes without reconnecting and offers to take the chat back', async () => {
     const { api } = backend()
