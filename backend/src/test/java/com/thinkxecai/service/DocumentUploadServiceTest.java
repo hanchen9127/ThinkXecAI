@@ -346,7 +346,12 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
             "---\\n# Intro\\ntext\\n                    | file: front matter is not closed",
             "---\\neffective_from: soon\\n---\\n# A\\n  | file: front matter: effective_from must be a date",
             "---\\nerror_codes: E-1001\\n---\\n# A\\n   | file: front matter: error_codes must be a list of text",
-            "---\\napi_versions: latest\\n---\\n# A\\n  | file: front matter: api_versions must be a list of text or all_supported"})
+            "---\\napi_versions: latest\\n---\\n# A\\n  | file: front matter: api_versions must be a list of text or all_supported",
+            // Each of these reached the database and failed there with a 500 (PR #28 review).
+            "---\\nnote: \"a\\0b\"\\n---\\n# A\\n      | file: front matter must not contain NUL characters",
+            "---\\ndoc_id: \"A\\0\"\\n---\\n# A\\n     | file: front matter must not contain NUL characters",
+            "---\\nouter: {~: 1}\\n---\\n# A\\n       | file: front matter keys must be text",
+            "---\\neffective_from: 0000-01-01\\n---\\n# A\\n | file: front matter: effective_from must be a date"})
     void malformedFrontMatterIsRefusedBeforeAnyWork(String markdown, String message) {
         assertRefusedBeforeAnyWork(insertKnowledgeBase("kb"), "guide.md", bytes(markdown.replace("\\n", "\n")), message);
     }

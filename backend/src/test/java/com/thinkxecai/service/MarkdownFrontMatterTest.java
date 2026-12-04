@@ -166,12 +166,56 @@ class MarkdownFrontMatterTest {
         assertRefused("---\n# Intro\ntext\n", "front matter is not closed");
     }
 
+    @Test
+    void aFileThatIsOnlyTheOpeningLineIsRefused() {
+        assertRefused("---", "front matter is not closed");
+        assertRefused("---\n", "front matter is not closed");
+    }
+
+    @Test
+    void aClosingLineMayEndInSpaces() {
+        assertThat(parser.parse("---\ndoc_id: X\n---  \n# Intro\nx").frontMatter().docId()).isEqualTo("X");
+    }
+
+    @Test
+    void aClosingLineWithTextIsRefusedAsSuch() {
+        assertRefused("---\ndoc_id: X\n--- end\n# Intro\nx", "front matter's closing line must be --- or ... alone");
+    }
+
+    // PostgreSQL's jsonb refuses U+0000; a YAML escape writes it without a NUL byte in the file.
+    @ParameterizedTest
+    @ValueSource(strings = {"note: \"a\\0b\"", "doc_id: \"A\\x00\"", "\"k\\u0000\": x", "tags: [\"a\\0\"]",
+            "outer: {inner: \"a\\0\"}"})
+    void aNulCharacterAnywhereIsRefused(String yaml) {
+        assertRefused("---\n" + yaml + "\n---\n# Intro", "front matter must not contain NUL characters");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"outer: {~: 1}", "outer: {1: x}", "list: [{null: x}]"})
+    void aNestedKeyThatIsNotTextIsRefused(String yaml) {
+        assertRefused("---\n" + yaml + "\n---\n# Intro", "front matter keys must be text");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"seen: !!timestamp 2026-01-01", "data: !!binary aGk=", "set: !!set {a, b}"})
+    void aValueJsonCannotHoldIsRefused(String yaml) {
+        assertRefused("---\n" + yaml + "\n---\n# Intro", "front matter values must be text, numbers");
+    }
+
+    @Test
+    void numbersBooleansAndNestedValuesAreKept() {
+        assertThat(frontMatter("n: 1.5\nb: true\nnested: {a: [1, x]}"))
+                .containsEntry("n", 1.5).containsEntry("b", true)
+                .containsEntry("nested", Map.of("a", List.of(1, "x")));
+    }
+
     // Scenario: A known key of the wrong type is refused
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "effective_from: soon        | effective_from must be a date (yyyy-MM-dd)",
             "effective_from: 2026-1-5    | effective_from must be a date (yyyy-MM-dd)",
             "effective_to: 2026-02-30    | effective_to must be a date (yyyy-MM-dd)",
+            "effective_from: 0000-01-01  | effective_from must be a date (yyyy-MM-dd)",
             "error_codes: E-1001         | error_codes must be a list of text",
             "error_codes: [E-1, 7]       | error_codes must be a list of text",
             "product_areas: payments     | product_areas must be a list of text",

@@ -392,8 +392,9 @@ stored as the document's source metadata, never becomes a section or is embedded
 in document responses. Known keys have fixed types (`doc_id`, `doc_type`, `authority`, `language` text;
 `product_areas`, `supersedes`, `error_codes`, `rule_ids` lists of text; `api_versions` a list or
 `all_supported`; `effective_from`, `effective_to` a `yyyy-MM-dd` date or null); other keys are kept as
-written. Front matter that does not parse, is not key: value pairs, is never closed, or gives a known
-key the wrong type is refused with `400` naming `file`, so a file cannot start with a thematic break.
+YAML reads them, a date as its text. Front matter that does not parse, is not key: value pairs, is never
+closed, gives a known key the wrong type, or holds a key that is not text, a NUL character, or a value
+JSON cannot hold is refused with `400` naming `file`, so a file cannot start with a thematic break.
 A `doc_id` already used in the knowledge base is refused with `409`. The upload either fully succeeds or
 leaves no document, chunk, or file behind.
 `GET /tools` returns every tool a person sees, fixed ones first (not `terminate`), as

@@ -33,6 +33,8 @@ final class FrontMatterReader {
     private static final String ALL_SUPPORTED = "all_supported";
     private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
     private static final Pattern CLOSING_LINE = Pattern.compile("(?:---|\\.\\.\\.)[ \\t]*");
+    /** flexmark also ends the block at a marker followed by text, which is not a closing line here. */
+    private static final Pattern MARKER_WITH_TEXT = Pattern.compile("(?:---|\\.\\.\\.)[ \\t]+\\S.*");
     /** Aliases may not build large structures out of a small block ("billion laughs"). */
     private static final int MAX_ALIASES = 10;
 
@@ -46,6 +48,10 @@ final class FrontMatterReader {
      */
     static FrontMatter read(String block) {
         List<String> lines = block.stripTrailing().lines().toList();
+        if (lines.size() >= 2 && MARKER_WITH_TEXT.matcher(lines.getLast()).matches()) {
+            throw new FrontMatterException("front matter's closing line must be --- or ... alone, not "
+                    + lines.getLast().strip());
+        }
         if (lines.size() < 2 || !CLOSING_LINE.matcher(lines.getLast()).matches()) {
             throw new FrontMatterException("front matter is not closed: a file whose first line is --- must close "
                     + "it with a line --- or ... (a thematic break cannot be the first line)");
@@ -57,11 +63,9 @@ final class FrontMatterReader {
         if (!(loaded instanceof Map<?, ?> map)) {
             throw new FrontMatterException("front matter must be key: value pairs");
         }
+        checkStorable(map);
         for (Map.Entry<?, ?> entry : map.entrySet()) {
-            if (!(entry.getKey() instanceof String key)) {
-                throw new FrontMatterException("front matter keys must be text, not " + entry.getKey());
-            }
-            checkType(key, entry.getValue());
+            checkType((String) entry.getKey(), entry.getValue());
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> values = (Map<String, Object>) map;
@@ -89,6 +93,40 @@ final class FrontMatterReader {
         }
     }
 
+    /**
+     * Everything the block holds must be storable as JSON in PostgreSQL: text keys at every level, no NUL character
+     * (jsonb refuses U+0000, which a YAML escape such as "\0" writes without a NUL byte in the file), and only text,
+     * numbers, true or false, null, lists, and maps (an explicit !!timestamp, !!binary, or !!set is refused).
+     * SnakeYAML's nesting limit (50) bounds the recursion.
+     */
+    private static void checkStorable(Object value) {
+        switch (value) {
+            case null -> {
+            }
+            case String text -> checkNoNul(text);
+            case Number ignored -> {
+            }
+            case Boolean ignored -> {
+            }
+            case List<?> list -> list.forEach(FrontMatterReader::checkStorable);
+            case Map<?, ?> map -> map.forEach((key, nested) -> {
+                if (!(key instanceof String text)) {
+                    throw new FrontMatterException("front matter keys must be text, not " + key);
+                }
+                checkNoNul(text);
+                checkStorable(nested);
+            });
+            default -> throw new FrontMatterException("front matter values must be text, numbers, true or false, "
+                    + "lists, or maps, not a " + value.getClass().getSimpleName());
+        }
+    }
+
+    private static void checkNoNul(String text) {
+        if (text.indexOf('\0') >= 0) {
+            throw new FrontMatterException("front matter must not contain NUL characters");
+        }
+    }
+
     private static void checkType(String key, Object value) {
         if (TEXT_KEYS.contains(key) && !(value instanceof String)) {
             throw wrongType(key, "text");
@@ -108,14 +146,16 @@ final class FrontMatterReader {
         return value instanceof List<?> list && list.stream().allMatch(String.class::isInstance);
     }
 
-    /** yyyy-MM-dd exactly (2026-1-5 is not), and a real date. Unquoted dates arrive as text: no timestamp resolver. */
+    /**
+     * yyyy-MM-dd exactly (2026-1-5 is not), and a real date from year 1: PostgreSQL has no year 0, so the filter's
+     * date cast would fail on 0000. Unquoted dates arrive as text: no timestamp resolver.
+     */
     private static boolean isDate(Object value) {
         if (!(value instanceof String text) || !DATE.matcher(text).matches()) {
             return false;
         }
         try {
-            LocalDate.parse(text);
-            return true;
+            return LocalDate.parse(text).getYear() >= 1;
         } catch (DateTimeParseException e) {
             return false;
         }

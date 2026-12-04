@@ -27,10 +27,12 @@ ADR 068–075 in
   (no repeated keys, a date kept as the text written), and never becomes a section, a title, or an
   embedding; document responses do not show it. Known keys (`doc_id`, `doc_type`, `authority`,
   `language`, `product_areas`, `supersedes`, `error_codes`, `rule_ids`, `api_versions`,
-  `effective_from`, `effective_to`) have fixed types; other keys are kept as written.
+  `effective_from`, `effective_to`) have fixed types; other keys are kept as YAML reads them, a date as
+  its text.
 - An upload is refused with `400` naming `file`, before any embedding call, when its front matter does
   not parse (naming the line), is not key: value pairs, gives a known key the wrong type (naming the
-  key), or is never closed. **A behaviour change for version 1 files:** a file whose first line is a
+  key), holds a key that is not text, a NUL character, or a value JSON cannot hold (such as an explicit
+  `!!binary`), or is never closed. **A behaviour change for version 1 files:** a file whose first line is a
   thematic break (`---`) is now read as front matter, so it is refused unless that line opens a closed
   block.
 - A `doc_id` already used in the knowledge base is refused with `409`, also when two uploads race.
@@ -92,7 +94,7 @@ ADR 068–075 in
 
 ### Quality
 
-- 783 backend tests and 397 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
+- 803 backend tests and 397 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question.
 
 ## 1.0.0 — 2026-11-09

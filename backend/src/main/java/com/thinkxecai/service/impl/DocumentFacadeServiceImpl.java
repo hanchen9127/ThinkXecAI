@@ -48,8 +48,6 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
     private static final Set<String> MARKDOWN_EXTENSIONS = Set.of("md", "markdown");
     /** Sections per upload (ADR 036): one embedding request carries every title. */
     private static final int MAX_SECTIONS = 500;
-    /** The unique index on (kb_id, source_metadata ->> 'doc_id'), V6 (ADR 075). */
-    private static final String DOC_ID_INDEX = "document_kb_doc_id";
 
     private final DocumentMapper documentMapper;
     private final KnowledgeBaseMapper knowledgeBaseMapper;
@@ -166,11 +164,9 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
                 return findExisting(documentId);
             });
         } catch (DuplicateKeyException e) {
-            if (docId != null && violates(e, DOC_ID_INDEX)) {
-                // A racing upload with the same doc_id committed first; the rollback has removed this one's file.
-                throw docIdTaken(docId);
-            }
-            throw e;
+            // The only unique key an upload can hit is document_kb_doc_id (V6): a racing upload with the same doc_id
+            // committed first. The rollback has removed this one's file.
+            throw docIdTaken(docId);
         }
         return toVO(stored);
     }
@@ -233,12 +229,6 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
 
     private static BizException docIdTaken(String docId) {
         return new BizException(409, "file: a document with doc_id " + docId + " already exists in this knowledge base");
-    }
-
-    private static boolean violates(DuplicateKeyException e, String index) {
-        return NestedExceptionUtils.getMostSpecificCause(e) instanceof PSQLException cause
-                && cause.getServerErrorMessage() != null
-                && index.equals(cause.getServerErrorMessage().getConstraint());
     }
 
     private static String decodeUtf8(byte[] content) {
