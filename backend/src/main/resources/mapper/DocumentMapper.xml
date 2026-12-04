@@ -22,6 +22,14 @@
         WHERE id = #{id}
     </select>
 
+    <!-- The same expression as the unique index document_kb_doc_id (V6), which decides under a race. -->
+    <select id="existsByDocId" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM document
+            WHERE kb_id = #{kbId} AND source_metadata ->> 'doc_id' = #{docId}
+        )
+    </select>
+
     <select id="listAll" resultType="com.thinkxecai.model.entity.DocumentEntity">
         SELECT <include refid="columns"/>
         FROM document

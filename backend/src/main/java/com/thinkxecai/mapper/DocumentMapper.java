@@ -14,6 +14,9 @@ public interface DocumentMapper {
 
     DocumentEntity selectById(@Param("id") UUID id);
 
+    /** Whether a document of the knowledge base has this doc_id in its front matter (ADR 075). */
+    boolean existsByDocId(@Param("kbId") UUID kbId, @Param("docId") String docId);
+
     /** Ordered by updated_at DESC. */
     List<DocumentEntity> listAll();
 

@@ -1,8 +1,12 @@
 package com.thinkxecai.service.impl;
 
+import com.thinkxecai.model.FrontMatter;
 import com.thinkxecai.model.MarkdownSection;
+import com.thinkxecai.model.ParsedMarkdown;
 import com.thinkxecai.service.MarkdownParserService;
 import com.vladsch.flexmark.ast.Heading;
+import com.vladsch.flexmark.ext.yaml.front.matter.YamlFrontMatterBlock;
+import com.vladsch.flexmark.ext.yaml.front.matter.YamlFrontMatterExtension;
 import com.vladsch.flexmark.parser.Parser;
 import com.vladsch.flexmark.util.ast.Node;
 import com.vladsch.flexmark.util.ast.TextCollectingVisitor;
@@ -18,8 +22,8 @@ import java.util.regex.Pattern;
 /**
  * Section content is cut from the source text by node offsets, so tables, code blocks, links and
  * lists reach the model exactly as written (ADR 023). Each section is numbered and gets its heading path
- * from the headings kept so far (ADR 075). Stateless: the flexmark parser is immutable and each call works
- * only on its own text.
+ * from the headings kept so far, and a leading YAML block is read as front matter, never a section (ADR 075).
+ * Stateless: the flexmark parser is immutable and each call works only on its own text.
  */
 @Service
 public class MarkdownParserServiceImpl implements MarkdownParserService {
@@ -28,18 +32,29 @@ public class MarkdownParserServiceImpl implements MarkdownParserService {
     /** Whole lines that are empty or hold only spaces and tabs, at the start of the content. */
     private static final Pattern LEADING_BLANK_LINES = Pattern.compile("\\A(?:[ \\t]*\\n)+");
 
-    private final Parser parser = Parser.builder(new MutableDataSet()).build();
+    /**
+     * The YAML front-matter extension is the only one (ADR 075): it finds a block opened by the first line ---.
+     * Its own key/value reading is not used: it accepts blocks that are not YAML and never reports an unclosed one.
+     */
+    private final Parser parser = Parser.builder(
+            new MutableDataSet().set(Parser.EXTENSIONS, List.of(YamlFrontMatterExtension.create()))).build();
 
     @Override
-    public List<MarkdownSection> parse(String markdown) {
+    public ParsedMarkdown parse(String markdown) {
         String text = normalize(markdown);
+        FrontMatter frontMatter = null;
         List<Heading> headings = new ArrayList<>();
         for (Node node = parser.parse(text).getFirstChild(); node != null; node = node.getNext()) {
-            if (node instanceof Heading heading) {
+            if (node instanceof YamlFrontMatterBlock block) {
+                frontMatter = FrontMatterReader.read(block.getChars().toString());
+            } else if (node instanceof Heading heading) {
                 headings.add(heading);
             }
         }
+        return new ParsedMarkdown(frontMatter, sections(text, headings));
+    }
 
+    private static List<MarkdownSection> sections(String text, List<Heading> headings) {
         List<MarkdownSection> sections = new ArrayList<>();
         // The kept headings that enclose the next one, outermost at the bottom.
         Deque<Enclosing> enclosing = new ArrayDeque<>();
