@@ -228,7 +228,10 @@ class MarkdownFrontMatterTest {
     @ValueSource(strings = {"n: !!int abc", "n: !!int 1.5", "n: !!float abc", "n: !!binary a", "n: !!set [1]",
             "m: {k: [!!int x]}"})
     void anExplicitTagItsValueDoesNotFitIsRefused(String yaml) {
-        assertRefused("---\n" + yaml + "\n---\n# Intro", "front matter is not valid YAML");
+        // The whole message: the exception's own text (class names, the value itself) is not passed on.
+        assertThatThrownBy(() -> parser.parse("---\n" + yaml + "\n---\n# Intro"))
+                .isInstanceOf(FrontMatterException.class)
+                .hasMessage("front matter is not valid YAML: a tagged value does not fit its tag");
     }
 
     @Test

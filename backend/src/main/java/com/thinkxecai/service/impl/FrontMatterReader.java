@@ -104,7 +104,8 @@ final class FrontMatterReader {
         } catch (RuntimeException e) {
             // A safe constructor given an explicit tag it cannot build (!!int abc, !!binary a, !!set [1]) throws
             // NumberFormatException, IllegalArgumentException, or ClassCastException rather than a YAMLException.
-            throw new FrontMatterException("front matter is not valid YAML: " + e.getMessage());
+            // Its own text is not passed on: it can name SnakeYAML's classes or repeat the whole value.
+            throw new FrontMatterException("front matter is not valid YAML: a tagged value does not fit its tag");
         }
     }
 
