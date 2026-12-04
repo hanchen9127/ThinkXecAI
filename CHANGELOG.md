@@ -4,8 +4,9 @@
 
 Version 2 in progress: a workbench for comparing ways of retrieving knowledge, built on 1.0.0. So far
 the existing search runs as the first RAG mode, Naive, behind a design that later modes plug into, and
-each agent stores its mode, each run has one clock, and every retrieval is logged and shown with its
-question. The decisions are ADR 068–074 in
+each agent stores its mode, each run has one clock, every retrieval is logged and shown with its
+question, and a document's front matter is read as metadata a search can filter on. The decisions are
+ADR 068–075 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -15,6 +16,27 @@ question. The decisions are ADR 068–074 in
   recorded as being at `V3` after a check that it is complete, and an incomplete one is refused.
   `db/init/` is gone: the backend creates the schema.
 - `V5` adds the `retrieval_log` table; an existing database gains it empty, keeping its chats.
+- `V6` adds a document's front matter (`document.source_metadata`, with `doc_id` unique per knowledge
+  base) and each chunk's section number and heading path (ADR 075). Existing documents and chunks keep
+  them empty and are still found by a search.
+
+### Documents
+
+- A Markdown file may start with YAML front matter, between a first line `---` and a line `---` or
+  `...` (ADR 075). It is stored as the document's source metadata, read with SnakeYAML's safe loading
+  (no repeated keys, a date kept as the text written), and never becomes a section, a title, or an
+  embedding; document responses do not show it. Known keys (`doc_id`, `doc_type`, `authority`,
+  `language`, `product_areas`, `supersedes`, `error_codes`, `rule_ids`, `api_versions`,
+  `effective_from`, `effective_to`) have fixed types; other keys are kept as written.
+- An upload is refused with `400` naming `file`, before any embedding call, when its front matter does
+  not parse (naming the line), is not key: value pairs, gives a known key the wrong type (naming the
+  key), or is never closed. **A behaviour change for version 1 files:** a file whose first line is a
+  thematic break (`---`) is now read as front matter, so it is refused unless that line opens a closed
+  block.
+- A `doc_id` already used in the knowledge base is refused with `409`, also when two uploads race.
+- Each section is numbered in document order and records its heading path, the titles of the headings
+  that enclose it; a heading without text is not counted, and a title over several lines becomes one
+  line.
 
 ### Retrieval
 
@@ -39,6 +61,11 @@ question. The decisions are ADR 068–074 in
   that fails is not logged; if a row cannot be written, the run ends with "The agent could not finish
   this request: an unexpected error occurred." instead of answering without its record.
 - `GET /api/retrieval-log/session/{sessionId}` lists a chat's retrievals, oldest first.
+- The dense search can be limited by front matter (ADR 075): a date the document is in force on (the
+  end date not included), an API version it covers, document types, and error codes (any one). The
+  filter first selects the matching documents, and the index scan keeps to their chunks until it has
+  k, so nearer chunks that fail the filter do not hide matching ones; when no document matches, the
+  query is not embedded. Naive mode passes no filter, so its search is unchanged.
 
 ### Chat
 
@@ -65,7 +92,7 @@ question. The decisions are ADR 068–074 in
 
 ### Quality
 
-- 718 backend tests and 397 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
+- 783 backend tests and 397 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question.
 
 ## 1.0.0 — 2026-11-09
