@@ -223,6 +223,14 @@ class MarkdownFrontMatterTest {
         assertRefused("---\n" + yaml + "\n---\n# Intro", "front matter values must be text, numbers");
     }
 
+    // Each was a 500 (PR #28 review, round 3): SnakeYAML's constructors throw these as plain runtime exceptions.
+    @ParameterizedTest
+    @ValueSource(strings = {"n: !!int abc", "n: !!int 1.5", "n: !!float abc", "n: !!binary a", "n: !!set [1]",
+            "m: {k: [!!int x]}"})
+    void anExplicitTagItsValueDoesNotFitIsRefused(String yaml) {
+        assertRefused("---\n" + yaml + "\n---\n# Intro", "front matter is not valid YAML");
+    }
+
     @Test
     void numbersBooleansAndNestedValuesAreKept() {
         assertThat(frontMatter("n: 1.5\nb: true\nnested: {a: [1, x]}"))

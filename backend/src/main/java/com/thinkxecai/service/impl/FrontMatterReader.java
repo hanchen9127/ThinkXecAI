@@ -101,6 +101,10 @@ final class FrontMatterReader {
                     + problem);
         } catch (YAMLException e) {
             throw new FrontMatterException("front matter is not valid YAML: " + e.getMessage());
+        } catch (RuntimeException e) {
+            // A safe constructor given an explicit tag it cannot build (!!int abc, !!binary a, !!set [1]) throws
+            // NumberFormatException, IllegalArgumentException, or ClassCastException rather than a YAMLException.
+            throw new FrontMatterException("front matter is not valid YAML: " + e.getMessage());
         }
     }
 

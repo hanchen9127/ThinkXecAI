@@ -95,7 +95,7 @@ ADR 068–075 in
 
 ### Quality
 
-- 807 backend tests and 397 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
+- 814 backend tests and 397 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question.
 
 ## 1.0.0 — 2026-11-09

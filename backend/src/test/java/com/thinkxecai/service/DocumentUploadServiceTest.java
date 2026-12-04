@@ -351,7 +351,8 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
             "---\\nnote: \"a\\0b\"\\n---\\n# A\\n      | file: front matter must not contain NUL characters",
             "---\\ndoc_id: \"A\\0\"\\n---\\n# A\\n     | file: front matter must not contain NUL characters",
             "---\\nouter: {~: 1}\\n---\\n# A\\n       | file: front matter keys must be text",
-            "---\\neffective_from: 0000-01-01\\n---\\n# A\\n | file: front matter: effective_from must be a date"})
+            "---\\neffective_from: 0000-01-01\\n---\\n# A\\n | file: front matter: effective_from must be a date",
+            "---\\nn: !!int abc\\n---\\n# A\\n        | file: front matter is not valid YAML"})
     void malformedFrontMatterIsRefusedBeforeAnyWork(String markdown, String message) {
         assertRefusedBeforeAnyWork(insertKnowledgeBase("kb"), "guide.md", bytes(markdown.replace("\\n", "\n")), message);
     }
