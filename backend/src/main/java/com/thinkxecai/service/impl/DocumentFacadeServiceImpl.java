@@ -1,11 +1,16 @@
 package com.thinkxecai.service.impl;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.converter.DocumentConverter;
 import com.thinkxecai.exception.BizException;
+import com.thinkxecai.exception.FrontMatterException;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.mapper.DocumentMapper;
 import com.thinkxecai.mapper.KnowledgeBaseMapper;
+import com.thinkxecai.model.FrontMatter;
 import com.thinkxecai.model.MarkdownSection;
+import com.thinkxecai.model.ParsedMarkdown;
 import com.thinkxecai.model.dto.DocumentDTO;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.entity.DocumentEntity;
@@ -18,6 +23,7 @@ import com.thinkxecai.service.DocumentStorageService;
 import com.thinkxecai.service.MarkdownParserService;
 import com.thinkxecai.service.EmbeddingService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -49,6 +55,7 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
     private final MarkdownParserService markdownParserService;
     private final EmbeddingService embeddingService;
     private final TransactionTemplate transactionTemplate;
+    private final ObjectMapper objectMapper;
 
     @Override
     public List<DocumentVO> listDocuments() {
@@ -102,7 +109,8 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
             // Valid UTF-8, but PostgreSQL text cannot hold it: the chunk insert would fail after the embedding call.
             throw new BizException(400, "file: must not contain NUL characters");
         }
-        List<MarkdownSection> sections = parse(text);
+        ParsedMarkdown parsed = parse(text);
+        List<MarkdownSection> sections = parsed.sections();
         if (sections.isEmpty()) {
             throw new BizException(400, "file: has no heading with text; at least one is needed to create searchable sections");
         }
@@ -110,37 +118,54 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
             // All titles go to Ollama in one request and every section becomes a row (ADR 036).
             throw new BizException(400, "file: has more than " + MAX_SECTIONS + " sections (headings with text)");
         }
+        FrontMatter frontMatter = parsed.frontMatter();
+        String docId = frontMatter == null ? null : frontMatter.docId();
+        // Read without a lock, to refuse before the embedding call; under a race the unique index decides (below).
+        if (docId != null && documentMapper.existsByDocId(kbId, docId)) {
+            throw docIdTaken(docId);
+        }
+        String sourceMetadata = frontMatter == null ? null : toJson(frontMatter);
         List<float[]> embeddings = embeddingService.embed(sections.stream().map(MarkdownSection::title).toList());
         if (embeddings.size() != sections.size()) {
             throw new IllegalStateException("Expected " + sections.size() + " embeddings but got " + embeddings.size());
         }
 
-        DocumentEntity stored = transactionTemplate.execute(status -> {
-            // Checked again with a lock: the knowledge base may have been deleted during the embedding call,
-            // and now it cannot be until this upload is saved (ADR 037).
-            if (knowledgeBaseMapper.selectByIdForShare(kbId) == null) {
-                throw new BizException(400, "kbId: unknown knowledge base " + kbId);
-            }
-            DocumentEntity document = DocumentEntity.builder().kbId(kbId).name(name).build();
-            documentMapper.insert(document);
-            UUID documentId = document.getId();
-            // Registered before the file is written, so a rollback also removes a partly written directory.
-            FileCleanup.unlessCommitted("failed upload " + documentId,
-                    () -> documentStorageService.deleteDocumentFiles(kbId, documentId));
+        DocumentEntity stored;
+        try {
+            stored = transactionTemplate.execute(status -> {
+                // Checked again with a lock: the knowledge base may have been deleted during the embedding call,
+                // and now it cannot be until this upload is saved (ADR 037).
+                if (knowledgeBaseMapper.selectByIdForShare(kbId) == null) {
+                    throw new BizException(400, "kbId: unknown knowledge base " + kbId);
+                }
+                DocumentEntity document = DocumentEntity.builder()
+                        .kbId(kbId).name(name).sourceMetadata(sourceMetadata).build();
+                documentMapper.insert(document);
+                UUID documentId = document.getId();
+                // Registered before the file is written, so a rollback also removes a partly written directory.
+                FileCleanup.unlessCommitted("failed upload " + documentId,
+                        () -> documentStorageService.deleteDocumentFiles(kbId, documentId));
 
-            String filePath = documentStorageService.save(kbId, documentId, extension, content);
-            DocumentDTO withMetadata = DocumentDTO.builder().id(documentId).metadata(Map.of("filePath", filePath)).build();
-            documentMapper.update(documentConverter.toEntity(withMetadata));
+                String filePath = documentStorageService.save(kbId, documentId, extension, content);
+                DocumentDTO withMetadata = DocumentDTO.builder().id(documentId).metadata(Map.of("filePath", filePath)).build();
+                documentMapper.update(documentConverter.toEntity(withMetadata));
 
-            for (int i = 0; i < sections.size(); i++) {
-                chunkMapper.insert(ChunkEntity.builder()
-                        .kbId(kbId).docId(documentId)
-                        .title(sections.get(i).title()).content(sections.get(i).content())
-                        .embedding(embeddings.get(i))
-                        .build());
-            }
-            return findExisting(documentId);
-        });
+                for (int i = 0; i < sections.size(); i++) {
+                    MarkdownSection section = sections.get(i);
+                    chunkMapper.insert(ChunkEntity.builder()
+                            .kbId(kbId).docId(documentId)
+                            .title(section.title()).content(section.content())
+                            .sectionNo(section.sectionNo()).headingPath(section.headingPath().toArray(String[]::new))
+                            .embedding(embeddings.get(i))
+                            .build());
+                }
+                return findExisting(documentId);
+            });
+        } catch (DuplicateKeyException e) {
+            // The only unique key an upload can hit is document_kb_doc_id (V6): a racing upload with the same doc_id
+            // committed first. The rollback has removed this one's file.
+            throw docIdTaken(docId);
+        }
         return toVO(stored);
     }
 
@@ -178,13 +203,30 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
         return extension;
     }
 
-    /** flexmark parses nested blocks recursively: about 10,000 nested list markers (20 KB) overflow the stack. */
-    private List<MarkdownSection> parse(String text) {
+    /**
+     * flexmark parses nested blocks recursively: about 10,000 nested list markers (20 KB) overflow the stack.
+     * Front matter that cannot be accepted is refused like the other checks, before the embedding call (ADR 075).
+     */
+    private ParsedMarkdown parse(String text) {
         try {
             return markdownParserService.parse(text);
         } catch (StackOverflowError e) {
             throw new BizException(400, "file: is nested too deeply to read");
+        } catch (FrontMatterException e) {
+            throw new BizException(400, "file: " + e.getMessage());
         }
+    }
+
+    private String toJson(FrontMatter frontMatter) {
+        try {
+            return objectMapper.writeValueAsString(frontMatter.values());
+        } catch (JsonProcessingException e) {
+            throw new BizException("Failed to serialize front matter: " + e.getOriginalMessage());
+        }
+    }
+
+    private static BizException docIdTaken(String docId) {
+        return new BizException(409, "file: a document with doc_id " + docId + " already exists in this knowledge base");
     }
 
     private static String decodeUtf8(byte[] content) {

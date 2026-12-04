@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -184,15 +183,6 @@ class NaiveRetrievalTest extends ServiceTestSupport {
         assertThatThrownBy(() -> naive.retrieve(request(List.of(UUID.randomUUID()), 3)))
                 .hasMessage("Ollama is down");
         verify(embeddingModel, times(1)).embed(anyString());
-    }
-
-    @Test
-    void aMetadataFilterIsRefusedUntilItCanBeApplied() {
-        MetadataFilter filter = new MetadataFilter(LocalDate.of(2026, 1, 1), null, null, null);
-
-        assertThatThrownBy(() -> naive.retrieve(new RetrievalRequest(QUERY, List.of(UUID.randomUUID()), filter, 3)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Metadata filters are not supported yet");
     }
 
     @Test

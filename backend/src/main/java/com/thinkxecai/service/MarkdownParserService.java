@@ -1,17 +1,21 @@
 package com.thinkxecai.service;
 
-import com.thinkxecai.model.MarkdownSection;
-
-import java.util.List;
+import com.thinkxecai.model.ParsedMarkdown;
 
 /**
  * Splits Markdown into sections: every top-level heading of any level starts one, and its content
  * runs until the next top-level heading. Headings with no text are skipped together with their
- * content, and text before the first heading belongs to no section.
+ * content, and text before the first heading belongs to no section. A leading front-matter block is
+ * read as the document's metadata and is never a section (ADR 075).
  */
 public interface MarkdownParserService {
 
-    /** Sections in document order; empty when the document has no heading with text. */
-    List<MarkdownSection> parse(String markdown);
+    /**
+     * The front matter (null without one or with an empty block) and the sections in document order (empty when
+     * the document has no heading with text).
+     *
+     * @throws com.thinkxecai.exception.FrontMatterException when the front matter cannot be accepted
+     */
+    ParsedMarkdown parse(String markdown);
 
 }

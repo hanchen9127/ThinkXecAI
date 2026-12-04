@@ -1,10 +1,14 @@
 package com.thinkxecai.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.vo.DocumentVO;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.BeanPropertyRowMapper;
@@ -31,10 +35,12 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,12 +50,19 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
     private static final Path STORAGE = createStorageDirectory();
     private static final String MARKDOWN = "intro\n\n# Install\nRun `mvn test`.\n\n## Usage\n| a | b |\n|---|---|\n| 1 | 2 |\n";
     private static final List<String> TITLES = List.of("Install", "Usage");
+    private static final String FRONT_MATTER_MARKDOWN =
+            "---\ndoc_id: GUIDE-1\ndoc_type: guide\neffective_to: null\n---\n\n# Intro\nA line.\n";
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Autowired
     private DocumentFacadeService documentFacadeService;
 
     @Autowired
     private ChunkMapper chunkMapper;
+
+    /** The application's own mapper, which writes the API's responses. */
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @MockitoBean
     private EmbeddingModel embeddingModel;
@@ -83,6 +96,24 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
         assertThat(chunks).allSatisfy(chunk -> assertThat(chunk.getKbId()).isEqualTo(kb));
         assertThat(chunkMapper.selectById(chunks.get(0).getId()).getEmbedding()).hasSize(1024);
         verify(embeddingModel).embed(TITLES);
+    }
+
+    // Each chunk records its place in its document (ADR 075)
+    @Test
+    void everyChunkRecordsItsSectionNumberAndHeadingPath() {
+        UUID kb = insertKnowledgeBase("kb");
+        when(embeddingModel.embed(TITLES)).thenReturn(List.of(vector(0), vector(1)));
+
+        DocumentVO document = documentFacadeService.uploadDocument(kb, "guide.md", bytes(MARKDOWN));
+
+        List<ChunkEntity> chunks = jdbcTemplate.query(
+                "SELECT id FROM chunk_bge_m3 WHERE doc_id = ? ORDER BY section_no",
+                new BeanPropertyRowMapper<>(ChunkEntity.class), UUID.fromString(document.getId()));
+        assertThat(chunks).map(chunk -> chunkMapper.selectById(chunk.getId()))
+                .extracting(ChunkEntity::getTitle, ChunkEntity::getSectionNo, ChunkEntity::getHeadingPath)
+                .containsExactly(
+                        tuple("Install", 1, new String[]{"Install"}),
+                        tuple("Usage", 2, new String[]{"Install", "Usage"}));
     }
 
     @Test
@@ -254,6 +285,149 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
         } finally {
             deleteCommittedKnowledgeBase(kb);
         }
+    }
+
+    // Scenario: Front matter is kept and appears in no chunk (ADR 075)
+    @Test
+    void storesTheFrontMatterAsSourceMetadataAndEmbedsOnlyTheSectionsAfterIt() throws Exception {
+        UUID kb = insertKnowledgeBase("kb");
+        when(embeddingModel.embed(List.of("Intro"))).thenReturn(List.of(vector(0)));
+
+        DocumentVO document = documentFacadeService.uploadDocument(kb, "guide.md", bytes(FRONT_MATTER_MARKDOWN));
+
+        UUID documentId = UUID.fromString(document.getId());
+        String stored = sourceMetadata(documentId);
+        assertThat(stored).isNotNull();
+        assertThat(JSON.readTree(stored))
+                .isEqualTo(JSON.readTree("{\"doc_id\": \"GUIDE-1\", \"doc_type\": \"guide\", \"effective_to\": null}"));
+        List<ChunkEntity> chunks = jdbcTemplate.query("SELECT title, content FROM chunk_bge_m3 WHERE doc_id = ?",
+                new BeanPropertyRowMapper<>(ChunkEntity.class), documentId);
+        assertThat(chunks).singleElement().satisfies(chunk -> {
+            assertThat(chunk.getTitle()).isEqualTo("Intro");
+            assertThat(chunk.getContent()).isEqualTo("A line.").doesNotContain("doc_id");
+        });
+        verify(embeddingModel).embed(List.of("Intro"));
+    }
+
+    // Scenarios: A document without front matter is ingested as before; An empty block is accepted without metadata
+    @ParameterizedTest
+    @ValueSource(strings = {"# Intro\nA line.\n", "---\n---\n# Intro\nA line.\n"})
+    void aDocumentWithoutFrontMatterOrWithAnEmptyBlockHasNoSourceMetadata(String markdown) {
+        UUID kb = insertKnowledgeBase("kb");
+        when(embeddingModel.embed(List.of("Intro"))).thenReturn(List.of(vector(0)));
+
+        DocumentVO document = documentFacadeService.uploadDocument(kb, "guide.md", bytes(markdown));
+
+        assertThat(sourceMetadata(UUID.fromString(document.getId()))).isNull();
+        assertThat(countRows("chunk_bge_m3", "kb_id = ?", kb)).isEqualTo(1);
+    }
+
+    // Scenario: Document responses do not show the front matter
+    @Test
+    void documentResponsesDoNotShowTheFrontMatter() throws Exception {
+        UUID kb = insertKnowledgeBase("kb");
+        when(embeddingModel.embed(List.of("Intro"))).thenReturn(List.of(vector(0)));
+
+        DocumentVO uploaded = documentFacadeService.uploadDocument(kb, "guide.md", bytes(FRONT_MATTER_MARKDOWN));
+        List<DocumentVO> listed = documentFacadeService.listDocumentsByKb(kb);
+
+        assertThat(uploaded.getMetadata()).containsOnlyKeys("filePath");
+        assertThat(listed).singleElement().satisfies(document ->
+                assertThat(document.getMetadata()).containsOnlyKeys("filePath"));
+        assertThat(objectMapper.writeValueAsString(uploaded) + objectMapper.writeValueAsString(listed))
+                .doesNotContain("doc_id", "GUIDE-1", "doc_type");
+    }
+
+    // Requirement: Malformed front matter is refused (each scenario, and nothing stored or embedded)
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "---\\ndoc_type: [guide\\n---\\n# Intro\\n  | file: front matter is not valid YAML (line 2)",
+            "---\\nMeeting notes\\n---\\n# Intro\\n     | file: front matter must be key: value pairs",
+            "---\\n# Intro\\ntext\\n                    | file: front matter is not closed",
+            "---\\neffective_from: soon\\n---\\n# A\\n  | file: front matter: effective_from must be a date",
+            "---\\nerror_codes: E-1001\\n---\\n# A\\n   | file: front matter: error_codes must be a list of text",
+            "---\\napi_versions: latest\\n---\\n# A\\n  | file: front matter: api_versions must be a list of text or all_supported",
+            // Each of these reached the database and failed there with a 500 (PR #28 review).
+            "---\\nnote: \"a\\0b\"\\n---\\n# A\\n      | file: front matter must not contain NUL characters",
+            "---\\ndoc_id: \"A\\0\"\\n---\\n# A\\n     | file: front matter must not contain NUL characters",
+            "---\\nouter: {~: 1}\\n---\\n# A\\n       | file: front matter keys must be text",
+            "---\\neffective_from: 0000-01-01\\n---\\n# A\\n | file: front matter: effective_from must be a date",
+            "---\\nn: !!int abc\\n---\\n# A\\n        | file: front matter is not valid YAML: a tagged value does not fit its tag"})
+    void malformedFrontMatterIsRefusedBeforeAnyWork(String markdown, String message) {
+        assertRefusedBeforeAnyWork(insertKnowledgeBase("kb"), "guide.md", bytes(markdown.replace("\\n", "\n")), message);
+    }
+
+    // Each reached the database and failed there with a 500 (PR #28 review, round 2): jsonb's numeric overflows, and
+    // the unique index on doc_id refuses an entry over 2,704 bytes.
+    @Test
+    void frontMatterTooLargeToStoreIsRefusedBeforeAnyWork() {
+        assertRefusedBeforeAnyWork(insertKnowledgeBase("kb"), "guide.md",
+                bytes("---\nn: !!int " + "9".repeat(131_073) + "\n---\n# A\n"),
+                "file: front matter numbers must have at most 1000 digits");
+        assertRefusedBeforeAnyWork(insertKnowledgeBase("kb2"), "guide.md",
+                bytes("---\ndoc_id: " + "x".repeat(3000) + "\n---\n# A\n"),
+                "file: front matter: doc_id must be at most 200 characters");
+    }
+
+    // Scenario: A second upload with the same document id is refused
+    @Test
+    void aSecondUploadWithTheSameDocumentIdIsRefusedBeforeEmbedding() {
+        UUID kb = insertKnowledgeBase("kb");
+        when(embeddingModel.embed(List.of("Intro"))).thenReturn(List.of(vector(0)));
+        documentFacadeService.uploadDocument(kb, "guide.md", bytes(FRONT_MATTER_MARKDOWN));
+
+        assertThatThrownBy(() -> documentFacadeService.uploadDocument(kb, "guide-v2.md",
+                bytes("---\ndoc_id: GUIDE-1\n---\n# Other\nx\n")))
+                .isInstanceOf(BizException.class)
+                .hasMessage("file: a document with doc_id GUIDE-1 already exists in this knowledge base")
+                .extracting("code").isEqualTo(409);
+        verify(embeddingModel, times(1)).embed(anyList());
+        assertThat(countRows("document", "kb_id = ?", kb)).isEqualTo(1);
+        assertThat(countRows("chunk_bge_m3", "kb_id = ?", kb)).isEqualTo(1);
+        assertThat(filesUnder(STORAGE.resolve(kb.toString()))).hasSize(1);
+    }
+
+    // Scenario: Another knowledge base may use the same document id
+    @Test
+    void anotherKnowledgeBaseMayUseTheSameDocumentId() {
+        UUID first = insertKnowledgeBase("first");
+        UUID second = insertKnowledgeBase("second");
+        when(embeddingModel.embed(List.of("Intro"))).thenReturn(List.of(vector(0)));
+        documentFacadeService.uploadDocument(first, "guide.md", bytes(FRONT_MATTER_MARKDOWN));
+
+        documentFacadeService.uploadDocument(second, "guide.md", bytes(FRONT_MATTER_MARKDOWN));
+
+        assertThat(countRows("document", "kb_id = ?", second)).isEqualTo(1);
+    }
+
+    // Scenario: Racing uploads with the same document id
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void ofTwoRacingUploadsWithTheSameDocumentIdTheSecondIsRefusedAndLeavesNothing() {
+        UUID kb = insertKnowledgeBase("kb");
+        try {
+            // The rival commits while this upload is in its embedding call, after its doc_id check passed.
+            when(embeddingModel.embed(List.of("Intro"))).thenAnswer(invocation -> {
+                jdbcTemplate.update("INSERT INTO document (kb_id, name, source_metadata) "
+                        + "VALUES (?, 'rival.md', '{\"doc_id\": \"GUIDE-1\"}')", kb);
+                return List.of(vector(0));
+            });
+
+            assertThatThrownBy(() -> documentFacadeService.uploadDocument(kb, "guide.md", bytes(FRONT_MATTER_MARKDOWN)))
+                    .isInstanceOf(BizException.class)
+                    .hasMessage("file: a document with doc_id GUIDE-1 already exists in this knowledge base")
+                    .extracting("code").isEqualTo(409);
+            assertThat(jdbcTemplate.queryForList("SELECT name FROM document WHERE kb_id = ?", String.class, kb))
+                    .containsExactly("rival.md");
+            assertThat(countRows("chunk_bge_m3", "kb_id = ?", kb)).isZero();
+            assertThat(filesUnder(STORAGE.resolve(kb.toString()))).isEmpty();
+        } finally {
+            deleteCommittedKnowledgeBase(kb);
+        }
+    }
+
+    private String sourceMetadata(UUID documentId) {
+        return jdbcTemplate.queryForObject("SELECT source_metadata::text FROM document WHERE id = ?", String.class, documentId);
     }
 
     private void assertRefusedBeforeAnyWork(UUID kbId, String fileName, byte[] content, String message) {

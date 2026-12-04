@@ -39,6 +39,32 @@ class ChunkMapperTest extends MapperTestSupport {
     }
 
     @Test
+    void insertStoresTheSectionNumberAndHeadingPath() {
+        UUID kb = insertKnowledgeBase("kb");
+        ChunkEntity chunk = ChunkEntity.builder()
+                .kbId(kb).docId(insertDocument(kb, "doc.md")).title("Linux").content("Run it.").embedding(unit(0))
+                .sectionNo(3).headingPath(new String[]{"Guide", "Install", "Linux"})
+                .build();
+        mapper.insert(chunk);
+
+        ChunkEntity found = mapper.selectById(chunk.getId());
+
+        assertThat(found.getSectionNo()).isEqualTo(3);
+        assertThat(found.getHeadingPath()).containsExactly("Guide", "Install", "Linux");
+    }
+
+    @Test
+    void aChunkWithoutItsPlaceKeepsItNull() {
+        UUID kb = insertKnowledgeBase("kb");
+        ChunkEntity chunk = insert(kb, insertDocument(kb, "doc.md"), "Intro", "Hi.", unit(0));
+
+        ChunkEntity found = mapper.selectById(chunk.getId());
+
+        assertThat(found.getSectionNo()).isNull();
+        assertThat(found.getHeadingPath()).isNull();
+    }
+
+    @Test
     void searchSimilarReturnsTheNearestChunksNearestFirstAndAtMostLimit() {
         UUID kb = insertKnowledgeBase("kb");
         UUID doc = insertDocument(kb, "doc.md");

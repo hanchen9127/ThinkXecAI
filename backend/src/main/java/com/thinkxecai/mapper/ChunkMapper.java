@@ -22,7 +22,7 @@ public interface ChunkMapper {
 
     /**
      * Makes filtered HNSW searches in the current transaction keep scanning until {@code limit} rows
-     * pass the {@code kb_id} filter. Without it the index returns about {@code hnsw.ef_search} (40)
+     * pass the {@code kb_id} (and {@code doc_id}) filter. Without it the index returns about {@code hnsw.ef_search} (40)
      * nearest rows across all knowledge bases and filters afterwards, so a small knowledge base can
      * get fewer results than exist. Has no effect outside a transaction.
      */
@@ -33,7 +33,16 @@ public interface ChunkMapper {
      * distance, as one list, nearest first, with their document and knowledge-base names. An empty array
      * matches nothing. Bound as one uuid[] parameter.
      */
-    List<ChunkMatchEntity> searchSimilar(@Param("kbIds") UUID[] kbIds,
+    default List<ChunkMatchEntity> searchSimilar(UUID[] kbIds, float[] queryEmbedding, int limit) {
+        return searchSimilar(kbIds, null, queryEmbedding, limit);
+    }
+
+    /**
+     * As {@link #searchSimilar(UUID[], float[], int)}, kept to the chunks of {@code docIds} when it is not null
+     * (the documents a metadata filter selected, ADR 075). The condition is part of the scan ordered by distance,
+     * so with {@link #enableStrictOrderScan()} the index keeps going until {@code limit} rows pass it.
+     */
+    List<ChunkMatchEntity> searchSimilar(@Param("kbIds") UUID[] kbIds, @Param("docIds") UUID[] docIds,
                                          @Param("queryEmbedding") float[] queryEmbedding,
                                          @Param("limit") int limit);
 

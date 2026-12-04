@@ -3,6 +3,7 @@ package com.thinkxecai.mapper;
 import com.thinkxecai.model.entity.DocumentEntity;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -13,6 +14,20 @@ public interface DocumentMapper {
     int insert(DocumentEntity entity);
 
     DocumentEntity selectById(@Param("id") UUID id);
+
+    /** Whether a document of the knowledge base has this doc_id in its front matter (ADR 075). */
+    boolean existsByDocId(@Param("kbId") UUID kbId, @Param("docId") String docId);
+
+    /**
+     * The ids of the documents in these knowledge bases whose front matter meets every condition given (ADR 075):
+     * in force on {@code effectiveAt} (from inclusive, to exclusive; a missing date does not restrict), covering
+     * {@code apiVersion} (listed or all_supported; none listed does not restrict), of one of {@code docTypes},
+     * listing any one of {@code errorCodes}. A null or empty condition is not applied; a document without front
+     * matter meets only the dates and the API version.
+     */
+    List<UUID> selectIdsByFilter(@Param("kbIds") UUID[] kbIds, @Param("effectiveAt") LocalDate effectiveAt,
+                                 @Param("apiVersion") String apiVersion, @Param("docTypes") String[] docTypes,
+                                 @Param("errorCodes") String[] errorCodes);
 
     /** Ordered by updated_at DESC. */
     List<DocumentEntity> listAll();

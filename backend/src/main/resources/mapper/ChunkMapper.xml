@@ -3,15 +3,18 @@
 <mapper namespace="com.thinkxecai.mapper.ChunkMapper">
 
     <!-- The embedding (1024 floats) is only selected where a caller needs it. -->
-    <sql id="columnsWithoutEmbedding">id, kb_id, doc_id, title, content, created_at</sql>
+    <sql id="columnsWithoutEmbedding">
+        id, kb_id, doc_id, title, content, section_no, heading_path, created_at
+    </sql>
 
     <!--
         PgVectorTypeHandler binds float[] as the text literal "[0.1,0.2,...]", so it is cast with
-        ::vector. chunk_bge_m3 has no updated_at; created_at is left to the column default.
+        ::vector. headingPath (String[]) binds as text[] through StringArrayTypeHandler. chunk_bge_m3 has no
+        updated_at; created_at is left to the column default.
     -->
     <insert id="insert" useGeneratedKeys="true" keyProperty="id,createdAt" keyColumn="id,created_at">
-        INSERT INTO chunk_bge_m3 (kb_id, doc_id, title, content, embedding)
-        VALUES (#{kbId}, #{docId}, #{title}, #{content}, #{embedding}::vector)
+        INSERT INTO chunk_bge_m3 (kb_id, doc_id, title, content, embedding, section_no, heading_path)
+        VALUES (#{kbId}, #{docId}, #{title}, #{content}, #{embedding}::vector, #{sectionNo}, #{headingPath})
     </insert>
 
     <select id="selectById" resultType="com.thinkxecai.model.entity.ChunkEntity">
@@ -28,7 +31,8 @@
     <!--
         <-> is pgvector's L2 distance; it matches the vector_l2_ops HNSW index. The nearest chunks are
         chosen in the inner query alone, ordered by the distance only (no second sort key, which would stop
-        the index being used), and the names are joined to those few rows afterwards.
+        the index being used), and the names are joined to those few rows afterwards. docIds, when given, is
+        part of that inner scan, so the strict-order scan applies it while it walks the index (ADR 024, 075).
     -->
     <select id="searchSimilar" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
         SELECT nearest.id, nearest.kb_id, nearest.doc_id, nearest.title, nearest.content,
@@ -37,6 +41,9 @@
             SELECT id, kb_id, doc_id, title, content, embedding &lt;-&gt; #{queryEmbedding}::vector AS distance
             FROM chunk_bge_m3
             WHERE kb_id = ANY(#{kbIds})
+            <if test="docIds != null">
+                AND doc_id = ANY(#{docIds})
+            </if>
             ORDER BY embedding &lt;-&gt; #{queryEmbedding}::vector
             LIMIT #{limit}
         ) nearest
