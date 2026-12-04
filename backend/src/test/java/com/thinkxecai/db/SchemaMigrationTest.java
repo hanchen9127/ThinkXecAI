@@ -197,6 +197,40 @@ class SchemaMigrationTest {
                 "SELECT content FROM chat_message WHERE id = ?", String.class, message)).isEqualTo("kept");
     }
 
+    // Scenario: An earlier document survives the migration (document-ingestion, ADR 075)
+    @Test
+    void anEarlierDocumentAndItsChunksAreKeptWithoutFrontMatterAndStillFound() {
+        buildAsVersion1DidWithDbInit(V1_SCRIPTS);
+        UUID knowledgeBase = throwawayJdbc.queryForObject(
+                "INSERT INTO knowledge_base (name) VALUES ('kept') RETURNING id", UUID.class);
+        UUID document = throwawayJdbc.queryForObject(
+                "INSERT INTO document (kb_id, name, metadata) VALUES (?, 'guide.md', '{\"filePath\": \"kept.md\"}') "
+                        + "RETURNING id", UUID.class, knowledgeBase);
+        UUID chunk = throwawayJdbc.queryForObject(
+                "INSERT INTO chunk_bge_m3 (kb_id, doc_id, title, content, embedding) "
+                        + "VALUES (?, ?, 'Intro', 'kept', ?::vector) RETURNING id",
+                UUID.class, knowledgeBase, document, unitVector(0));
+
+        flyway().migrate();
+
+        Map<String, Object> documentRow = throwawayJdbc.queryForMap(
+                "SELECT name, metadata->>'filePath' AS path, source_metadata FROM document WHERE id = ?", document);
+        assertThat(documentRow).containsEntry("name", "guide.md")
+                .containsEntry("path", "kept.md")
+                .containsEntry("source_metadata", null);
+        Map<String, Object> chunkRow = throwawayJdbc.queryForMap(
+                "SELECT title, content, section_no, heading_path FROM chunk_bge_m3 WHERE id = ?", chunk);
+        assertThat(chunkRow).containsEntry("title", "Intro")
+                .containsEntry("content", "kept")
+                .containsEntry("section_no", null)
+                .containsEntry("heading_path", null);
+        // The dense search's own query shape (ChunkMapper.searchSimilar), run on the migrated database.
+        assertThat(throwawayJdbc.queryForList("""
+                SELECT id FROM chunk_bge_m3 WHERE kb_id = ANY(?::uuid[])
+                ORDER BY embedding <-> ?::vector LIMIT 3""",
+                UUID.class, "{" + knowledgeBase + "}", unitVector(0))).containsExactly(chunk);
+    }
+
     @Test
     void aPartlyCreatedV1DatabaseIsNotBaselined() {
         buildAsVersion1DidWithDbInit(V1_SCRIPTS[0]);
@@ -311,6 +345,14 @@ class SchemaMigrationTest {
     private UUID insertAgent() {
         return throwawayJdbc.queryForObject(
                 "INSERT INTO agent (name, model) VALUES ('kept', 'deepseek-chat') RETURNING id", UUID.class);
+    }
+
+    /** A 1024-dimension pgvector literal with 1 at the given dimension and 0 elsewhere. */
+    private static String unitVector(int dimension) {
+        String[] values = new String[1024];
+        Arrays.fill(values, "0");
+        values[dimension] = "1";
+        return "[" + String.join(",", values) + "]";
     }
 
     private String agentName(UUID agent) {

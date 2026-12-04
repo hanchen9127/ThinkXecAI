@@ -42,6 +42,20 @@ class DocumentMapperTest extends MapperTestSupport {
     }
 
     @Test
+    void sourceMetadataRoundTripsByJsonContentAndNullStaysNull() throws Exception {
+        UUID kb = insertKnowledgeBase("kb");
+        String frontMatter = "{\"doc_id\":\"GUIDE-1\",\"pages\":12,\"tags\":[\"setup\"],\"effective_to\":null}";
+        DocumentEntity withFrontMatter = DocumentEntity.builder()
+                .kbId(kb).name("guide.md").metadata(METADATA).sourceMetadata(frontMatter).build();
+        mapper.insert(withFrontMatter);
+        DocumentEntity without = insert(kb, "notes.md", METADATA);
+
+        assertThat(JSON.readTree(mapper.selectById(withFrontMatter.getId()).getSourceMetadata()))
+                .isEqualTo(JSON.readTree(frontMatter));
+        assertThat(mapper.selectById(without.getId()).getSourceMetadata()).isNull();
+    }
+
+    @Test
     void listByKbIdReturnsOnlyThatKnowledgeBasesDocumentsNewestFirst() {
         UUID kb = insertKnowledgeBase("kb");
         UUID otherKb = insertKnowledgeBase("other");
