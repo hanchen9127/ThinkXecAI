@@ -31,6 +31,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doAnswer;
@@ -83,6 +84,24 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
         assertThat(chunks).allSatisfy(chunk -> assertThat(chunk.getKbId()).isEqualTo(kb));
         assertThat(chunkMapper.selectById(chunks.get(0).getId()).getEmbedding()).hasSize(1024);
         verify(embeddingModel).embed(TITLES);
+    }
+
+    // Each chunk records its place in its document (ADR 075)
+    @Test
+    void everyChunkRecordsItsSectionNumberAndHeadingPath() {
+        UUID kb = insertKnowledgeBase("kb");
+        when(embeddingModel.embed(TITLES)).thenReturn(List.of(vector(0), vector(1)));
+
+        DocumentVO document = documentFacadeService.uploadDocument(kb, "guide.md", bytes(MARKDOWN));
+
+        List<ChunkEntity> chunks = jdbcTemplate.query(
+                "SELECT id FROM chunk_bge_m3 WHERE doc_id = ? ORDER BY section_no",
+                new BeanPropertyRowMapper<>(ChunkEntity.class), UUID.fromString(document.getId()));
+        assertThat(chunks).map(chunk -> chunkMapper.selectById(chunk.getId()))
+                .extracting(ChunkEntity::getTitle, ChunkEntity::getSectionNo, ChunkEntity::getHeadingPath)
+                .containsExactly(
+                        tuple("Install", 1, new String[]{"Install"}),
+                        tuple("Usage", 2, new String[]{"Install", "Usage"}));
     }
 
     @Test

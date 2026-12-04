@@ -133,9 +133,11 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
             documentMapper.update(documentConverter.toEntity(withMetadata));
 
             for (int i = 0; i < sections.size(); i++) {
+                MarkdownSection section = sections.get(i);
                 chunkMapper.insert(ChunkEntity.builder()
                         .kbId(kbId).docId(documentId)
-                        .title(sections.get(i).title()).content(sections.get(i).content())
+                        .title(section.title()).content(section.content())
+                        .sectionNo(section.sectionNo()).headingPath(section.headingPath().toArray(String[]::new))
                         .embedding(embeddings.get(i))
                         .build());
             }
