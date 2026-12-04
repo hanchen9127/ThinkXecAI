@@ -356,6 +356,18 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
         assertRefusedBeforeAnyWork(insertKnowledgeBase("kb"), "guide.md", bytes(markdown.replace("\\n", "\n")), message);
     }
 
+    // Each reached the database and failed there with a 500 (PR #28 review, round 2): jsonb's numeric overflows, and
+    // the unique index on doc_id refuses an entry over 2,704 bytes.
+    @Test
+    void frontMatterTooLargeToStoreIsRefusedBeforeAnyWork() {
+        assertRefusedBeforeAnyWork(insertKnowledgeBase("kb"), "guide.md",
+                bytes("---\nn: !!int " + "9".repeat(131_073) + "\n---\n# A\n"),
+                "file: front matter numbers must have at most 1000 digits");
+        assertRefusedBeforeAnyWork(insertKnowledgeBase("kb2"), "guide.md",
+                bytes("---\ndoc_id: " + "x".repeat(3000) + "\n---\n# A\n"),
+                "file: front matter: doc_id must be at most 200 characters");
+    }
+
     // Scenario: A second upload with the same document id is refused
     @Test
     void aSecondUploadWithTheSameDocumentIdIsRefusedBeforeEmbedding() {

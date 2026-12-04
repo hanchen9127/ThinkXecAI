@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 
@@ -175,6 +176,26 @@ class MarkdownFrontMatterTest {
     @Test
     void aClosingLineMayEndInSpaces() {
         assertThat(parser.parse("---\ndoc_id: X\n---  \n# Intro\nx").frontMatter().docId()).isEqualTo("X");
+    }
+
+    @Test
+    void anOpeningLineWithTextIsRefusedAsSuch() {
+        assertRefused("--- notes\ndoc_id: X\n---\n# Intro\nx", "front matter's opening line must be --- alone");
+    }
+
+    @Test
+    void aDocIdMayHaveAtMost200Characters() {
+        assertThat(frontMatter("doc_id: " + "x".repeat(200))).containsKey("doc_id");
+        assertRefused("---\ndoc_id: " + "x".repeat(201) + "\n---\n# Intro",
+                "front matter: doc_id must be at most 200 characters");
+    }
+
+    @Test
+    void aNumberMayHaveAtMost1000Digits() {
+        assertThat(frontMatter("big: 12345678901234567890\nlong: !!int " + "9".repeat(1000)))
+                .containsEntry("big", new BigInteger("12345678901234567890"));
+        assertRefused("---\nn: !!int -" + "9".repeat(1001) + "\n---\n# Intro",
+                "front matter numbers must have at most 1000 digits");
     }
 
     @Test

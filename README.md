@@ -382,20 +382,20 @@ Timestamps (`createdAt`, `updatedAt`) are UTC, written without an offset (`2026-
 | RAG modes       | `GET /rag-modes` |
 | Retrieval log   | `GET /retrieval-log/session/{sessionId}` |
 
-`POST /documents/upload` takes a `multipart/form-data` form with `kbId` and one `file`: a UTF-8
-Markdown file (`.md` or `.markdown`, at most 1 MB, no NUL characters) with at least one and at most 500
-headings with text. Each heading starts a section; the section titles are embedded and the original
-Markdown below each heading is stored
-as the chunk, with its section number and heading path (the titles of the headings that enclose it).
-A file whose first line is `---` starts with YAML front matter, closed by a line `---` or `...`: it is
-stored as the document's source metadata, never becomes a section or is embedded, and does not appear
-in document responses. Known keys have fixed types (`doc_id`, `doc_type`, `authority`, `language` text;
-`product_areas`, `supersedes`, `error_codes`, `rule_ids` lists of text; `api_versions` a list or
-`all_supported`; `effective_from`, `effective_to` a `yyyy-MM-dd` date or null); other keys are kept as
-YAML reads them, a date as its text. Front matter that does not parse, is not key: value pairs, is never
-closed, gives a known key the wrong type, or holds a key that is not text, a NUL character, or a value
-JSON cannot hold is refused with `400` naming `file`, so a file cannot start with a thematic break.
-A `doc_id` already used in the knowledge base is refused with `409`. The upload either fully succeeds or
+`POST /documents/upload` takes a `multipart/form-data` form with `kbId` and one `file`: a UTF-8 Markdown
+file (`.md` or `.markdown`, at most 1 MB, no NUL characters) with at least one and at most 500 headings
+with text. Each heading starts a section; the section titles are embedded and the original Markdown
+below each heading is stored as the chunk, with its section number and heading path (the titles of the
+headings that enclose it). A file whose first line is `---` starts with YAML front matter, closed by a
+line `---` or `...`: it is stored as the document's source metadata, never becomes a section or is
+embedded, and does not appear in document responses. Known keys have fixed types (`doc_id` text of at
+most 200 characters; `doc_type`, `authority`, `language` text; `product_areas`, `supersedes`,
+`error_codes`, `rule_ids` lists of text; `api_versions` a list or `all_supported`; `effective_from`,
+`effective_to` a `yyyy-MM-dd` date or null); other keys are kept as YAML reads them, a date as its text.
+Front matter that does not parse, is not key: value pairs, is never closed, gives a known key the wrong
+type, or holds a key that is not text, a NUL character, a number over 1,000 digits, or a value JSON
+cannot hold is refused with `400` naming `file`, so a file cannot start with a thematic break. A
+`doc_id` already used in the knowledge base is refused with `409`. The upload either fully succeeds or
 leaves no document, chunk, or file behind.
 `GET /tools` returns every tool a person sees, fixed ones first (not `terminate`), as
 `{ name, callName, label, description, type }`: `name` is what an agent's `allowedTools` stores,

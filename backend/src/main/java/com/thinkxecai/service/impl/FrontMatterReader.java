@@ -2,6 +2,7 @@ package com.thinkxecai.service.impl;
 
 import com.thinkxecai.exception.FrontMatterException;
 import com.thinkxecai.model.FrontMatter;
+import com.thinkxecai.model.request.RequestLimits;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -12,6 +13,7 @@ import org.yaml.snakeyaml.nodes.Tag;
 import org.yaml.snakeyaml.representer.Representer;
 import org.yaml.snakeyaml.resolver.Resolver;
 
+import java.math.BigInteger;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -26,17 +28,22 @@ import java.util.regex.Pattern;
  */
 final class FrontMatterReader {
 
-    private static final Set<String> TEXT_KEYS = Set.of("doc_id", "doc_type", "authority", "language");
+    private static final String DOC_ID = "doc_id";
+    private static final Set<String> TEXT_KEYS = Set.of(DOC_ID, "doc_type", "authority", "language");
     private static final Set<String> LIST_KEYS = Set.of("product_areas", "supersedes", "error_codes", "rule_ids");
     private static final Set<String> DATE_KEYS = Set.of("effective_from", "effective_to");
     private static final String API_VERSIONS = "api_versions";
     private static final String ALL_SUPPORTED = "all_supported";
     private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
-    private static final Pattern CLOSING_LINE = Pattern.compile("(?:---|\\.\\.\\.)[ \\t]*");
-    /** flexmark also ends the block at a marker followed by text, which is not a closing line here. */
-    private static final Pattern MARKER_WITH_TEXT = Pattern.compile("(?:---|\\.\\.\\.)[ \\t]+\\S.*");
+    /** Trailing spaces need no pattern: the block is stripped at its end, and the closing line is its last. */
+    private static final Pattern CLOSING_LINE = Pattern.compile("---|\\.\\.\\.");
+    /** flexmark also opens and ends the block at a marker followed by text; neither is a marker line here. */
+    private static final Pattern OPENING_WITH_TEXT = Pattern.compile("---[ \\t]+\\S.*");
+    private static final Pattern CLOSING_WITH_TEXT = Pattern.compile("(?:---|\\.\\.\\.)[ \\t]+\\S.*");
     /** Aliases may not build large structures out of a small block ("billion laughs"). */
     private static final int MAX_ALIASES = 10;
+    /** jsonb's numeric type overflows long before the upload's size limit; an explicit !!int can be that long. */
+    private static final int MAX_DIGITS = 1000;
 
     private FrontMatterReader() {
     }
@@ -48,7 +55,11 @@ final class FrontMatterReader {
      */
     static FrontMatter read(String block) {
         List<String> lines = block.stripTrailing().lines().toList();
-        if (lines.size() >= 2 && MARKER_WITH_TEXT.matcher(lines.getLast()).matches()) {
+        if (OPENING_WITH_TEXT.matcher(lines.getFirst()).matches()) {
+            throw new FrontMatterException("front matter's opening line must be --- alone, not "
+                    + lines.getFirst().strip());
+        }
+        if (lines.size() >= 2 && CLOSING_WITH_TEXT.matcher(lines.getLast()).matches()) {
             throw new FrontMatterException("front matter's closing line must be --- or ... alone, not "
                     + lines.getLast().strip());
         }
@@ -104,6 +115,8 @@ final class FrontMatterReader {
             case null -> {
             }
             case String text -> checkNoNul(text);
+            case BigInteger big when big.abs().toString().length() > MAX_DIGITS -> throw new FrontMatterException(
+                    "front matter numbers must have at most " + MAX_DIGITS + " digits");
             case Number ignored -> {
             }
             case Boolean ignored -> {
@@ -130,6 +143,10 @@ final class FrontMatterReader {
     private static void checkType(String key, Object value) {
         if (TEXT_KEYS.contains(key) && !(value instanceof String)) {
             throw wrongType(key, "text");
+        }
+        // The unique index on doc_id (V6) refuses an entry over 2,704 bytes; 200 characters are at most 800.
+        if (key.equals(DOC_ID) && ((String) value).length() > RequestLimits.NAME) {
+            throw wrongType(key, "at most " + RequestLimits.NAME + " characters");
         }
         if (LIST_KEYS.contains(key) && !isListOfText(value)) {
             throw wrongType(key, "a list of text, e.g. [A, B]");

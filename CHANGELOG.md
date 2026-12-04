@@ -31,8 +31,9 @@ ADR 068–075 in
   its text.
 - An upload is refused with `400` naming `file`, before any embedding call, when its front matter does
   not parse (naming the line), is not key: value pairs, gives a known key the wrong type (naming the
-  key), holds a key that is not text, a NUL character, or a value JSON cannot hold (such as an explicit
-  `!!binary`), or is never closed. **A behaviour change for version 1 files:** a file whose first line is a
+  key), holds a key that is not text, a NUL character, a number over 1,000 digits, or a value JSON
+  cannot hold (such as an explicit `!!binary`), has text after its opening or closing marker, or is never
+  closed. A `doc_id` has at most 200 characters. **A behaviour change for version 1 files:** a file whose first line is a
   thematic break (`---`) is now read as front matter, so it is refused unless that line opens a closed
   block.
 - A `doc_id` already used in the knowledge base is refused with `409`, also when two uploads race.
@@ -94,7 +95,7 @@ ADR 068–075 in
 
 ### Quality
 
-- 803 backend tests and 397 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
+- 807 backend tests and 397 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question.
 
 ## 1.0.0 — 2026-11-09
