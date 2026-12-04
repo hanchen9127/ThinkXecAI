@@ -31,7 +31,8 @@
     <!--
         <-> is pgvector's L2 distance; it matches the vector_l2_ops HNSW index. The nearest chunks are
         chosen in the inner query alone, ordered by the distance only (no second sort key, which would stop
-        the index being used), and the names are joined to those few rows afterwards.
+        the index being used), and the names are joined to those few rows afterwards. docIds, when given, is
+        part of that inner scan, so the strict-order scan applies it while it walks the index (ADR 024, 075).
     -->
     <select id="searchSimilar" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
         SELECT nearest.id, nearest.kb_id, nearest.doc_id, nearest.title, nearest.content,
@@ -40,6 +41,9 @@
             SELECT id, kb_id, doc_id, title, content, embedding &lt;-&gt; #{queryEmbedding}::vector AS distance
             FROM chunk_bge_m3
             WHERE kb_id = ANY(#{kbIds})
+            <if test="docIds != null">
+                AND doc_id = ANY(#{docIds})
+            </if>
             ORDER BY embedding &lt;-&gt; #{queryEmbedding}::vector
             LIMIT #{limit}
         ) nearest

@@ -30,6 +30,35 @@
         )
     </select>
 
+    <!--
+        The dense filter's first step (ADR 075). ->> reads a missing key, a JSON null and a document without front
+        matter (source_metadata NULL) alike as SQL NULL. The upload's type check makes the date casts safe. No
+        ?-family JSON operator: the JDBC driver would read ? as a parameter.
+    -->
+    <select id="selectIdsByFilter" resultType="java.util.UUID">
+        SELECT id
+        FROM document
+        WHERE kb_id = ANY(#{kbIds})
+        <if test="effectiveAt != null">
+            AND (source_metadata ->> 'effective_from' IS NULL
+                 OR (source_metadata ->> 'effective_from')::date &lt;= #{effectiveAt}::date)
+            AND (source_metadata ->> 'effective_to' IS NULL
+                 OR #{effectiveAt}::date &lt; (source_metadata ->> 'effective_to')::date)
+        </if>
+        <if test="apiVersion != null">
+            AND (source_metadata ->> 'api_versions' IS NULL
+                 OR source_metadata ->> 'api_versions' = 'all_supported'
+                 OR source_metadata -> 'api_versions' @&gt; to_jsonb(#{apiVersion}::text))
+        </if>
+        <if test="docTypes != null and docTypes.length > 0">
+            AND source_metadata ->> 'doc_type' = ANY(#{docTypes})
+        </if>
+        <if test="errorCodes != null and errorCodes.length > 0">
+            AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(source_metadata -> 'error_codes') code
+                        WHERE code = ANY(#{errorCodes}))
+        </if>
+    </select>
+
     <select id="listAll" resultType="com.thinkxecai.model.entity.DocumentEntity">
         SELECT <include refid="columns"/>
         FROM document
