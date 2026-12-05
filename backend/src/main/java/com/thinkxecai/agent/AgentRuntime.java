@@ -2,6 +2,7 @@ package com.thinkxecai.agent;
 
 import com.thinkxecai.agent.memory.MemoryMessages;
 import com.thinkxecai.agent.tool.TerminateTool;
+import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.ToolFailureKind;
 import com.thinkxecai.model.dto.ChatMessageDTO;
 import com.thinkxecai.model.vo.ChatMessageVO;
@@ -44,16 +45,16 @@ public class AgentRuntime {
     /** How a run that did not fail ended. */
     public enum Outcome { ANSWERED, TERMINATED, MAX_STEPS, STOPPED }
 
-    /** No tools: both models then answer a history with tool calls in text (checked against the real APIs). */
-    private static final ToolCallingChatOptions ANSWER_ONLY = ToolCallingChatOptions.builder()
-            .internalToolExecutionEnabled(false)
-            .build();
-
     private final UUID agentId;
     private final UUID sessionId;
     private final ChatClient chatClient;
     private final ChatMemory memory;
     private final ToolCallingChatOptions options;
+    /**
+     * No tools, the same sampling options: the models then answer a history with tool calls in text (checked
+     * against the real APIs). Used after {@code terminate} without text.
+     */
+    private final ToolCallingChatOptions answerOnlyOptions;
     private final ToolCallingManager toolCallingManager;
     private final ToolOutcomes outcomes;
     private final GeneratedMessageService generatedMessageService;
@@ -66,7 +67,8 @@ public class AgentRuntime {
     private final RetrievalLogService retrievalLog;
 
     AgentRuntime(UUID agentId, UUID sessionId, ChatClient chatClient, ChatMemory memory,
-                 ToolCallingChatOptions options, ToolCallingManager toolCallingManager, ToolOutcomes outcomes,
+                 ToolCallingChatOptions options, ToolCallingChatOptions answerOnlyOptions,
+                 ToolCallingManager toolCallingManager, ToolOutcomes outcomes,
                  GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
                  FixedRetrieval fixedRetrieval, RetrievalLogService retrievalLog) {
         this.agentId = agentId;
@@ -74,6 +76,7 @@ public class AgentRuntime {
         this.chatClient = chatClient;
         this.memory = memory;
         this.options = options;
+        this.answerOnlyOptions = answerOnlyOptions;
         this.toolCallingManager = toolCallingManager;
         this.outcomes = outcomes;
         this.generatedMessageService = generatedMessageService;
@@ -179,7 +182,7 @@ public class AgentRuntime {
 
     /** Calls the model and saves its reply, with every tool call given an id first. */
     private AssistantMessage think() {
-        Prompt prompt = new Prompt(conversation(), answerOnly ? ANSWER_ONLY : options);
+        Prompt prompt = new Prompt(conversation(), answerOnly ? answerOnlyOptions : options);
         ChatResponse response;
         try {
             response = chatClient.prompt(prompt).call().chatResponse();
@@ -195,7 +198,7 @@ public class AgentRuntime {
             throw new AgentRunFailure(AgentNotices.MODEL_FAILED, "Model returned an empty reply", null);
         }
         AssistantMessage reply = ToolCallIds.fill(output);
-        save(List.of(GeneratedMessages.assistant(reply)));
+        save(List.of(GeneratedMessages.assistant(reply, TokenUsage.from(response.getMetadata().getUsage()))));
         memory.add(conversationId(), reply);
         return reply;
     }

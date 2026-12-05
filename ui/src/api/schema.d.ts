@@ -405,6 +405,7 @@ export interface components {
         ChatMessageMetadata: {
             toolCalls?: components["schemas"]["ToolCallMetadata"][];
             toolResponse?: components["schemas"]["ToolResponseMetadata"];
+            usage?: components["schemas"]["TokenUsage"];
         };
         ChatMessageVO: {
             content: string | null;
@@ -548,6 +549,14 @@ export interface components {
             /** Format: int32 */
             rank: number;
             title: string;
+        };
+        TokenUsage: {
+            /** Format: int32 */
+            completionTokens: number;
+            /** Format: int32 */
+            promptTokens: number;
+            /** Format: int32 */
+            totalTokens: number;
         };
         ToolCallMetadata: {
             arguments: string;

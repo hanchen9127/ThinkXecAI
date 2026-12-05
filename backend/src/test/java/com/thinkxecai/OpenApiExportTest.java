@@ -75,7 +75,7 @@ class OpenApiExportTest {
     @Test
     void describesExactlyTheSpecifiedEndpoints() {
         Map<String, List<String>> described = new TreeMap<>();
-        document.get("paths").fields().forEachRemaining(path -> {
+        document.get("paths").properties().forEach(path -> {
             List<String> methods = new ArrayList<>();
             path.getValue().fieldNames().forEachRemaining(methods::add);
             described.put(path.getKey(), methods.stream().sorted().toList());
@@ -97,7 +97,8 @@ class OpenApiExportTest {
         // the null belongs to the field, not to the shared type it refers to
         JsonNode metadata = schema("ChatMessageMetadata");
         assertThat(names(metadata.get("type"))).containsExactly("object");
-        assertThat(names(metadata.get("properties"))).containsExactlyInAnyOrder("toolCalls", "toolResponse");
+        assertThat(names(metadata.get("properties"))).containsExactlyInAnyOrder("toolCalls", "toolResponse", "usage");
+        assertThat(names(schema("TokenUsage").get("required"))).containsExactlyInAnyOrder("promptTokens", "completionTokens", "totalTokens");
 
         assertThat(names(schema("ChatOptions").get("required"))).containsExactlyInAnyOrder("temperature", "topP", "messageLength");
 

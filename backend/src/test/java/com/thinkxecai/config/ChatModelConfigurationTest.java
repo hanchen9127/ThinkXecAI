@@ -72,11 +72,22 @@ class ChatModelConfigurationTest {
     }
 
     @Test
-    void qwenCallsTheInternationalCompatibleEndpointWithItsModelsOwnSampling() {
+    void qwenCallsTheInternationalCompatibleEndpointWithoutSamplingDefaults() {
         // The international site is the only one that accepts the project's key; Spring AI appends /v1/chat/completions.
         assertThat(qwenBaseUrl).isEqualTo("https://dashscope-intl.aliyuncs.com/compatible-mode");
+        // The agent's temperature and topP come with each call (ADR 076); the model sets none of its own.
         assertThat(qwenChatModel.getDefaultOptions().getTemperature()).isNull();
         assertThat(qwenChatModel.getDefaultOptions().getTopP()).isNull();
+    }
+
+    @Test
+    void deepSeekAndGeminiKeepSpringAisDefaultTemperatureAndNoTopP() {
+        // What these models sampled at before ADR 076, and what a call that left the values out would send;
+        // ADR 076 and the CHANGELOG state these numbers, so a Spring AI upgrade that changes them fails here.
+        assertThat(deepSeekChatModel.getDefaultOptions().getTemperature()).isEqualTo(1.0);
+        assertThat(deepSeekChatModel.getDefaultOptions().getTopP()).isNull();
+        assertThat(geminiChatModel.getDefaultOptions().getTemperature()).isEqualTo(0.7);
+        assertThat(geminiChatModel.getDefaultOptions().getTopP()).isNull();
     }
 
     @Test

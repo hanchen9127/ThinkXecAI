@@ -7,8 +7,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * Per-agent runtime options, as stored and returned: all three fields are always present.
- * temperature/topP are stored only; they are not applied to the runtime Spring AI ChatOptions in
- * this target state. messageLength caps how many recent persisted messages are loaded into memory.
+ * temperature and topP are sent with every model call of a run, as they are when it starts (ADR 076).
+ * messageLength caps how many recent persisted messages are loaded into memory.
  * <p>
  * Requests send a {@link ChatOptionsInput}, which may be partial. The defaults match the
  * chat_options column default in db/migration/V1__thinkxecai_schema.sql.

@@ -104,15 +104,22 @@ class AgentControllerTest {
         verifyNoInteractions(service);
     }
 
+    // Scenario: Out-of-range values are refused (ADR 076: temperature below 2, topP above 0)
     @Test
     void chatOptionsOutOfRangeAreRejected() throws Exception {
-        send(post("/api/agents"), """
-                {"name": "Research", "model": "deepseek-chat",
-                 "chatOptions": {"temperature": 2.5, "topP": -0.1, "messageLength": 0}}""")
-                .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("chatOptions.messageLength: must be between 1 and 100; "
-                        + "chatOptions.temperature: must be between 0 and 2; "
-                        + "chatOptions.topP: must be between 0 and 1"));
+        for (String options : new String[]{
+                "{\"temperature\": 2, \"topP\": 0, \"messageLength\": 0}",
+                "{\"temperature\": -0.1, \"topP\": 1.1, \"messageLength\": 101}"}) {
+            String expected = "chatOptions.messageLength: must be between 1 and 100; "
+                    + "chatOptions.temperature: must be at least 0 and below 2; "
+                    + "chatOptions.topP: must be above 0 and at most 1";
+            send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"chatOptions\": %s}".formatted(options))
+                    .andExpect(jsonPath("$.code").value(400))
+                    .andExpect(jsonPath("$.message").value(expected));
+            send(patch("/api/agents/" + ID), "{\"chatOptions\": %s}".formatted(options))
+                    .andExpect(jsonPath("$.code").value(400))
+                    .andExpect(jsonPath("$.message").value(expected));
+        }
         send(patch("/api/agents/" + ID), "{\"chatOptions\": {\"messageLength\": 101}}")
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("chatOptions.messageLength: must be between 1 and 100"));
@@ -122,15 +129,27 @@ class AgentControllerTest {
 
     @Test
     void chatOptionsAtTheBoundariesAreAccepted() throws Exception {
-        // pins the inclusive bounds: e.g. topP < 1 would refuse the default 1.0
-        for (String options : new String[]{
-                "{\"temperature\": 0, \"topP\": 0, \"messageLength\": 1}",
-                "{\"temperature\": 2, \"topP\": 1.0, \"messageLength\": 100}"}) {
+        // Scenario: The boundaries are accepted. Pins the bounds: e.g. topP < 1 would refuse the default 1.0.
+        // Each agent is created and updated with the value sent, not a rounded or defaulted one.
+        double[][] cases = {{0, 0.01, 1}, {1.99, 1.0, 100}};
+        for (double[] values : cases) {
+            String options = "{\"temperature\": %s, \"topP\": %s, \"messageLength\": %d}"
+                    .formatted(values[0], values[1], (int) values[2]);
             send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"chatOptions\": %s}".formatted(options))
                     .andExpect(jsonPath("$.code").value(200));
             send(patch("/api/agents/" + ID), "{\"chatOptions\": %s}".formatted(options))
                     .andExpect(jsonPath("$.code").value(200));
+
+            verify(service).createAgent(argThat((CreateAgentRequest request) ->
+                    sent(request.getChatOptions(), values)));
+            verify(service).updateAgent(eq(ID), argThat((UpdateAgentRequest request) ->
+                    sent(request.getChatOptions(), values)));
         }
+    }
+
+    private static boolean sent(ChatOptionsInput options, double[] values) {
+        return options.getTemperature() == values[0] && options.getTopP() == values[1]
+                && options.getMessageLength() == (int) values[2];
     }
 
     @Test

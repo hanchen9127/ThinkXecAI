@@ -14,8 +14,9 @@ export const LIMITS = {
   description: 2000,
   systemPrompt: 20000,
   listEntries: 50,
-  temperature: { min: 0, max: 2, step: 0.1 },
-  topP: { min: 0, max: 1, step: 0.05 },
+  // What every chat model accepts (ADR 076): the API takes temperature below 2 and topP above 0.
+  temperature: { min: 0, max: 1.9, step: 0.1 },
+  topP: { min: 0.05, max: 1, step: 0.05 },
   messageLength: { min: 1, max: 100, step: 1 },
 } as const
 

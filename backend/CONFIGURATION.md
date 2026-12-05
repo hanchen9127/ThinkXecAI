@@ -1,0 +1,165 @@
+# Configuration
+
+How to configure and run the backend in more detail than the [README](../README.md). The API itself is
+described in [API.md](API.md).
+
+## Environment variables
+
+Copy `.env.example` to `.env` in the repository root and fill in real values (never commit `.env`). When
+the backend runs on the host, the variables in `.env` must be loaded into its process environment, for
+example by your shell, an IDE run configuration, or `direnv`. Docker Compose reads `.env` itself.
+
+### Required
+
+The backend stops at startup if any of these is missing.
+
+| Variable                      | Purpose                                                                    |
+|-------------------------------|----------------------------------------------------------------------------|
+| `THINKXECAI_DB_PASSWORD`      | PostgreSQL password                                                        |
+| `THINKXECAI_DEEPSEEK_API_KEY` | DeepSeek API key (`deepseek-chat`)                                         |
+| `THINKXECAI_QWEN_API_KEY`     | Alibaba Cloud Model Studio API key (`qwen3.8-flash`), international site   |
+
+The Qwen key must come from Model Studio's international site (Singapore): the backend calls
+`https://dashscope-intl.aliyuncs.com/compatible-mode`, and such keys are refused by the mainland and US
+endpoints.
+
+### Optional
+
+| Variable                    | Purpose                                                                                       |
+|-----------------------------|-----------------------------------------------------------------------------------------------|
+| `THINKXECAI_GEMINI_API_KEY` | Gemini API key (`gemini-3.8-flash`). Without it the backend still starts, and an agent set to Gemini answers that its model is not available. |
+| `THINKXECAI_RUN_CLOCK_ZONE` | The zone each run's time is read in, as a zone id such as `Australia/Sydney`. Empty means the backend machine's zone. An invalid zone stops the backend at startup. |
+
+Set `THINKXECAI_RUN_CLOCK_ZONE` when running in Docker: the backend container runs in UTC, so without it
+"today" can be a day off from yours.
+
+Gemini is kept but no longer tested against the real API: on the free tier it took 56–109 seconds per
+answer.
+
+### Email tool (optional)
+
+Startup never checks these. Until all four Gmail values are set, the tool answers that email is not
+configured and names what is missing. See [Gmail setup](#gmail-setup) for how to get them.
+
+| Variable                             | Purpose                                                                    |
+|--------------------------------------|----------------------------------------------------------------------------|
+| `THINKXECAI_GMAIL_SENDER`            | The Gmail address that sends                                               |
+| `THINKXECAI_GMAIL_CLIENT_ID`         | OAuth client ID                                                            |
+| `THINKXECAI_GMAIL_CLIENT_SECRET`     | OAuth client secret                                                        |
+| `THINKXECAI_GMAIL_REFRESH_TOKEN`     | Refresh token granted the `gmail.send` scope                               |
+| `THINKXECAI_MAIL_ALLOWED_RECIPIENTS` | Comma-separated addresses the tool may send to; empty means no email is sent |
+
+## Data sent to model providers
+
+Messages, sections retrieved from knowledge bases, and tool results are sent to the chosen model's
+provider. On Gemini's free tier Google may use submitted content to improve its products, so use a paid
+key (or DeepSeek or Qwen) before working with private data.
+
+## Gmail setup
+
+One time, and only for the email tool. The tool sends through the Gmail API with OAuth 2.0 and asks only
+for the send-only scope `https://www.googleapis.com/auth/gmail.send`: it cannot read or delete mail, and no
+password or App Password is used.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the
+   **Gmail API**.
+2. Configure the **OAuth consent screen** (user type *External*), add your Gmail address as a user, and
+   add the scope `https://www.googleapis.com/auth/gmail.send`. Set the publishing status to
+   **In production**: while it is *Testing*, Google expires refresh tokens after 7 days. An unverified app
+   in production still works for its owner, after an "unverified app" warning during consent.
+3. Create an **OAuth client ID** of type **Desktop app** and note its client ID and secret.
+4. Get a refresh token once. Open this URL in a browser (fill in your client ID), sign in with the sending
+   account, and allow access:
+
+   ```
+   https://accounts.google.com/o/oauth2/v2/auth?client_id=CLIENT_ID&redirect_uri=http://127.0.0.1:8765&response_type=code&scope=https://www.googleapis.com/auth/gmail.send&access_type=offline&prompt=consent
+   ```
+
+   The browser then fails to load `http://127.0.0.1:8765/?code=...` (nothing listens there). Copy the
+   `code` value from the address bar and exchange it:
+
+   ```bash
+   curl -s https://oauth2.googleapis.com/token \
+     -d client_id=CLIENT_ID -d client_secret=CLIENT_SECRET \
+     --data-urlencode "code=CODE_FROM_THE_ADDRESS_BAR" \
+     -d grant_type=authorization_code -d redirect_uri=http://127.0.0.1:8765
+   ```
+
+   The `refresh_token` in the answer is `THINKXECAI_GMAIL_REFRESH_TOKEN`.
+5. Set the four Gmail variables and `THINKXECAI_MAIL_ALLOWED_RECIPIENTS` in `.env`. To check the setup,
+   send one real email to the first allowed address:
+
+   ```bash
+   cd backend
+   mvn test -Dtest=EmailToolExternalTest -DexcludedGroups= -Dgroups=external
+   ```
+
+The tool sends synchronously and tells the agent the real outcome (sent, refused, not configured, rejected
+by Google, or timed out after 10 seconds). It sends to exactly one address per call, and only when that
+address is on the allowlist.
+
+## Running in Docker
+
+`docker compose --profile app up -d` builds and starts the database, backend, and frontend. Ollama stays
+on your machine, so start it first. Stop any backend or frontend running on the host: the containers use
+the same ports.
+
+- Each run builds the backend and frontend images first, so the containers always run the code you have;
+  with nothing changed the build is cached and takes seconds. After changing the code, run the same
+  command again; for daily work, the host setup has hot reload.
+- `docker compose --profile app down` stops it all and keeps the data.
+- The app containers do not come back by themselves after Docker or the machine restarts (PostgreSQL
+  does): run the command again.
+- A plain `docker compose up -d` starts only PostgreSQL.
+
+On Linux, two more things are needed, which Docker Desktop handles elsewhere:
+
+- Create the document folder for the backend's user, or Docker creates it for root and uploads fail:
+  `mkdir -p backend/data && sudo chown 1000:1000 backend/data`.
+- Ollama listens on `127.0.0.1`, which containers cannot reach. Set `OLLAMA_HOST` to the Docker bridge
+  address (usually `172.17.0.1:11434`). `0.0.0.0` works too, but opens Ollama to your network.
+
+## Database and migrations
+
+`docker compose up -d` starts `pgvector/pgvector:0.8.6-pg18` on `localhost:5433` (published on
+`127.0.0.1` only), database `thinkxecai`. The schema is created by the backend, not by Compose.
+
+The backend applies its schema migrations with Flyway when it starts, before it serves requests (ADR 068).
+They live in `src/main/resources/db/migration/`: `V1` is the core schema with the vector index, `V2` and
+`V3` the sample e-commerce data used by the database query tool, and every later schema change is a new
+script. An applied script is never edited; a changed one stops startup.
+
+- An empty database gets every migration on the first start.
+- A database created by version 1 (from the former `db/init/` scripts) keeps its data: on the first start
+  it is recorded as being at `V3`, and only later migrations run. A database that is not empty but is not
+  a complete version 1 database is refused, and the log says what is missing.
+- If a migration fails, or a script's name cannot be read, the backend does not start, and its log names
+  the script.
+
+To start over (this deletes all data):
+
+```bash
+docker compose down -v
+docker compose up -d --wait
+```
+
+## Network access
+
+The API has no authentication, so it listens on `127.0.0.1` only and answers only requests addressed to
+`localhost` or `127.0.0.1`; others get HTTP 403. Open it as `http://localhost:8080`, not by a LAN address.
+The frontend may run on any `localhost` port.
+
+## Files
+
+Uploaded files are stored under `data/documents/` relative to the backend's working directory
+(gitignored).
+
+## Timeouts and retries
+
+- **Ollama.** The backend starts without it. It is needed, and given 60 seconds per call, when a document
+  is uploaded and whenever an agent with knowledge bases answers, since its question is searched first.
+- **Chat models.** A call gets 120 seconds to answer (`thinkxecai.chat.read-timeout`), and a failing call
+  is tried at most 3 times, 2 and then 6 seconds apart (`spring.ai.retry.*`). DeepSeek and Qwen also get
+  10 seconds to connect (`thinkxecai.chat.connect-timeout`) and the 120 seconds per attempt. For Gemini,
+  whose client has no separate connect timeout, the 120 seconds cover the whole call, and a call that hangs
+  ends 8 seconds later (the remaining waits between attempts).

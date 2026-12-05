@@ -231,6 +231,43 @@ class SchemaMigrationTest {
                 UUID.class, "{" + knowledgeBase + "}", unitVector(0))).containsExactly(chunk);
     }
 
+    // Scenarios: An agent at the old edges; An agent within range (ADR 076)
+    @Test
+    void storedChatOptionsMoveIntoTheNarrowerRangesAndNothingElseChanges() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("6").load().migrate();
+        String at = "TIMESTAMP '2026-11-01 10:00:00'";
+        UUID edges = insertAgentWithOptions("{\"temperature\": 2, \"topP\": 0, \"messageLength\": 30}", at);
+        UUID topOnly = insertAgentWithOptions("{\"temperature\": 2.0, \"topP\": 0.5, \"messageLength\": 10}", at);
+        UUID beyond = insertAgentWithOptions("{\"temperature\": 2.5, \"topP\": -0.1, \"messageLength\": 20}", at);
+        UUID topPOnly = insertAgentWithOptions("{\"temperature\": 0.3, \"topP\": 0, \"messageLength\": 15}", at);
+        UUID inRange = insertAgentWithOptions("{\"temperature\": 0.7, \"topP\": 1.0, \"messageLength\": 10}", at);
+        String inRangeBefore = chatOptions(inRange);
+
+        flyway().migrate();
+
+        assertThat(chatOption(edges, "temperature")).isEqualTo(1.9);
+        assertThat(chatOption(edges, "topP")).isEqualTo(0.05);
+        assertThat(chatOption(edges, "messageLength")).isEqualTo(30.0);
+        assertThat(chatOption(topOnly, "temperature")).isEqualTo(1.9);
+        assertThat(chatOption(topOnly, "topP")).isEqualTo(0.5);
+        assertThat(chatOption(topOnly, "messageLength")).isEqualTo(10.0);
+        // "2 or more" and "0 or less", not only the old bounds themselves.
+        assertThat(chatOption(beyond, "temperature")).isEqualTo(1.9);
+        assertThat(chatOption(beyond, "topP")).isEqualTo(0.05);
+        assertThat(chatOption(beyond, "messageLength")).isEqualTo(20.0);
+        assertThat(chatOption(topPOnly, "temperature")).isEqualTo(0.3);
+        assertThat(chatOption(topPOnly, "topP")).isEqualTo(0.05);
+        assertThat(chatOption(topPOnly, "messageLength")).isEqualTo(15.0);
+        assertThat(chatOptions(inRange)).isEqualTo(inRangeBefore);
+        for (UUID agent : List.of(edges, topOnly, beyond, topPOnly, inRange)) {
+            Map<String, Object> row = throwawayJdbc.queryForMap(
+                    "SELECT name, model, updated_at::text AS updated FROM agent WHERE id = ?", agent);
+            assertThat(row).containsEntry("name", "kept")
+                    .containsEntry("model", "deepseek-chat")
+                    .containsEntry("updated", "2026-11-01 10:00:00");
+        }
+    }
+
     @Test
     void aPartlyCreatedV1DatabaseIsNotBaselined() {
         buildAsVersion1DidWithDbInit(V1_SCRIPTS[0]);
@@ -345,6 +382,21 @@ class SchemaMigrationTest {
     private UUID insertAgent() {
         return throwawayJdbc.queryForObject(
                 "INSERT INTO agent (name, model) VALUES ('kept', 'deepseek-chat') RETURNING id", UUID.class);
+    }
+
+    private UUID insertAgentWithOptions(String chatOptions, String updatedAt) {
+        return throwawayJdbc.queryForObject("INSERT INTO agent (name, model, chat_options, created_at, updated_at) "
+                + "VALUES ('kept', 'deepseek-chat', ?::jsonb, " + updatedAt + ", " + updatedAt + ") RETURNING id",
+                UUID.class, chatOptions);
+    }
+
+    private String chatOptions(UUID agent) {
+        return throwawayJdbc.queryForObject("SELECT chat_options::text FROM agent WHERE id = ?", String.class, agent);
+    }
+
+    private Double chatOption(UUID agent, String name) {
+        return throwawayJdbc.queryForObject("SELECT (chat_options->>?)::float8 FROM agent WHERE id = ?",
+                Double.class, name, agent);
     }
 
     /** A 1024-dimension pgvector literal with 1 at the given dimension and 0 elsewhere. */

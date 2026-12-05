@@ -225,6 +225,32 @@ describe('editing an agent', () => {
     ).toBeInTheDocument()
   })
 
+  // Scenario: The sliders stop where every model does (ADR 076)
+  it('stops temperature at 1.9 and top P at 0.05, with no note', async () => {
+    const api = backend()
+    renderApp('/agent/a1')
+
+    await openMenuItem('Store analyst', 'Edit')
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Store analyst' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Chat options' }))
+    // End and Home move a slider to its ends; the slider reads the legacy keyCode.
+    fireEvent.keyDown(within(dialog).getByRole('slider', { name: 'Temperature' }), {
+      key: 'End',
+      keyCode: 35,
+    })
+    fireEvent.keyDown(within(dialog).getByRole('slider', { name: 'Top P' }), {
+      key: 'Home',
+      keyCode: 36,
+    })
+    expect(within(dialog).getByText('1.9')).toBeInTheDocument()
+    expect(within(dialog).getByText('0.05')).toBeInTheDocument()
+    expect(within(dialog).queryByText(/not yet used/)).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(sent(api, 'PATCH')).toHaveLength(1))
+    expect(sent(api, 'PATCH')[0].body).toEqual({ chatOptions: { temperature: 1.9, topP: 0.05 } })
+  })
+
   it('sends nothing when nothing changed', async () => {
     const api = backend()
     renderApp('/agent/a1')

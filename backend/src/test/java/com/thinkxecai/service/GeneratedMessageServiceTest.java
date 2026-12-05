@@ -41,7 +41,7 @@ class GeneratedMessageServiceTest extends ServiceTestSupport {
     void anAssistantMessageWithToolCallsIsStoredWithItsCalls() throws Exception {
         UUID session = insertChatSession(insertAgent("Research"), "chat");
 
-        List<ChatMessageVO> saved = service.save(session, List.of(GeneratedMessages.assistant(calling("Checking.", "call_1"))));
+        List<ChatMessageVO> saved = service.save(session, List.of(GeneratedMessages.assistant(calling("Checking.", "call_1"), null)));
 
         assertThat(saved).singleElement().satisfies(vo -> {
             assertThat(vo.getId()).isNotNull();

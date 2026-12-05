@@ -139,7 +139,12 @@ export function deleteChatSession(chatSessionId: string, options?: { keepalive?:
 
 export type ToolCallMetadata = Schemas['ToolCallMetadata']
 export type ToolResponseMetadata = Schemas['ToolResponseMetadata']
-/** Assistant messages that request tools carry toolCalls; tool messages carry toolResponse. */
+/** The tokens one model call used, stored with the reply it produced; not shown in the chat (ADR 076). */
+export type TokenUsage = Schemas['TokenUsage']
+/**
+ * Assistant messages that request tools carry toolCalls; tool messages carry toolResponse; a model's
+ * reply carries its call's usage when the provider reported it.
+ */
 export type ChatMessageMetadata = Schemas['ChatMessageMetadata']
 export type ChatMessage = Schemas['ChatMessageVO']
 /** Always a user message; assistant, tool, and system messages come only from the agent runtime. */

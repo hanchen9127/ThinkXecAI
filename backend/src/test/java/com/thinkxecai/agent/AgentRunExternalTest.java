@@ -1,17 +1,22 @@
 package com.thinkxecai.agent;
 
+import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.RetrievalLogEntry;
+import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.service.EmbeddingService;
 import com.thinkxecai.service.RetrievalLogService;
 import com.thinkxecai.service.ServiceTestSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.HashSet;
@@ -25,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Whole agent runs against the real DeepSeek and Qwen APIs (needs real {@code THINKXECAI_DEEPSEEK_API_KEY}
- * and {@code THINKXECAI_QWEN_API_KEY}; costs about 20 requests). Each run uses the fixed sample tools,
+ * and {@code THINKXECAI_QWEN_API_KEY}; costs about 26 requests). Each run uses the fixed sample tools,
  * so the answers are checked only for their shape: tool calls with ids answered by tool rows, and a final
  * plain answer. The session that switches models checks that one model accepts a history the other wrote:
  * each model's tool-call ids and history are rebuilt from the database. The Naive runs also need Ollama with
@@ -55,6 +60,12 @@ class AgentRunExternalTest extends ServiceTestSupport {
 
     @Autowired
     private RetrievalLogService retrievalLog;
+
+    @Autowired
+    private ChatClientRegistry chatClientRegistry;
+
+    private static final String TRIP_QUESTION =
+            "A train leaves at 9:40 and arrives at 13:05. How long is the trip? Answer in one short sentence.";
 
     /**
      * Naive (ADR 069, 070): the section attached to the question is a fact the model cannot know, and the
@@ -167,6 +178,59 @@ class AgentRunExternalTest extends ServiceTestSupport {
         assertEndsWithAnAnswer(rows.subList(0, firstRun));
         assertThat(rows).hasSizeGreaterThan(firstRun);
         assertEndsWithAnAnswer(rows);
+    }
+
+    /**
+     * ADR 076: each model accepts both ends of the narrowed ranges (Qwen refuses temperature 2, DeepSeek top P 0),
+     * and each saved reply carries its call's usage, with the total the sum of the two parts.
+     */
+    @ParameterizedTest
+    @CsvSource({"deepseek-chat, 0, 1", "deepseek-chat, 1.9, 0.05", "qwen3.8-flash, 0, 1", "qwen3.8-flash, 1.9, 0.05"})
+    void aRunAtEitherEndOfTheRangesAnswersAndStoresItsUsage(String model, double temperature, double topP) {
+        UUID agent = agentOn(model);
+        jdbcTemplate.update("UPDATE agent SET chat_options = jsonb_build_object('temperature', ?::float8, 'topP', "
+                + "?::float8, 'messageLength', 10) WHERE id = ?", temperature, topP, agent);
+        UUID session = insertChatSession(agent, "external");
+
+        runner.run(agent, session, say(session, TRIP_QUESTION), NOT_STOPPED);
+
+        List<Map<String, Object>> rows = rows(session);
+        log(model + " at " + temperature + "/" + topP, rows);
+        assertEndsWithAnAnswer(rows);
+        List<Map<String, Object>> usages = jdbcTemplate.queryForList("SELECT (metadata->'usage'->>'promptTokens')::int "
+                + "AS prompt, (metadata->'usage'->>'completionTokens')::int AS completion, "
+                + "(metadata->'usage'->>'totalTokens')::int AS total FROM chat_message "
+                + "WHERE session_id = ? AND role = 'assistant' ORDER BY created_at", session);
+        assertThat(usages).isNotEmpty().allSatisfy(usage -> {
+            assertThat((Integer) usage.get("prompt")).isPositive();
+            assertThat((Integer) usage.get("completion")).isPositive();
+            assertThat((Integer) usage.get("total"))
+                    .isEqualTo((Integer) usage.get("prompt") + (Integer) usage.get("completion"));
+        });
+    }
+
+    /**
+     * ADR 076: Qwen thinks by default, reports its reasoning tokens beside the completion, and counts them inside
+     * it, so the stored totals include the thinking (checked 2026-12-05: a one-sentence answer cost 13 completion
+     * tokens without thinking, 106 with 90 reasoning tokens).
+     */
+    @Test
+    void qwensCompletionTokensIncludeItsReasoning() {
+        ChatResponse response = chatClientRegistry.get("qwen3.8-flash").prompt(TRIP_QUESTION).call().chatResponse();
+
+        TokenUsage usage = TokenUsage.from(response.getMetadata().getUsage());
+        OpenAiApi.Usage nativeUsage = (OpenAiApi.Usage) response.getMetadata().getUsage().getNativeUsage();
+        int reasoning = nativeUsage.completionTokenDetails().reasoningTokens();
+        log.info("qwen usage {} with {} reasoning tokens; answer: {}", usage, reasoning,
+                response.getResult().getOutput().getText());
+        assertThat(reasoning).isPositive();
+        // Inside: the completion is the reasoning plus the visible answer, whose part is at least one token and at
+        // most one per character. Were the reasoning outside, the completion would be the one-sentence answer
+        // alone, which is shorter than the reasoning, so nothing positive would be left once it is taken off.
+        int answerTokens = usage.completionTokens() - reasoning;
+        assertThat(answerTokens).isPositive()
+                .isLessThanOrEqualTo(response.getResult().getOutput().getText().length());
+        assertThat(usage.totalTokens()).isEqualTo(usage.promptTokens() + usage.completionTokens());
     }
 
     private UUID agentOn(String model) {

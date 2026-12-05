@@ -1,7 +1,10 @@
 package com.thinkxecai.agent;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.agent.tool.TerminateTool;
+import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.vo.ChatMessageVO;
 import com.thinkxecai.service.ServiceTestSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +53,7 @@ import static org.mockito.Mockito.when;
 class AgentRunnerTest extends ServiceTestSupport {
 
     private static final String MODEL = "deepseek-chat";
+    private static final ObjectMapper JSON = new ObjectMapper();
     /** A run nobody stops. */
     private static final BooleanSupplier NOT_STOPPED = () -> false;
 
@@ -517,8 +521,9 @@ class AgentRunnerTest extends ServiceTestSupport {
             assertThat(options.getToolCallbacks()).extracting(callback -> callback.getToolDefinition().name())
                     .contains("terminate", "getCity", "getDate", "weather", "databaseQuery")
                     .doesNotContain("sendEmail", "KnowledgeTool");
-            assertThat(options.getTemperature()).isNull();
-            assertThat(options.getTopP()).isNull();
+            // the agent's stored defaults (ADR 076)
+            assertThat(options.getTemperature()).isEqualTo(0.7);
+            assertThat(options.getTopP()).isEqualTo(1.0);
         });
     }
 
@@ -631,6 +636,128 @@ class AgentRunnerTest extends ServiceTestSupport {
         runner.run(agent, session, lastQuestion, NOT_STOPPED);
 
         assertThat(roles()).containsExactly("user", "assistant", "tool", "assistant");
+    }
+
+    /** The stored usage of each message, in order, read as the app reads it: null where it has none (ADR 076). */
+    private List<TokenUsage> usages() {
+        return jdbcTemplate.query("SELECT metadata->'usage' AS usage FROM chat_message WHERE session_id = ? "
+                + "ORDER BY created_at", (rs, i) -> {
+                    String usage = rs.getString("usage");
+                    try {
+                        return usage == null ? null : JSON.readValue(usage, TokenUsage.class);
+                    } catch (JsonProcessingException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }, session);
+    }
+
+    // Scenarios: A reply carries the tokens of its call; Each step carries its own call's usage;
+    // A text answer carries its usage too.
+    @Test
+    void eachReplyStoresTheTokensOfTheCallThatProducedIt() {
+        userSays("What is the date?");
+        model.then(() -> ScriptedChatModel.withUsage(ScriptedChatModel.calls("", call("d", "getDate", "{}")), 120, 30))
+                .then(() -> ScriptedChatModel.withUsage(ScriptedChatModel.reply("It is the date shown."), 200, 10));
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(roles()).containsExactly("user", "assistant", "tool", "assistant");
+        assertThat(usages()).containsExactly(null, new TokenUsage(120, 30, 150), null, new TokenUsage(200, 10, 210));
+        List<Map<String, Object>> rows = rows();
+        assertThat((String) rows.get(1).get("metadata")).contains("\"toolCalls\"");
+        // A text answer's metadata holds its usage and nothing else.
+        assertThat(jdbcTemplate.queryForObject("SELECT jsonb_object_keys(metadata) FROM chat_message "
+                + "WHERE session_id = ? AND content = 'It is the date shown.'", String.class, session)).isEqualTo("usage");
+    }
+
+    // Scenario: A provider without usage
+    @Test
+    void aReplyWhoseProviderReportsNoUsageHasNoMetadata() {
+        userSays("Hello");
+        model.thenReply("Hi.");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(rows().get(1).get("metadata")).isNull();
+    }
+
+    // Scenario: Notices and tool results carry none
+    @Test
+    void noticesAndToolResultsCarryNoUsage() {
+        userSays("What is the date?");
+        model.then(() -> ScriptedChatModel.withUsage(ScriptedChatModel.calls("", call("d", "getDate", "{}")), 120, 30))
+                .then(() -> {
+                    throw new RuntimeException("HTTP 503 - overloaded");
+                });
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(roles()).containsExactly("user", "assistant", "tool", "assistant");
+        assertThat(lastContent()).isEqualTo(AgentNotices.MODEL_FAILED);
+        assertThat(usages()).containsExactly(null, new TokenUsage(120, 30, 150), null, null);
+        assertThat(rows().get(3).get("metadata")).isNull();
+    }
+
+    private void setSampling(double temperature, double topP) {
+        jdbcTemplate.update("UPDATE agent SET chat_options = jsonb_build_object('temperature', ?::float8, 'topP', "
+                + "?::float8, 'messageLength', 10) WHERE id = ?", temperature, topP, agent);
+    }
+
+    private static void assertSampling(Prompt prompt, double temperature, double topP) {
+        assertThat(prompt.getOptions()).isInstanceOfSatisfying(ToolCallingChatOptions.class, options -> {
+            assertThat(options.getTemperature()).isEqualTo(temperature);
+            assertThat(options.getTopP()).isEqualTo(topP);
+            assertThat(options.getInternalToolExecutionEnabled()).isFalse();
+        });
+    }
+
+    // Scenario: An agent's temperature reaches the model
+    @Test
+    void theAgentsTemperatureAndTopPGoWithEveryModelCall() {
+        setSampling(1.5, 0.5);
+        userSays("What is the date?");
+        model.thenCall("", call("d", "getDate", "{}")).thenReply("It is the date shown.");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(model.prompts).hasSize(2);
+        assertSampling(prompt(0), 1.5, 0.5);
+        assertSampling(prompt(1), 1.5, 0.5);
+    }
+
+    // Scenario: The answer-only call carries them too
+    @Test
+    void theCallWithoutToolsAfterARefusedTerminateKeepsTheAgentsSampling() {
+        setSampling(1.5, 0.5);
+        userSays("What is the date?");
+        model.thenCall("", call("t", "terminate", "{}")).thenReply("Today is 2026-10-20.");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(model.prompts).hasSize(2);
+        assertThat(((ToolCallingChatOptions) prompt(1).getOptions()).getToolCallbacks()).isEmpty();
+        assertSampling(prompt(1), 1.5, 0.5);
+    }
+
+    // Scenario: A change during a run applies to the next run
+    @Test
+    void aChangeDuringARunAppliesFromTheAgentsNextRun() {
+        setSampling(1.5, 0.5);
+        userSays("What is the date?");
+        model.then(() -> {
+            setSampling(0.2, 0.9);
+            return ScriptedChatModel.calls("", call("d", "getDate", "{}"));
+        }).thenReply("It is the date shown.");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertSampling(prompt(1), 1.5, 0.5);
+
+        userSays("And tomorrow?");
+        model.thenReply("The day after.");
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertSampling(prompt(2), 0.2, 0.9);
     }
 
 }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.model.ChatMessageMetadata;
 import com.thinkxecai.model.ChatMessageRole;
+import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.ToolCallMetadata;
 import com.thinkxecai.model.ToolFailureKind;
 import com.thinkxecai.model.ToolResponseMetadata;
@@ -81,6 +82,30 @@ class ChatMessageConverterTest {
 
         assertThat(dto.getMetadata().toolResponse()).isEqualTo(new ToolResponseMetadata("call-1", "getDate", "x", null));
         assertThat(dto.getMetadata().toolCalls()).isNull();
+    }
+
+    @Test
+    void usageRoundTripsBesideToolCallsAndAlone() throws Exception {
+        ChatMessageMetadata withCalls = new ChatMessageMetadata(
+                List.of(new ToolCallMetadata("call-1", "function", "getDate", "{}")), null, new TokenUsage(120, 30, 150));
+        ChatMessageMetadata alone = new ChatMessageMetadata(null, null, new TokenUsage(200, 10, 210));
+
+        for (ChatMessageMetadata metadata : List.of(withCalls, alone)) {
+            ChatMessageDTO roundTripped = converter.toDTO(converter.toEntity(message(ChatMessageRole.ASSISTANT, "", metadata)));
+            assertThat(roundTripped.getMetadata()).isEqualTo(metadata);
+        }
+        JsonNode json = objectMapper.readTree(converter.toEntity(message(ChatMessageRole.ASSISTANT, "Done.", alone)).getMetadata());
+        assertThat(fieldNames(json)).containsExactly("usage");
+        assertThat(fieldNames(json.get("usage"))).containsExactlyInAnyOrder("promptTokens", "completionTokens", "totalTokens");
+    }
+
+    @Test
+    void metadataStoredBeforeUsageReadsItAsNone() {
+        ChatMessageDTO dto = converter.toDTO(entity("assistant",
+                "{\"toolCalls\":[{\"id\":\"call-1\",\"type\":\"function\",\"name\":\"getDate\",\"arguments\":\"{}\"}]}"));
+
+        assertThat(dto.getMetadata().usage()).isNull();
+        assertThat(dto.getMetadata().toolCalls()).hasSize(1);
     }
 
     @Test

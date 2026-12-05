@@ -62,7 +62,7 @@ class ToolCallIdsTest {
     void storingACallWithoutAnIdIsRefused() {
         AssistantMessage message = AssistantMessage.builder().content("").toolCalls(List.of(call("", "getDate"))).build();
 
-        assertThatThrownBy(() -> GeneratedMessages.assistant(message))
+        assertThatThrownBy(() -> GeneratedMessages.assistant(message, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("getDate");
     }
