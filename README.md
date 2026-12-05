@@ -6,17 +6,22 @@
 
 ThinkXecAI is a Java AI agent platform and RAG workbench. Agents backed by DeepSeek, Qwen, or Gemini reason
 in a Think-Execute loop, call tools, and answer from Markdown knowledge bases, while every step streams to
-the browser over SSE. Each agent uses one of three RAG modes: Naive (search with the question, then
-answer), Hybrid (keyword and vector search, fused and re-ranked), or Agentic (the model searches with its
-own tools). Every retrieval and every model call's token usage is logged, and the modes are measured
-against a benchmark, so they can be compared on quality and cost. Version 1.0.0 is released; version 2,
-which adds the RAG modes and their evaluation, is in progress ([status](#project-status)).
+the browser over SSE. Each agent uses a RAG mode: Naive (search with the question, then answer) today,
+with Hybrid (keyword and vector search, fused and re-ranked) and Agentic (the model searches with its own
+tools) planned. Every retrieval is stored with what it returned, and every model reply with the tokens it
+used, so the modes can be measured against a benchmark and compared on quality and cost. Version 1.0.0 is
+released; version 2, which adds the RAG modes and their evaluation, is in progress
+([status](#project-status)).
 
 ## Features
 
 - **Think-Execute agent loop.** The backend runs the loop itself: it restores recent chat memory, calls
   the model, executes the tools it asks for, stores every message, and stops on an answer, `terminate`,
   a 20-step cap, or the user's Stop between steps.
+- **Configurable agents.** Each agent has its own system prompt, chat model, RAG mode, tools, knowledge
+  bases, memory window, and sampling: its temperature (at least 0, below 2) and top P (above 0, at most
+  1) are sent with every model call of a run. Existing agents keep their stored 0.7 and 1.0, so those
+  on DeepSeek and Qwen now sample at temperature 0.7 (ADR 076).
 - **RAG modes behind one design.** Retrieval strategies and RAG modes are registries, so a mode is a new
   component, not a rewrite. Naive is built; Hybrid (BM25, rank fusion, a re-ranker) and Agentic are
   planned. Markdown uploads are split into sections by heading, embedded with a local `bge-m3` model in
@@ -60,8 +65,9 @@ docker compose --profile app up -d
 
 Open http://localhost:5173. `docker compose --profile app down` stops everything and keeps the data.
 
-On Linux, and for the optional variables (Gemini, the email tool, the run clock's zone), see
-[backend/CONFIGURATION.md](backend/CONFIGURATION.md).
+On Linux, see [Running in Docker](backend/CONFIGURATION.md#running-in-docker); for the optional variables
+(Gemini, the email tool, the run clock's zone), see
+[Environment variables](backend/CONFIGURATION.md#environment-variables).
 
 ## Local Development
 
@@ -70,6 +76,7 @@ each in its own terminal, with the variables from `.env` loaded into the backend
 
 ```bash
 docker compose up -d                    # PostgreSQL on localhost:5433
+ollama serve                            # if not already running; needed for uploads and knowledge-base answers
 
 cd backend && mvn spring-boot:run       # API on http://localhost:8080; applies migrations at startup
 
@@ -83,14 +90,16 @@ cd backend && mvn test                  # needs PostgreSQL running and .env load
 cd ui && npm test
 ```
 
-Configuration, timeouts, and the database migrations are described in
-[backend/CONFIGURATION.md](backend/CONFIGURATION.md); the frontend's scripts in [ui/README.md](ui/README.md).
+Configuration, [timeouts](backend/CONFIGURATION.md#timeouts-and-retries), and the
+[database migrations](backend/CONFIGURATION.md#database-and-migrations) are described in
+[backend/CONFIGURATION.md](backend/CONFIGURATION.md); the frontend's scripts and how to use the app in
+[ui/README.md](ui/README.md).
 
 ## API
 
 REST endpoints live under `/api` and return `{ "code", "message", "data" }`, with `code` `400`, `404`,
-`409`, `503`, or `500` on errors. The rules for each endpoint, and the SSE events, are in
-[backend/API.md](backend/API.md).
+`409`, `503`, or `500` on errors, and `403` for a request not addressed to `localhost`. The rules for each
+endpoint, and the SSE events, are in [backend/API.md](backend/API.md).
 
 | Resource        | Endpoints |
 |-----------------|-----------|

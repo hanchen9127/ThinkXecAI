@@ -72,7 +72,9 @@ DELETE /chat-messages/{chatMessageId}
 - A tool message's `metadata.toolResponse.failure` is `null` on success, or `UNKNOWN_TOOL`,
   `INVALID_ARGUMENTS`, `REFUSED`, or `TOOL_ERROR`.
 - An assistant message from a model call carries `metadata.usage`
-  `{ promptTokens, completionTokens, totalTokens }` when the provider reported it.
+  `{ promptTokens, completionTokens, totalTokens }` when the provider reported it; a usage of all zeros
+  counts as not reported. The numbers are the provider's own: Qwen counts its thinking inside
+  `completionTokens`, while Gemini, by its API documentation, counts it only in `totalTokens`.
 
 ## Knowledge bases
 

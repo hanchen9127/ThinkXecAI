@@ -20,8 +20,9 @@ ADR 068–076 in
 - `V6` adds a document's front matter (`document.source_metadata`, with `doc_id` unique per knowledge
   base) and each chunk's section number and heading path (ADR 075). Existing documents and chunks keep
   them empty and are still found by a search.
-- `V7` moves an agent's stored temperature of 2 to 1.9 and top-p of 0 to 0.05, the nearest values every
-  chat model accepts (ADR 076); other values, and the agent's `updated_at`, are unchanged.
+- `V7` moves an agent's stored temperature of 2 or more to 1.9 and top-p of 0 or less to 0.05, the
+  nearest values every chat model accepts (ADR 076); other values, and the agent's `updated_at`, are
+  unchanged.
 
 ### Documents
 
@@ -90,12 +91,14 @@ ADR 068–076 in
   machine's zone when empty; an invalid zone stops startup.
 - **A behaviour change for existing agents:** an agent's temperature and top-p are now sent with every
   model call of a run, as they were when it started, including the call without tools after a refused
-  `terminate` (ADR 076). Agents keep the values they store, by default 0.7 and 1.0, so they now sample
-  at 0.7 where DeepSeek and Gemini used their own default of 1.0.
+  `terminate` (ADR 076). Agents keep the values they store, by default 0.7 and 1.0, so agents on
+  DeepSeek, which Spring AI's default options set to temperature 1.0, and on Qwen, which used its
+  provider's default, now sample at 0.7; agents on Gemini were already at 0.7.
 - Each assistant message from a model call stores the call's token usage as `metadata.usage`
   `{ promptTokens, completionTokens, totalTokens }`, as the provider reported it (none when it reported
-  none). Notices and tool results have none, and older messages read as having none. Qwen's thinking is
-  inside its completion tokens. The chat does not show usage.
+  none, or only zeros). Notices and tool results have none, and older messages read as having none.
+  Qwen's thinking is inside its completion tokens; Gemini, by its API documentation, counts its
+  thinking in the total only. The chat does not show usage.
 
 ### Agents
 
@@ -112,7 +115,7 @@ ADR 068–076 in
 
 ### Quality
 
-- 829 backend tests and 398 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
+- 837 backend tests and 398 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
   each reply's usage.
 

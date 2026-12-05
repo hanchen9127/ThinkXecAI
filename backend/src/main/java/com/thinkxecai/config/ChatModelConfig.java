@@ -196,8 +196,9 @@ public class ChatModelConfig {
     /**
      * A client that never executes tools itself: the agent runtime runs them, so it can persist each
      * call and pass the tool context (ADR 040). Options set per request replace these defaults, so a
-     * request that sets options must set this again. Nothing else is set here: the runtime sends each
-     * agent's temperature and topP with its calls (ADR 076), so they are the only sampling values sent.
+     * request that sets options must set this again. Nothing else is set here. The model beans keep their own
+     * defaults (Spring AI's temperature for DeepSeek and Gemini); the runtime sets each agent's temperature and
+     * topP on every call (ADR 076), which replaces them, so a call that left one out would send the bean's.
      */
     static ChatClient chatClient(ChatModel chatModel) {
         return ChatClient.builder(chatModel)
