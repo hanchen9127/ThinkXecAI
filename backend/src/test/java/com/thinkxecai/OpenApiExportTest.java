@@ -75,7 +75,7 @@ class OpenApiExportTest {
     @Test
     void describesExactlyTheSpecifiedEndpoints() {
         Map<String, List<String>> described = new TreeMap<>();
-        document.get("paths").fields().forEachRemaining(path -> {
+        document.get("paths").properties().forEach(path -> {
             List<String> methods = new ArrayList<>();
             path.getValue().fieldNames().forEachRemaining(methods::add);
             described.put(path.getKey(), methods.stream().sorted().toList());
