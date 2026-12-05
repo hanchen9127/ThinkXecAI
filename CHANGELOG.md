@@ -91,9 +91,10 @@ ADR 068–076 in
   machine's zone when empty; an invalid zone stops startup.
 - **A behaviour change for existing agents:** an agent's temperature and top-p are now sent with every
   model call of a run, as they were when it started, including the call without tools after a refused
-  `terminate` (ADR 076). Agents keep the values they store, by default 0.7 and 1.0, so agents on
-  DeepSeek, which Spring AI's default options set to temperature 1.0, and on Qwen, which used its
-  provider's default, now sample at 0.7; agents on Gemini were already at 0.7.
+  `terminate` (ADR 076). Agents keep the values they store, 0.7 and 1.0 by default. Agents still at
+  the defaults now sample at temperature 0.7 on DeepSeek (Spring AI's default options set 1.0) and on
+  Qwen (its provider's default); Gemini was already at 0.7. Top-p was never sent before, so every
+  provider used its own default; all now get the agent's top-p, 1.0 by default.
 - Each assistant message from a model call stores the call's token usage as `metadata.usage`
   `{ promptTokens, completionTokens, totalTokens }`, as the provider reported it (none when it reported
   none, or only zeros). Notices and tool results have none, and older messages read as having none.
@@ -115,7 +116,7 @@ ADR 068–076 in
 
 ### Quality
 
-- 837 backend tests and 398 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
+- 838 backend tests and 398 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
   each reply's usage.
 

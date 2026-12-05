@@ -21,7 +21,7 @@ Four things need deciding: how stored values reach the model, what usage is stor
 
 ## Decision
 
-Every model call of a run sends the agent's `temperature` and `topP` as they were when the run started, on all three models, including the call without tools that follows a refused `terminate`. They go in the run's request options beside `internalToolExecutionEnabled = false`, which request options would otherwise reset (ADR 040); each provider merges them into its own options and keeps its model name. The model beans keep their default options, DeepSeek's and Gemini's with Spring AI's default temperature; the run's options set both values on every call and replace them, so the agent's are the ones sent. Qwen's thinking stays at its default. Every agent stored today has the defaults 0.7 and 1.0, so existing agents on DeepSeek and Qwen now sample at 0.7, and Gemini's stay at 0.7: an agent's settings fully describe its sampling, which keeps evaluation runs comparable.
+Every model call of a run sends the agent's `temperature` and `topP` as they were when the run started, on all three models, including the call without tools that follows a refused `terminate`. They go in the run's request options beside `internalToolExecutionEnabled = false`, which request options would otherwise reset (ADR 040); each provider merges them into its own options and keeps its model name. The model beans keep their default options, DeepSeek's and Gemini's with Spring AI's default temperature; the run's options set both values on every call and replace them, so the agent's are the ones sent. Qwen's thinking stays at its default. Every agent stored today has the defaults 0.7 and 1.0, so existing agents on DeepSeek and Qwen now sample at temperature 0.7, and Gemini's stay at 0.7; no model was sent a `topP` before, so each used its provider's default, and all now get 1.0: an agent's settings fully describe its sampling, which keeps evaluation runs comparable.
 
 `temperature` is at least 0 and below 2, and `topP` above 0 and at most 1: the values all three providers accept. Anything else gets `400` naming the field. A migration (`V7`) sets a stored `temperature` of 2 or more to 1.9 and a stored `topP` of 0 or less to 0.05, without changing the agents' `updated_at`; every other value stays. The form's sliders run 0–1.9 and 0.05–1, and the agent form and profile no longer say the values are unused. What is stored is exactly what is sent.
 
@@ -31,7 +31,7 @@ Owner, 2026-12-05.
 
 ## Trade-offs
 
-- Existing agents on DeepSeek and Qwen change behaviour from their next run, sampling at 0.7 where DeepSeek used 1.0 and Qwen its provider's default; Gemini's were already at 0.7.
+- Existing agents change behaviour from their next run: on DeepSeek and Qwen the temperature becomes 0.7 where DeepSeek used 1.0 and Qwen its provider's default (Gemini's was already 0.7), and on every model `topP` becomes 1.0 where each provider used its own default (by their documentation 0.95 for Gemini, and 0.8 or 0.95 for Qwen depending on thinking). Runs from before and after this change are not comparable.
 - The agent's values win only because every call sets both: a later change that left one out would bring back the model bean's default for it.
 - An agent stored at an edge value is changed by the migration, not by its owner. Few agents can be affected, and the alternative is an agent that never answers.
 - The ranges are the intersection of three providers' limits. A model added later must be checked against them, and may narrow them again.

@@ -8,8 +8,8 @@ ThinkXecAI is a Java AI agent platform and RAG workbench. Agents backed by DeepS
 in a Think-Execute loop, call tools, and answer from Markdown knowledge bases, while every step streams to
 the browser over SSE. Each agent uses a RAG mode: Naive (search with the question, then answer) today,
 with Hybrid (keyword and vector search, fused and re-ranked) and Agentic (the model searches with its own
-tools) planned. Every retrieval is stored with what it returned, and every model reply with the tokens it
-used, so the modes can be measured against a benchmark and compared on quality and cost. Version 1.0.0 is
+tools) planned. Every retrieval is stored with what it returned, and every saved model reply with the
+tokens its provider reported, so the modes can be measured against a benchmark and compared on quality and cost. Version 1.0.0 is
 released; version 2, which adds the RAG modes and their evaluation, is in progress
 ([status](#project-status)).
 
@@ -20,8 +20,9 @@ released; version 2, which adds the RAG modes and their evaluation, is in progre
   a 20-step cap, or the user's Stop between steps.
 - **Configurable agents.** Each agent has its own system prompt, chat model, RAG mode, tools, knowledge
   bases, memory window, and sampling: its temperature (at least 0, below 2) and top P (above 0, at most
-  1) are sent with every model call of a run. Existing agents keep their stored 0.7 and 1.0, so those
-  on DeepSeek and Qwen now sample at temperature 0.7 (ADR 076).
+  1) are sent with every model call of a run. Existing agents keep their stored values (0.7 and 1.0 by
+  default), which were not sent before this change, so they now sample differently on every model
+  (ADR 076).
 - **RAG modes behind one design.** Retrieval strategies and RAG modes are registries, so a mode is a new
   component, not a rewrite. Naive is built; Hybrid (BM25, rank fusion, a re-ranker) and Agentic are
   planned. Markdown uploads are split into sections by heading, embedded with a local `bge-m3` model in
