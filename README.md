@@ -9,9 +9,9 @@ in a Think-Execute loop, call tools, and answer from Markdown knowledge bases, w
 the browser over SSE. Each agent uses a RAG mode: Naive (search with the question, then answer) today,
 with Hybrid (keyword and vector search, fused and re-ranked) and Agentic (the model searches with its own
 tools) planned. Every retrieval is stored with what it returned, and every saved model reply with the
-tokens its provider reported, so the modes can be measured against a benchmark and compared on quality and cost. Version 1.0.0 is
-released; version 2, which adds the RAG modes and their evaluation, is in progress
-([status](#project-status)).
+tokens its provider reported, so the modes can be measured against a benchmark and compared on quality
+and cost. Version 1.0.0 is released; version 2, which adds the RAG modes and their evaluation, is in
+progress ([status](#project-status)).
 
 ## Features
 
