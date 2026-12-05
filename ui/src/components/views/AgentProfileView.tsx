@@ -113,7 +113,6 @@ export default function AgentProfileView() {
           <Row term="Remembered messages">The last {chatOptions.messageLength}</Row>
           <Row term="Temperature, top P">
             {chatOptions.temperature.toFixed(1)}, {chatOptions.topP.toFixed(2)}
-            <span className="text-xs text-muted">saved, not yet used at run time</span>
           </Row>
           <Row term="Instructions" last>
             {agent.systemPrompt ? (

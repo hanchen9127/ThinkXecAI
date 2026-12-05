@@ -403,9 +403,6 @@ function OptionsSection({ draft, change }: SectionProps) {
         range={LIMITS.topP}
         onChange={(topP) => set({ topP })}
       />
-      <p className="m-0 text-xs text-muted">
-        Temperature and top P are saved but not yet used when the agent runs.
-      </p>
     </div>
   )
 }

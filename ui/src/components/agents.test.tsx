@@ -193,7 +193,8 @@ describe('agent profile', () => {
     expect(within(row('Tools') as HTMLElement).getByText('Date')).toHaveAttribute('data-always')
     expect(row('Knowledge bases')).toHaveTextContent('Store policies')
     expect(row('Remembered messages')).toHaveTextContent('The last 10')
-    expect(row('Temperature, top P')).toHaveTextContent('0.7, 1.00saved, not yet used at run time')
+    // Scenario: The profile of an agent (no not-yet-used note since ADR 076)
+    expect(row('Temperature, top P')).toHaveTextContent(/^0\.7, 1\.00$/)
     expect(row('Instructions')).toHaveTextContent(
       'You are a careful analyst. Prefer data over guesses.',
     )

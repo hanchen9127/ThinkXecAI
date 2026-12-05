@@ -21,12 +21,13 @@ import lombok.NoArgsConstructor;
 @Builder
 public class ChatOptionsInput {
 
-    @DecimalMin(value = "0.0", message = "must be between 0 and 2")
-    @DecimalMax(value = "2.0", message = "must be between 0 and 2")
+    // The values every chat model accepts (ADR 076): Qwen refuses a temperature of 2, DeepSeek a topP of 0.
+    @DecimalMin(value = "0.0", message = "must be at least 0 and below 2")
+    @DecimalMax(value = "2.0", inclusive = false, message = "must be at least 0 and below 2")
     private Double temperature;
 
-    @DecimalMin(value = "0.0", message = "must be between 0 and 1")
-    @DecimalMax(value = "1.0", message = "must be between 0 and 1")
+    @DecimalMin(value = "0.0", inclusive = false, message = "must be above 0 and at most 1")
+    @DecimalMax(value = "1.0", message = "must be above 0 and at most 1")
     private Double topP;
 
     @Min(value = 1, message = "must be between 1 and 100")
