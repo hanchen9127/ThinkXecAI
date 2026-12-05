@@ -238,6 +238,8 @@ class SchemaMigrationTest {
         String at = "TIMESTAMP '2026-11-01 10:00:00'";
         UUID edges = insertAgentWithOptions("{\"temperature\": 2, \"topP\": 0, \"messageLength\": 30}", at);
         UUID topOnly = insertAgentWithOptions("{\"temperature\": 2.0, \"topP\": 0.5, \"messageLength\": 10}", at);
+        UUID beyond = insertAgentWithOptions("{\"temperature\": 2.5, \"topP\": -0.1, \"messageLength\": 20}", at);
+        UUID topPOnly = insertAgentWithOptions("{\"temperature\": 0.3, \"topP\": 0, \"messageLength\": 15}", at);
         UUID inRange = insertAgentWithOptions("{\"temperature\": 0.7, \"topP\": 1.0, \"messageLength\": 10}", at);
         String inRangeBefore = chatOptions(inRange);
 
@@ -248,8 +250,16 @@ class SchemaMigrationTest {
         assertThat(chatOption(edges, "messageLength")).isEqualTo(30.0);
         assertThat(chatOption(topOnly, "temperature")).isEqualTo(1.9);
         assertThat(chatOption(topOnly, "topP")).isEqualTo(0.5);
+        assertThat(chatOption(topOnly, "messageLength")).isEqualTo(10.0);
+        // "2 or more" and "0 or less", not only the old bounds themselves.
+        assertThat(chatOption(beyond, "temperature")).isEqualTo(1.9);
+        assertThat(chatOption(beyond, "topP")).isEqualTo(0.05);
+        assertThat(chatOption(beyond, "messageLength")).isEqualTo(20.0);
+        assertThat(chatOption(topPOnly, "temperature")).isEqualTo(0.3);
+        assertThat(chatOption(topPOnly, "topP")).isEqualTo(0.05);
+        assertThat(chatOption(topPOnly, "messageLength")).isEqualTo(15.0);
         assertThat(chatOptions(inRange)).isEqualTo(inRangeBefore);
-        for (UUID agent : List.of(edges, topOnly, inRange)) {
+        for (UUID agent : List.of(edges, topOnly, beyond, topPOnly, inRange)) {
             Map<String, Object> row = throwawayJdbc.queryForMap(
                     "SELECT name, model, updated_at::text AS updated FROM agent WHERE id = ?", agent);
             assertThat(row).containsEntry("name", "kept")

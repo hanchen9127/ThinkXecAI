@@ -1,7 +1,10 @@
 package com.thinkxecai.agent;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.agent.tool.TerminateTool;
+import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.vo.ChatMessageVO;
 import com.thinkxecai.service.ServiceTestSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +53,7 @@ import static org.mockito.Mockito.when;
 class AgentRunnerTest extends ServiceTestSupport {
 
     private static final String MODEL = "deepseek-chat";
+    private static final ObjectMapper JSON = new ObjectMapper();
     /** A run nobody stops. */
     private static final BooleanSupplier NOT_STOPPED = () -> false;
 
@@ -634,10 +638,17 @@ class AgentRunnerTest extends ServiceTestSupport {
         assertThat(roles()).containsExactly("user", "assistant", "tool", "assistant");
     }
 
-    /** The stored usage of each message, in order: null where it has none (ADR 076). */
-    private List<String> usages() {
-        return jdbcTemplate.queryForList("SELECT metadata->>'usage' FROM chat_message WHERE session_id = ? "
-                + "ORDER BY created_at", String.class, session);
+    /** The stored usage of each message, in order, read as the app reads it: null where it has none (ADR 076). */
+    private List<TokenUsage> usages() {
+        return jdbcTemplate.query("SELECT metadata->'usage' AS usage FROM chat_message WHERE session_id = ? "
+                + "ORDER BY created_at", (rs, i) -> {
+                    String usage = rs.getString("usage");
+                    try {
+                        return usage == null ? null : JSON.readValue(usage, TokenUsage.class);
+                    } catch (JsonProcessingException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }, session);
     }
 
     // Scenarios: A reply carries the tokens of its call; Each step carries its own call's usage;
@@ -651,10 +662,7 @@ class AgentRunnerTest extends ServiceTestSupport {
         runner.run(agent, session, lastQuestion, NOT_STOPPED);
 
         assertThat(roles()).containsExactly("user", "assistant", "tool", "assistant");
-        assertThat(usages()).containsExactly(null,
-                "{\"totalTokens\": 150, \"promptTokens\": 120, \"completionTokens\": 30}",
-                null,
-                "{\"totalTokens\": 210, \"promptTokens\": 200, \"completionTokens\": 10}");
+        assertThat(usages()).containsExactly(null, new TokenUsage(120, 30, 150), null, new TokenUsage(200, 10, 210));
         List<Map<String, Object>> rows = rows();
         assertThat((String) rows.get(1).get("metadata")).contains("\"toolCalls\"");
         // A text answer's metadata holds its usage and nothing else.
@@ -686,8 +694,7 @@ class AgentRunnerTest extends ServiceTestSupport {
 
         assertThat(roles()).containsExactly("user", "assistant", "tool", "assistant");
         assertThat(lastContent()).isEqualTo(AgentNotices.MODEL_FAILED);
-        assertThat(usages()).containsExactly(null,
-                "{\"totalTokens\": 150, \"promptTokens\": 120, \"completionTokens\": 30}", null, null);
+        assertThat(usages()).containsExactly(null, new TokenUsage(120, 30, 150), null, null);
         assertThat(rows().get(3).get("metadata")).isNull();
     }
 

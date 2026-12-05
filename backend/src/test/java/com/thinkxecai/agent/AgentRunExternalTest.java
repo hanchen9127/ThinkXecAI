@@ -224,7 +224,12 @@ class AgentRunExternalTest extends ServiceTestSupport {
         log.info("qwen usage {} with {} reasoning tokens; answer: {}", usage, reasoning,
                 response.getResult().getOutput().getText());
         assertThat(reasoning).isPositive();
-        assertThat(usage.completionTokens()).isGreaterThan(reasoning);
+        // Inside: the completion is the reasoning plus the visible answer, whose part is at least one token and at
+        // most one per character. Were the reasoning outside, the completion would be the one-sentence answer
+        // alone, which is shorter than the reasoning, so nothing positive would be left once it is taken off.
+        int answerTokens = usage.completionTokens() - reasoning;
+        assertThat(answerTokens).isPositive()
+                .isLessThanOrEqualTo(response.getResult().getOutput().getText().length());
         assertThat(usage.totalTokens()).isEqualTo(usage.promptTokens() + usage.completionTokens());
     }
 
