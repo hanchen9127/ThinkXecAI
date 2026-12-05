@@ -13,14 +13,18 @@ import org.springframework.lang.Nullable;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record TokenUsage(int promptTokens, int completionTokens, int totalTokens) {
 
-    /** Null when the provider reported nothing: Spring AI then gives an {@link EmptyUsage}, or no usage at all. */
+    /**
+     * Null when the provider reported nothing. Spring AI then gives no usage, an {@link EmptyUsage}, or, for some
+     * providers (Gemini), a usage whose counts are all zero; no real call uses no tokens, so that is none too.
+     */
     @Nullable
     public static TokenUsage from(@Nullable Usage usage) {
         if (usage == null || usage instanceof EmptyUsage) {
             return null;
         }
-        return new TokenUsage(orZero(usage.getPromptTokens()), orZero(usage.getCompletionTokens()),
+        TokenUsage tokens = new TokenUsage(orZero(usage.getPromptTokens()), orZero(usage.getCompletionTokens()),
                 orZero(usage.getTotalTokens()));
+        return tokens.promptTokens == 0 && tokens.completionTokens == 0 && tokens.totalTokens == 0 ? null : tokens;
     }
 
     private static int orZero(@Nullable Integer tokens) {

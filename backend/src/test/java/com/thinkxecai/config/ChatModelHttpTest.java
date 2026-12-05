@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.thinkxecai.agent.AgentRuntimeFactory;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.agent.model.ThinkXecGoogleGenAiChatModel;
 import com.thinkxecai.model.TokenUsage;
@@ -67,8 +68,8 @@ class ChatModelHttpTest {
     private static final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
     private static final HttpServer fakeServer = startFakeServer();
 
-    /** How the fake server answers: a normal reply, too late, or an HTTP error. */
-    private enum Mode { OK, SLOW, SERVER_ERROR, CLIENT_ERROR }
+    /** How the fake server answers: a normal reply, one without usage, too late, or an HTTP error. */
+    private enum Mode { OK, NO_USAGE, SLOW, SERVER_ERROR, CLIENT_ERROR }
 
     private static volatile Mode mode = Mode.OK;
     private static boolean geminiWarmedUp;
@@ -324,6 +325,8 @@ class ChatModelHttpTest {
             assertThat(body.get("temperature").asDouble()).isEqualTo(1.5);
             assertThat(body.get("top_p").asDouble()).isEqualTo(0.5);
             assertThat(body.get("tools").get(0).get("function").get("name").asText()).isEqualTo("getDate");
+            // Qwen's thinking stays at the model's default: nothing turns it on or off (ADR 076).
+            assertThat(body.has("enable_thinking")).isFalse();
         }
         JsonNode gemini = JSON.readTree(requests.get(1).body());
         assertThat(gemini.get("generationConfig").get("temperature").asDouble()).isEqualTo(1.5);
@@ -331,6 +334,45 @@ class ChatModelHttpTest {
         assertThat(gemini.get("tools").toString()).contains("getDate");
         // Each provider's usage survives the client, Gemini's through the project's own model (ADR 038).
         assertThat(usages).containsExactly(new TokenUsage(5, 2, 7), new TokenUsage(5, 3, 8), new TokenUsage(5, 2, 7));
+    }
+
+    // Scenario: The answer-only call keeps the options (ADR 076)
+    @Test
+    void theAnswerOnlyOptionsReachEachProviderWithTheirSamplingAndNoTools() throws IOException {
+        for (String model : List.of("deepseek-chat", "gemini-3.8-flash", "qwen3.8-flash")) {
+            chatClientRegistry.get(model)
+                    .prompt(new Prompt("What is the date?", AgentRuntimeFactory.answerOnlyOptions(0.3, 0.9)))
+                    .call()
+                    .chatResponse();
+        }
+
+        assertThat(requests).extracting(RecordedRequest::path)
+                .containsExactly("/chat/completions", "/v1beta/models/gemini-3.8-flash:generateContent", QWEN_PATH);
+        for (int i : new int[] {0, 2}) {
+            JsonNode body = JSON.readTree(requests.get(i).body());
+            assertThat(body.get("model").asText()).isEqualTo(i == 0 ? "deepseek-chat" : "qwen3.8-flash");
+            assertThat(body.get("temperature").asDouble()).isEqualTo(0.3);
+            assertThat(body.get("top_p").asDouble()).isEqualTo(0.9);
+            assertThat(body.has("tools")).isFalse();
+            assertThat(body.has("enable_thinking")).isFalse();
+        }
+        JsonNode gemini = JSON.readTree(requests.get(1).body());
+        assertThat(gemini.get("generationConfig").get("temperature").asDouble()).isEqualTo(0.3);
+        assertThat(gemini.get("generationConfig").get("topP").asDouble()).isEqualTo(0.9);
+        assertThat(gemini.has("tools")).isFalse();
+    }
+
+    // Scenario: A provider without usage, through each real client
+    @Test
+    void aResponseWithoutUsageGivesNoTokenUsageOnEveryProvider() {
+        mode = Mode.NO_USAGE;
+
+        for (String model : List.of("deepseek-chat", "gemini-3.8-flash", "qwen3.8-flash")) {
+            ChatResponse response = chatClientRegistry.get(model).prompt("hi").call().chatResponse();
+
+            assertThat(TokenUsage.from(response.getMetadata().getUsage())).as(model).isNull();
+        }
+        assertThat(requests).hasSize(3);
     }
 
     private static ToolCallback recordingTool(AtomicInteger runs) {
@@ -380,9 +422,14 @@ class ChatModelHttpTest {
             }
             case SERVER_ERROR -> respond(exchange, 503, "{\"error\":{\"code\":503,\"message\":\"overloaded\"}}");
             case CLIENT_ERROR -> respond(exchange, 400, "{\"error\":{\"code\":400,\"message\":\"bad request\"}}");
-            case OK -> respond(exchange, 200, gemini ? geminiAnswer()
-                    : body.contains("\"tools\"") ? deepSeekToolCallAnswer() : deepSeekAnswer());
+            case OK -> respond(exchange, 200, okAnswer(gemini, body));
+            case NO_USAGE -> respond(exchange, 200, okAnswer(gemini, body)
+                    .replaceAll(",\\s*\"(usage|usageMetadata)\":\\{[^}]*}", ""));
         }
+    }
+
+    private static String okAnswer(boolean gemini, String body) {
+        return gemini ? geminiAnswer() : body.contains("\"tools\"") ? deepSeekToolCallAnswer() : deepSeekAnswer();
     }
 
     /** A Gemini 3 style candidate: a sentence, then a signed function call. */

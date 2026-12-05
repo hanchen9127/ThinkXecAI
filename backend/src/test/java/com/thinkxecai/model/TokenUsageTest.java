@@ -27,25 +27,38 @@ class TokenUsageTest {
     }
 
     @Test
+    void aUsageWithEveryCountZeroOrMissingIsNone() {
+        // What Spring AI's Gemini model gives for a response without usageMetadata.
+        assertThat(TokenUsage.from(new DefaultUsage(0, 0, 0))).isNull();
+        assertThat(TokenUsage.from(usage(null, null, null))).isNull();
+        assertThat(TokenUsage.from(usage(0, null, 0))).isNull();
+        // One count is enough to keep it.
+        assertThat(TokenUsage.from(new DefaultUsage(0, 0, 1))).isEqualTo(new TokenUsage(0, 0, 1));
+    }
+
+    @Test
     void aNumberTheProviderLeftOutIsZero() {
-        Usage partial = new Usage() {
+        assertThat(TokenUsage.from(usage(12, null, null))).isEqualTo(new TokenUsage(12, 0, 0));
+    }
+
+    private static Usage usage(Integer prompt, Integer completion, Integer total) {
+        return new Usage() {
             public Integer getPromptTokens() {
-                return 12;
+                return prompt;
             }
 
             public Integer getCompletionTokens() {
-                return null;
+                return completion;
             }
 
             public Integer getTotalTokens() {
-                return null;
+                return total;
             }
 
             public Object getNativeUsage() {
                 return null;
             }
         };
-        assertThat(TokenUsage.from(partial)).isEqualTo(new TokenUsage(12, 0, 0));
     }
 
 }

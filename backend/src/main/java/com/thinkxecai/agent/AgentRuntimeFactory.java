@@ -146,11 +146,7 @@ public class AgentRuntimeFactory {
                 .temperature(temperature)
                 .topP(topP)
                 .build();
-        ToolCallingChatOptions answerOnlyOptions = ToolCallingChatOptions.builder()
-                .internalToolExecutionEnabled(false)
-                .temperature(temperature)
-                .topP(topP)
-                .build();
+        ToolCallingChatOptions answerOnlyOptions = answerOnlyOptions(temperature, topP);
         FixedRetrieval fixedRetrieval = ragMode.plan(ragContext)
                 .map(plan -> new FixedRetrieval(ragMode.name(), strategies.get(plan.strategy()),
                         ragContext.knowledgeBaseIds(), MetadataFilter.NONE, plan.k()))
@@ -165,6 +161,18 @@ public class AgentRuntimeFactory {
 
         return new AgentRuntime(agentId, sessionId, chatClient, memory, options, answerOnlyOptions, toolCallingManager, outcomes,
                 generatedMessageService, publisher, fixedRetrieval, retrievalLog);
+    }
+
+    /**
+     * The options of the call without tools that follows a refused {@code terminate}: the run's sampling options,
+     * and no tool execution by the client, which request options would otherwise reset (ADR 040, 076).
+     */
+    public static ToolCallingChatOptions answerOnlyOptions(double temperature, double topP) {
+        return ToolCallingChatOptions.builder()
+                .internalToolExecutionEnabled(false)
+                .temperature(temperature)
+                .topP(topP)
+                .build();
     }
 
     /**
