@@ -2,6 +2,7 @@ package com.thinkxecai.agent.memory;
 
 import com.thinkxecai.model.ChatMessageMetadata;
 import com.thinkxecai.model.ChatMessageRole;
+import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.ToolCallMetadata;
 import com.thinkxecai.model.ToolResponseMetadata;
 import com.thinkxecai.model.dto.ChatMessageDTO;
@@ -48,6 +49,30 @@ class MemoryMessagesTest {
                         new ToolResponseMessage.ToolResponse("call_1", "weather", "\"sunny\"")));
         assertThat(messages.get(3)).isInstanceOfSatisfying(AssistantMessage.class, assistant ->
                 assertThat(assistant.hasToolCalls()).isFalse());
+    }
+
+    @Test
+    void aRepliesUsageNeverReachesTheModel() {
+        List<ToolCallMetadata> calls = List.of(new ToolCallMetadata("call_1", "function", "getDate", "{}"));
+        List<ChatMessageDTO> without = List.of(row(ChatMessageRole.USER, "date?", null),
+                row(ChatMessageRole.ASSISTANT, "Checking.", new ChatMessageMetadata(calls, null)),
+                result("call_1", "getDate", "\"2026-12-05\""), row(ChatMessageRole.ASSISTANT, "It is 5 December.", null));
+        List<ChatMessageDTO> with = List.of(without.get(0),
+                row(ChatMessageRole.ASSISTANT, "Checking.", new ChatMessageMetadata(calls, null, new TokenUsage(120, 30, 150))),
+                without.get(2),
+                row(ChatMessageRole.ASSISTANT, "It is 5 December.", new ChatMessageMetadata(null, null, new TokenUsage(200, 10, 210))));
+
+        List<Message> plain = MemoryMessages.toSpringAi(without);
+        List<Message> withUsage = MemoryMessages.toSpringAi(with);
+
+        assertThat(withUsage).hasSameSizeAs(plain);
+        for (int i = 0; i < plain.size(); i++) {
+            assertThat(withUsage.get(i).getText()).isEqualTo(plain.get(i).getText());
+            assertThat(withUsage.get(i).getMetadata()).isEqualTo(plain.get(i).getMetadata());
+            if (plain.get(i) instanceof AssistantMessage assistant) {
+                assertThat(((AssistantMessage) withUsage.get(i)).getToolCalls()).isEqualTo(assistant.getToolCalls());
+            }
+        }
     }
 
     @Test

@@ -97,7 +97,8 @@ class OpenApiExportTest {
         // the null belongs to the field, not to the shared type it refers to
         JsonNode metadata = schema("ChatMessageMetadata");
         assertThat(names(metadata.get("type"))).containsExactly("object");
-        assertThat(names(metadata.get("properties"))).containsExactlyInAnyOrder("toolCalls", "toolResponse");
+        assertThat(names(metadata.get("properties"))).containsExactlyInAnyOrder("toolCalls", "toolResponse", "usage");
+        assertThat(names(schema("TokenUsage").get("required"))).containsExactlyInAnyOrder("promptTokens", "completionTokens", "totalTokens");
 
         assertThat(names(schema("ChatOptions").get("required"))).containsExactlyInAnyOrder("temperature", "topP", "messageLength");
 

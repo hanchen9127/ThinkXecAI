@@ -633,4 +633,61 @@ class AgentRunnerTest extends ServiceTestSupport {
         assertThat(roles()).containsExactly("user", "assistant", "tool", "assistant");
     }
 
+    /** The stored usage of each message, in order: null where it has none (ADR 076). */
+    private List<String> usages() {
+        return jdbcTemplate.queryForList("SELECT metadata->>'usage' FROM chat_message WHERE session_id = ? "
+                + "ORDER BY created_at", String.class, session);
+    }
+
+    // Scenarios: A reply carries the tokens of its call; Each step carries its own call's usage;
+    // A text answer carries its usage too.
+    @Test
+    void eachReplyStoresTheTokensOfTheCallThatProducedIt() {
+        userSays("What is the date?");
+        model.then(() -> ScriptedChatModel.withUsage(ScriptedChatModel.calls("", call("d", "getDate", "{}")), 120, 30))
+                .then(() -> ScriptedChatModel.withUsage(ScriptedChatModel.reply("It is the date shown."), 200, 10));
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(roles()).containsExactly("user", "assistant", "tool", "assistant");
+        assertThat(usages()).containsExactly(null,
+                "{\"totalTokens\": 150, \"promptTokens\": 120, \"completionTokens\": 30}",
+                null,
+                "{\"totalTokens\": 210, \"promptTokens\": 200, \"completionTokens\": 10}");
+        List<Map<String, Object>> rows = rows();
+        assertThat((String) rows.get(1).get("metadata")).contains("\"toolCalls\"");
+        // A text answer's metadata holds its usage and nothing else.
+        assertThat(jdbcTemplate.queryForObject("SELECT jsonb_object_keys(metadata) FROM chat_message "
+                + "WHERE session_id = ? AND content = 'It is the date shown.'", String.class, session)).isEqualTo("usage");
+    }
+
+    // Scenario: A provider without usage
+    @Test
+    void aReplyWhoseProviderReportsNoUsageHasNoMetadata() {
+        userSays("Hello");
+        model.thenReply("Hi.");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(rows().get(1).get("metadata")).isNull();
+    }
+
+    // Scenario: Notices and tool results carry none
+    @Test
+    void noticesAndToolResultsCarryNoUsage() {
+        userSays("What is the date?");
+        model.then(() -> ScriptedChatModel.withUsage(ScriptedChatModel.calls("", call("d", "getDate", "{}")), 120, 30))
+                .then(() -> {
+                    throw new RuntimeException("HTTP 503 - overloaded");
+                });
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(roles()).containsExactly("user", "assistant", "tool", "assistant");
+        assertThat(lastContent()).isEqualTo(AgentNotices.MODEL_FAILED);
+        assertThat(usages()).containsExactly(null,
+                "{\"totalTokens\": 150, \"promptTokens\": 120, \"completionTokens\": 30}", null, null);
+        assertThat(rows().get(3).get("metadata")).isNull();
+    }
+
 }

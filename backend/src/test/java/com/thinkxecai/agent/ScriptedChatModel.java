@@ -1,6 +1,8 @@
 package com.thinkxecai.agent;
 
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -53,6 +55,12 @@ class ScriptedChatModel implements ChatModel {
     static ChatResponse calls(String text, AssistantMessage.ToolCall... calls) {
         return new ChatResponse(List.of(new Generation(
                 AssistantMessage.builder().content(text).toolCalls(Arrays.asList(calls)).build())));
+    }
+
+    /** The same response, reporting the tokens its call used, as a provider does (ADR 076). */
+    static ChatResponse withUsage(ChatResponse response, int promptTokens, int completionTokens) {
+        return new ChatResponse(response.getResults(), ChatResponseMetadata.builder()
+                .usage(new DefaultUsage(promptTokens, completionTokens)).build());
     }
 
     static AssistantMessage.ToolCall call(String id, String name, String arguments) {

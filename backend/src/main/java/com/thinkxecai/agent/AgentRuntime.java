@@ -2,6 +2,7 @@ package com.thinkxecai.agent;
 
 import com.thinkxecai.agent.memory.MemoryMessages;
 import com.thinkxecai.agent.tool.TerminateTool;
+import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.ToolFailureKind;
 import com.thinkxecai.model.dto.ChatMessageDTO;
 import com.thinkxecai.model.vo.ChatMessageVO;
@@ -195,7 +196,7 @@ public class AgentRuntime {
             throw new AgentRunFailure(AgentNotices.MODEL_FAILED, "Model returned an empty reply", null);
         }
         AssistantMessage reply = ToolCallIds.fill(output);
-        save(List.of(GeneratedMessages.assistant(reply)));
+        save(List.of(GeneratedMessages.assistant(reply, TokenUsage.from(response.getMetadata().getUsage()))));
         memory.add(conversationId(), reply);
         return reply;
     }

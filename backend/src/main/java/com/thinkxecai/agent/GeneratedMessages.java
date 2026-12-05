@@ -2,12 +2,14 @@ package com.thinkxecai.agent;
 
 import com.thinkxecai.model.ChatMessageMetadata;
 import com.thinkxecai.model.ChatMessageRole;
+import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.ToolCallMetadata;
 import com.thinkxecai.model.ToolFailureKind;
 import com.thinkxecai.model.ToolResponseMetadata;
 import com.thinkxecai.model.dto.ChatMessageDTO;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.lang.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,8 +24,12 @@ public final class GeneratedMessages {
     private GeneratedMessages() {
     }
 
-    /** @throws IllegalStateException if a tool call has no id: {@link ToolCallIds#fill} runs first */
-    public static ChatMessageDTO assistant(AssistantMessage message) {
+    /**
+     * The reply of one model call, with the tokens that call used, if the provider reported them (ADR 076).
+     *
+     * @throws IllegalStateException if a tool call has no id: {@link ToolCallIds#fill} runs first
+     */
+    public static ChatMessageDTO assistant(AssistantMessage message, @Nullable TokenUsage usage) {
         List<ToolCallMetadata> calls = message.getToolCalls().stream()
                 .map(call -> {
                     if (call.id() == null || call.id().isBlank()) {
@@ -35,7 +41,8 @@ public final class GeneratedMessages {
         return ChatMessageDTO.builder()
                 .role(ChatMessageRole.ASSISTANT)
                 .content(message.getText() == null ? "" : message.getText())
-                .metadata(calls.isEmpty() ? null : new ChatMessageMetadata(calls, null))
+                .metadata(calls.isEmpty() && usage == null ? null
+                        : new ChatMessageMetadata(calls.isEmpty() ? null : calls, null, usage))
                 .build();
     }
 
