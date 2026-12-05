@@ -81,6 +81,16 @@ class ChatModelConfigurationTest {
     }
 
     @Test
+    void deepSeekAndGeminiKeepSpringAisDefaultTemperatureAndNoTopP() {
+        // What these models sampled at before ADR 076, and what a call that left the values out would send;
+        // ADR 076 and the CHANGELOG state these numbers, so a Spring AI upgrade that changes them fails here.
+        assertThat(deepSeekChatModel.getDefaultOptions().getTemperature()).isEqualTo(1.0);
+        assertThat(deepSeekChatModel.getDefaultOptions().getTopP()).isNull();
+        assertThat(geminiChatModel.getDefaultOptions().getTemperature()).isEqualTo(0.7);
+        assertThat(geminiChatModel.getDefaultOptions().getTopP()).isNull();
+    }
+
+    @Test
     void theOpenAiModuleAddsNothingButQwensClient() {
         assertThat(ClassUtils.isPresent(
                 "org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration", null)).isFalse();
