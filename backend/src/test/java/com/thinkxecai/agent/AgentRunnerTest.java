@@ -517,8 +517,9 @@ class AgentRunnerTest extends ServiceTestSupport {
             assertThat(options.getToolCallbacks()).extracting(callback -> callback.getToolDefinition().name())
                     .contains("terminate", "getCity", "getDate", "weather", "databaseQuery")
                     .doesNotContain("sendEmail", "KnowledgeTool");
-            assertThat(options.getTemperature()).isNull();
-            assertThat(options.getTopP()).isNull();
+            // the agent's stored defaults (ADR 076)
+            assertThat(options.getTemperature()).isEqualTo(0.7);
+            assertThat(options.getTopP()).isEqualTo(1.0);
         });
     }
 
@@ -688,6 +689,68 @@ class AgentRunnerTest extends ServiceTestSupport {
         assertThat(usages()).containsExactly(null,
                 "{\"totalTokens\": 150, \"promptTokens\": 120, \"completionTokens\": 30}", null, null);
         assertThat(rows().get(3).get("metadata")).isNull();
+    }
+
+    private void setSampling(double temperature, double topP) {
+        jdbcTemplate.update("UPDATE agent SET chat_options = jsonb_build_object('temperature', ?::float8, 'topP', "
+                + "?::float8, 'messageLength', 10) WHERE id = ?", temperature, topP, agent);
+    }
+
+    private static void assertSampling(Prompt prompt, double temperature, double topP) {
+        assertThat(prompt.getOptions()).isInstanceOfSatisfying(ToolCallingChatOptions.class, options -> {
+            assertThat(options.getTemperature()).isEqualTo(temperature);
+            assertThat(options.getTopP()).isEqualTo(topP);
+            assertThat(options.getInternalToolExecutionEnabled()).isFalse();
+        });
+    }
+
+    // Scenario: An agent's temperature reaches the model
+    @Test
+    void theAgentsTemperatureAndTopPGoWithEveryModelCall() {
+        setSampling(1.5, 0.5);
+        userSays("What is the date?");
+        model.thenCall("", call("d", "getDate", "{}")).thenReply("It is the date shown.");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(model.prompts).hasSize(2);
+        assertSampling(prompt(0), 1.5, 0.5);
+        assertSampling(prompt(1), 1.5, 0.5);
+    }
+
+    // Scenario: The answer-only call carries them too
+    @Test
+    void theCallWithoutToolsAfterARefusedTerminateKeepsTheAgentsSampling() {
+        setSampling(1.5, 0.5);
+        userSays("What is the date?");
+        model.thenCall("", call("t", "terminate", "{}")).thenReply("Today is 2026-10-20.");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(model.prompts).hasSize(2);
+        assertThat(((ToolCallingChatOptions) prompt(1).getOptions()).getToolCallbacks()).isEmpty();
+        assertSampling(prompt(1), 1.5, 0.5);
+    }
+
+    // Scenario: A change during a run applies to the next run
+    @Test
+    void aChangeDuringARunAppliesFromTheAgentsNextRun() {
+        setSampling(1.5, 0.5);
+        userSays("What is the date?");
+        model.then(() -> {
+            setSampling(0.2, 0.9);
+            return ScriptedChatModel.calls("", call("d", "getDate", "{}"));
+        }).thenReply("It is the date shown.");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertSampling(prompt(1), 1.5, 0.5);
+
+        userSays("And tomorrow?");
+        model.thenReply("The day after.");
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertSampling(prompt(2), 0.2, 0.9);
     }
 
 }

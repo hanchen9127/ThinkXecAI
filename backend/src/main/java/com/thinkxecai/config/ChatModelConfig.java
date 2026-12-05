@@ -157,7 +157,7 @@ public class ChatModelConfig {
                 .build();
     }
 
-    /** Only the model is set: no temperature or topP is sent, so Qwen uses its own defaults. */
+    /** Only the model is set: the runtime sends each agent's temperature and topP with its calls (ADR 076). */
     @Bean
     public OpenAiChatModel qwenChatModel(
             OpenAiApi qwenOpenAiApi, @Value("${thinkxecai.chat.qwen.model}") String model,
@@ -196,8 +196,8 @@ public class ChatModelConfig {
     /**
      * A client that never executes tools itself: the agent runtime runs them, so it can persist each
      * call and pass the tool context (ADR 040). Options set per request replace these defaults, so a
-     * request that sets options must set this again. Nothing else is set here: an agent's temperature
-     * and topP are stored but not applied.
+     * request that sets options must set this again. Nothing else is set here: the runtime sends each
+     * agent's temperature and topP with its calls (ADR 076), so they are the only sampling values sent.
      */
     static ChatClient chatClient(ChatModel chatModel) {
         return ChatClient.builder(chatModel)

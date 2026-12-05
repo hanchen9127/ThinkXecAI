@@ -134,12 +134,22 @@ public class AgentRuntimeFactory {
         callbacks.addAll(ragMode.retrievalTools(ragContext));
         // Each call records why it failed, if it did, to be stored with its result (ADR 064).
         ToolOutcomes outcomes = new ToolOutcomes(callbacks);
+        // The agent's sampling options as the run starts, sent with every model call of the run (ADR 076).
+        double temperature = agent.getChatOptions().getTemperature();
+        double topP = agent.getChatOptions().getTopP();
         ToolCallingChatOptions options = ToolCallingChatOptions.builder()
                 .toolCallbacks(outcomes.callbacks())
                 // Request options replace the client's defaults, so this is set again here (ADR 040).
                 .internalToolExecutionEnabled(false)
                 // Passed to every tool call of the run, never to the model.
                 .toolContext(Map.of(RunClock.CONTEXT_KEY, runClock))
+                .temperature(temperature)
+                .topP(topP)
+                .build();
+        ToolCallingChatOptions answerOnlyOptions = ToolCallingChatOptions.builder()
+                .internalToolExecutionEnabled(false)
+                .temperature(temperature)
+                .topP(topP)
                 .build();
         FixedRetrieval fixedRetrieval = ragMode.plan(ragContext)
                 .map(plan -> new FixedRetrieval(ragMode.name(), strategies.get(plan.strategy()),
@@ -153,7 +163,7 @@ public class AgentRuntimeFactory {
                 MemoryMessages.toSpringAi(MemorySanitizer.sanitize(storedTurn(sessionId, triggerId, messageLength))),
                 messageLength);
 
-        return new AgentRuntime(agentId, sessionId, chatClient, memory, options, toolCallingManager, outcomes,
+        return new AgentRuntime(agentId, sessionId, chatClient, memory, options, answerOnlyOptions, toolCallingManager, outcomes,
                 generatedMessageService, publisher, fixedRetrieval, retrievalLog);
     }
 

@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.agent.model.ThinkXecGoogleGenAiChatModel;
+import com.thinkxecai.model.TokenUsage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.deepseek.DeepSeekChatModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -34,6 +36,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -285,6 +288,49 @@ class ChatModelHttpTest {
         }
         assertThat(toolRuns).hasValue(0);
         assertThat(requests).hasSize(3);
+    }
+
+    // Scenario: Each model gets the options (ADR 076)
+    @Test
+    void registeredClientsSendTheRunsSamplingOptionsWithTheirModelAndTools() throws IOException {
+        AtomicInteger toolRuns = new AtomicInteger();
+        // As the runtime builds a run's options: tools, no tool execution by the client, the agent's sampling.
+        ToolCallingChatOptions options = ToolCallingChatOptions.builder()
+                .toolCallbacks(recordingTool(toolRuns))
+                .internalToolExecutionEnabled(false)
+                .temperature(1.5)
+                .topP(0.5)
+                .build();
+        List<TokenUsage> usages = new ArrayList<>();
+
+        for (String model : List.of("deepseek-chat", "gemini-3.8-flash", "qwen3.8-flash")) {
+            ChatResponse response = chatClientRegistry.get(model).prompt(new Prompt("What is the date?", options))
+                    .call()
+                    .chatResponse();
+
+            assertThat(response.getResult().getOutput().getToolCalls())
+                    .extracting(AssistantMessage.ToolCall::name)
+                    .as(model)
+                    .containsExactly("getDate");
+            usages.add(TokenUsage.from(response.getMetadata().getUsage()));
+        }
+
+        assertThat(toolRuns).hasValue(0);
+        assertThat(requests).extracting(RecordedRequest::path)
+                .containsExactly("/chat/completions", "/v1beta/models/gemini-3.8-flash:generateContent", QWEN_PATH);
+        for (int i : new int[] {0, 2}) {
+            JsonNode body = JSON.readTree(requests.get(i).body());
+            assertThat(body.get("model").asText()).isEqualTo(i == 0 ? "deepseek-chat" : "qwen3.8-flash");
+            assertThat(body.get("temperature").asDouble()).isEqualTo(1.5);
+            assertThat(body.get("top_p").asDouble()).isEqualTo(0.5);
+            assertThat(body.get("tools").get(0).get("function").get("name").asText()).isEqualTo("getDate");
+        }
+        JsonNode gemini = JSON.readTree(requests.get(1).body());
+        assertThat(gemini.get("generationConfig").get("temperature").asDouble()).isEqualTo(1.5);
+        assertThat(gemini.get("generationConfig").get("topP").asDouble()).isEqualTo(0.5);
+        assertThat(gemini.get("tools").toString()).contains("getDate");
+        // Each provider's usage survives the client, Gemini's through the project's own model (ADR 038).
+        assertThat(usages).containsExactly(new TokenUsage(5, 2, 7), new TokenUsage(5, 3, 8), new TokenUsage(5, 2, 7));
     }
 
     private static ToolCallback recordingTool(AtomicInteger runs) {

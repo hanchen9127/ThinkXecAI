@@ -72,9 +72,10 @@ class ChatModelConfigurationTest {
     }
 
     @Test
-    void qwenCallsTheInternationalCompatibleEndpointWithItsModelsOwnSampling() {
+    void qwenCallsTheInternationalCompatibleEndpointWithoutSamplingDefaults() {
         // The international site is the only one that accepts the project's key; Spring AI appends /v1/chat/completions.
         assertThat(qwenBaseUrl).isEqualTo("https://dashscope-intl.aliyuncs.com/compatible-mode");
+        // The agent's temperature and topP come with each call (ADR 076); the model sets none of its own.
         assertThat(qwenChatModel.getDefaultOptions().getTemperature()).isNull();
         assertThat(qwenChatModel.getDefaultOptions().getTopP()).isNull();
     }
