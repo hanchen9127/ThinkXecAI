@@ -1,0 +1,182 @@
+# API
+
+The backend's REST and SSE API. The [README](../README.md) lists the endpoints; this file gives their rules.
+How to run and configure the backend is in [CONFIGURATION.md](CONFIGURATION.md).
+
+## Conventions
+
+All JSON endpoints live under `/api` (for example `http://localhost:8080/api/agents`) and return one
+envelope:
+
+```json
+{ "code": 200, "message": "success", "data": { } }
+```
+
+The HTTP status is always 200. An error sets `code`, an English `message`, and `data: null`:
+
+| `code` | When                                                                                         |
+|--------|----------------------------------------------------------------------------------------------|
+| `400`  | Invalid input; the message names the field                                                   |
+| `404`  | A missing resource                                                                           |
+| `409`  | A conflict, such as a user message to a session whose agent was deleted                      |
+| `503`  | A service the request needs did not answer, such as Ollama while it loads its model         |
+| `500`  | Anything else (a generic message)                                                            |
+
+The one exception is a request whose `Host` is not `localhost` or `127.0.0.1`: it never reaches the API
+and gets a real HTTP 403, with the same envelope and code `403`.
+
+Timestamps (`createdAt`, `updatedAt`) are UTC, written without an offset (`2026-10-17T03:15:00`).
+
+## Agents
+
+```
+GET    /agents
+POST   /agents
+PATCH  /agents/{agentId}
+DELETE /agents/{agentId}
+```
+
+- `chatOptions.temperature` must be at least 0 and below 2, and `chatOptions.topP` above 0 and at most 1:
+  the values every chat model accepts. Anything else is rejected with `400`. Both are sent with every model
+  call of a run, as they were when the run started.
+- `ragMode` must be one of the names `GET /rag-modes` lists, spelled exactly (`NAIVE`), or the request is
+  rejected with `400`. An agent created without one gets the mode marked `isDefault`. A changed mode
+  applies from the agent's next answer.
+- `allowedTools` may only name optional tools (`dataBaseTool`, `emailTool`); anything else is rejected with
+  `400`. Fixed tools are given to every agent.
+
+## Chat sessions
+
+```
+GET    /chat-sessions
+POST   /chat-sessions
+GET    /chat-sessions/{chatSessionId}
+PATCH  /chat-sessions/{chatSessionId}
+DELETE /chat-sessions/{chatSessionId}
+POST   /chat-sessions/{chatSessionId}/stop
+GET    /chat-sessions/agent/{agentId}
+```
+
+- `POST /chat-sessions/{chatSessionId}/stop` answers `true` when the chat had a run to stop. Stopping takes
+  effect between steps, and also ends the messages queued behind the run.
+
+## Chat messages
+
+```
+GET    /chat-messages/session/{sessionId}
+POST   /chat-messages
+DELETE /chat-messages/{chatMessageId}
+```
+
+- `POST /chat-messages` accepts user messages only; sending one starts the agent.
+- A tool message's `metadata.toolResponse.failure` is `null` on success, or `UNKNOWN_TOOL`,
+  `INVALID_ARGUMENTS`, `REFUSED`, or `TOOL_ERROR`.
+- An assistant message from a model call carries `metadata.usage`
+  `{ promptTokens, completionTokens, totalTokens }` when the provider reported it.
+
+## Knowledge bases
+
+```
+GET    /knowledge-bases
+POST   /knowledge-bases
+PATCH  /knowledge-bases/{knowledgeBaseId}
+DELETE /knowledge-bases/{knowledgeBaseId}
+```
+
+- Deleting a knowledge base removes it from every agent that used it.
+
+## Documents
+
+```
+GET    /documents
+POST   /documents
+GET    /documents/kb/{kbId}
+POST   /documents/upload
+PATCH  /documents/{documentId}
+DELETE /documents/{documentId}
+```
+
+`POST /documents/upload` takes a `multipart/form-data` form with `kbId` and one `file`. The upload either
+fully succeeds or leaves no document, chunk, or file behind.
+
+**The file.** A UTF-8 Markdown file (`.md` or `.markdown`, at most 1 MB, no NUL characters) with at least
+one and at most 500 headings with text.
+
+**Sections.** Each heading starts a section. The section titles are embedded, and the original Markdown
+below each heading is stored as the chunk, with its section number and heading path (the titles of the
+headings that enclose it).
+
+**Front matter.** A file whose first line is `---` starts with YAML front matter, closed by a line `---`
+or `...`. It is stored as the document's source metadata; it never becomes a section, is never embedded,
+and does not appear in document responses.
+
+| Key                                                         | Type                                  |
+|-------------------------------------------------------------|---------------------------------------|
+| `doc_id`                                                    | Text, at most 200 characters          |
+| `doc_type`, `authority`, `language`                         | Text                                  |
+| `product_areas`, `supersedes`, `error_codes`, `rule_ids`    | List of text                          |
+| `api_versions`                                              | List of text, or `all_supported`      |
+| `effective_from`, `effective_to`                            | `yyyy-MM-dd` date, or null            |
+| Any other key                                               | Kept as YAML reads it; a date as text |
+
+**Refused uploads.**
+
+- With `400` naming `file`: front matter that does not parse, is not key: value pairs, or is never closed;
+  a known key with the wrong type; or a key that is not text, a NUL character, a number over 1,000 digits,
+  or a value JSON cannot hold. So a file cannot start with a thematic break.
+- With `409`: a `doc_id` already used in the knowledge base.
+
+## Tools
+
+```
+GET    /tools
+```
+
+Returns every tool a person sees, fixed ones first (not `terminate`), as
+`{ name, callName, label, description, type }`: `name` is what an agent's `allowedTools` stores, `callName`
+what the model calls, and `label` what the UI shows.
+
+## RAG modes
+
+```
+GET    /rag-modes
+```
+
+Lists the RAG modes the backend has, in the order to offer them, as `{ name, label, description, isDefault }`.
+
+## Retrieval log
+
+```
+GET    /retrieval-log/session/{sessionId}
+```
+
+Lists a chat's retrievals, oldest first. Each entry has:
+
+- `triggerMessageId`: the user message it was made for;
+- `kind` (`RETRIEVAL`), `mode`, `strategy`, `query`, `filters`, `kbIds`, `durationMs`;
+- `chunks`: the sections as the model saw them, each with its ids, `title`, `content`, `documentName`,
+  `kbName`, `rank`, and a `provenance` of `denseRank`, `keywordRank`, `fusedScore`, `rerankScore` (null
+  where a stage did not run);
+- `toolMessageId`, `toolName`, `recordIds`: for data tools, null for now.
+
+## Outside `/api`
+
+- `GET /health` and `GET /sse-test` return plain text `ok`.
+
+## Live updates (SSE)
+
+```
+GET    /sse/connect/{chatSessionId}        text/event-stream
+```
+
+- An `init` event on connect, then `message` events carrying JSON of the form
+  `{ "type": ..., "payload": { "message", "statusText", "done" }, "metadata": { "chatMessageId" } }`.
+- Connecting to a chat that already has a stream sends the old one a `replaced` event and closes it.
+- An unknown or deleted chat gets a real HTTP 404, so the browser stops reconnecting.
+
+## API contract
+
+The backend describes its API with OpenAPI (`/v3/api-docs`), and the frontend's request and response types
+are generated from it into `ui/src/api/schema.d.ts`. After changing the API, run the backend tests (they
+export `backend/target/openapi.json`), then `npm run gen:api` in `ui/`, and commit the regenerated file.
+The `build / contract` CI job fails when the two sides differ.

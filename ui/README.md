@@ -1,7 +1,7 @@
 # ThinkXecAI frontend
 
 React 19 + TypeScript + Vite 8 + React Router 8 + Ant Design, styled with Tailwind. See the repository
-README for running the whole system and for what each screen does.
+README for running the whole system.
 
 ## Scripts
 

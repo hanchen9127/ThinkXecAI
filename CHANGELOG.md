@@ -5,8 +5,9 @@
 Version 2 in progress: a workbench for comparing ways of retrieving knowledge, built on 1.0.0. So far
 the existing search runs as the first RAG mode, Naive, behind a design that later modes plug into, and
 each agent stores its mode, each run has one clock, every retrieval is logged and shown with its
-question, and a document's front matter is read as metadata a search can filter on. The decisions are
-ADR 068–075 in
+question, a document's front matter is read as metadata a search can filter on, each model reply
+records the tokens it used, and an agent's temperature and top-p are applied. The decisions are
+ADR 068–076 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -19,6 +20,8 @@ ADR 068–075 in
 - `V6` adds a document's front matter (`document.source_metadata`, with `doc_id` unique per knowledge
   base) and each chunk's section number and heading path (ADR 075). Existing documents and chunks keep
   them empty and are still found by a search.
+- `V7` moves an agent's stored temperature of 2 to 1.9 and top-p of 0 to 0.05, the nearest values every
+  chat model accepts (ADR 076); other values, and the agent's `updated_at`, are unchanged.
 
 ### Documents
 
@@ -85,6 +88,20 @@ ADR 068–075 in
   current time is 2026-12-03 14:05 (Australia/Sydney).") and the date tool answers that date, so the
   two agree even if the run lasts past midnight. The zone is `THINKXECAI_RUN_CLOCK_ZONE`, the backend
   machine's zone when empty; an invalid zone stops startup.
+- **A behaviour change for existing agents:** an agent's temperature and top-p are now sent with every
+  model call of a run, as they were when it started, including the call without tools after a refused
+  `terminate` (ADR 076). Agents keep the values they store, by default 0.7 and 1.0, so they now sample
+  at 0.7 where DeepSeek and Gemini used their own default of 1.0.
+- Each assistant message from a model call stores the call's token usage as `metadata.usage`
+  `{ promptTokens, completionTokens, totalTokens }`, as the provider reported it (none when it reported
+  none). Notices and tool results have none, and older messages read as having none. Qwen's thinking is
+  inside its completion tokens. The chat does not show usage.
+
+### Agents
+
+- Temperature must be at least 0 and below 2, and top-p above 0 and at most 1 (ADR 076): Qwen refuses a
+  temperature of 2 and DeepSeek a top-p of 0. Other values are refused with `400`. The form's sliders run
+  0–1.9 and 0.05–1, and the form and profile no longer say the values are unused.
 
 ### Running it
 
@@ -95,8 +112,9 @@ ADR 068–075 in
 
 ### Quality
 
-- 814 backend tests and 397 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
-  retrieval row per answered question.
+- 829 backend tests and 398 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
+  retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
+  each reply's usage.
 
 ## 1.0.0 — 2026-11-09
 
