@@ -1,0 +1,106 @@
+package com.thinkxecai.benchmark;
+
+import com.fasterxml.jackson.core.util.DefaultIndenter;
+import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.stream.Stream;
+
+/**
+ * The project's benchmark fixture: a small release in the benchmark's file layout, written for these tests, with ids
+ * of its own format. Its bytes are exact ({@code -text} in {@code .gitattributes}), because its manifest lists their
+ * SHA-256. Tests copy it, change the copy, and {@link #rehash} it, so each scenario gets an intact release of its own.
+ */
+public final class BenchmarkFixture {
+
+    /** The committed fixture, relative to the backend module (Maven's and the IDE's working directory). */
+    public static final Path SOURCE = Path.of("src", "test", "resources", "benchmark-fixture");
+
+    public static final String RELEASE_ID = "fixture-bench-v1";
+    public static final String MANIFEST = "data/releases/" + RELEASE_ID + "/release_manifest.json";
+    public static final String CHECKSUM = "data/releases/" + RELEASE_ID + "/release_manifest.sha256";
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private BenchmarkFixture() {
+    }
+
+    /** Copies the committed fixture into {@code target} (an empty or missing directory) and returns it. */
+    public static Path copyTo(Path target) {
+        try (Stream<Path> files = Files.walk(SOURCE)) {
+            for (Path file : (Iterable<Path>) files::iterator) {
+                Path to = target.resolve(SOURCE.relativize(file).toString());
+                if (Files.isDirectory(file)) {
+                    Files.createDirectories(to);
+                } else {
+                    Files.copy(file, to, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+            return target;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * Makes {@code root}'s release intact again after its files changed: every artifact the manifest lists gets its
+     * current SHA-256 and size, each group its totals, and the checksum file the manifest's new SHA-256. A file the
+     * manifest does not list stays unlisted.
+     */
+    public static void rehash(Path root) {
+        try {
+            ObjectNode manifest = (ObjectNode) JSON.readTree(root.resolve(MANIFEST).toFile());
+            for (JsonNode group : manifest.withArray("artifact_groups")) {
+                long total = 0;
+                for (JsonNode node : group.withArray("artifacts")) {
+                    ObjectNode artifact = (ObjectNode) node;
+                    byte[] bytes = Files.readAllBytes(root.resolve(artifact.get("path").asText()));
+                    artifact.put("sha256", sha256(bytes));
+                    artifact.put("bytes", bytes.length);
+                    total += bytes.length;
+                }
+                ((ObjectNode) group).put("file_count", group.withArray("artifacts").size());
+                ((ObjectNode) group).put("total_bytes", total);
+            }
+            writeManifest(root, manifest);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Writes {@code manifest} with LF line endings, and the checksum file that matches it. */
+    public static void writeManifest(Path root, JsonNode manifest) throws IOException {
+        DefaultIndenter lf = new DefaultIndenter("  ", "\n");
+        DefaultPrettyPrinter printer = new DefaultPrettyPrinter().withObjectIndenter(lf).withArrayIndenter(lf);
+        byte[] bytes = (JSON.writer(printer).writeValueAsString(manifest) + "\n").getBytes(StandardCharsets.UTF_8);
+        Files.write(root.resolve(MANIFEST), bytes);
+        Files.writeString(root.resolve(CHECKSUM), sha256(bytes) + "  release_manifest.json\n", StandardCharsets.UTF_8);
+    }
+
+    public static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    public static String sha256(Path file) {
+        try {
+            return sha256(Files.readAllBytes(file));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}

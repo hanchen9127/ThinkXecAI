@@ -1,0 +1,102 @@
+{
+  "schema_version" : "1.0",
+  "release_id" : "fixture-bench-v1",
+  "dataset_version" : "1.0.0",
+  "release_date" : "2026-12-06",
+  "status" : "frozen",
+  "description" : "A small fixture in the benchmark's layout, written for ThinkXecAI's tests.",
+  "counts" : {
+    "published_documents" : 10,
+    "knowledge_chunks" : 30,
+    "benchmark_questions" : 8
+  },
+  "artifact_groups" : [
+    {
+      "group_id" : "knowledge_documents",
+      "visibility" : "agent_knowledge",
+      "description" : "The fixture's knowledge documents",
+      "file_count" : 10,
+      "total_bytes" : 5040,
+      "artifacts" : [
+        {
+          "path" : "data/knowledge/policies/FX-DOC-001_rental_rules.md",
+          "sha256" : "2fa844e4c6635236305387a2b9a771bee73b310cad183e2a9951c46fa57b9a58",
+          "bytes" : 648
+        },
+        {
+          "path" : "data/knowledge/policies/FX-DOC-002_deposit_policy.md",
+          "sha256" : "3c8f98c90ff09b3d66dfcda8e13d7980725ae6f5d753f3a7297d91d508f26321",
+          "bytes" : 516
+        },
+        {
+          "path" : "data/knowledge/api_reference/FX-DOC-003_rides_api.md",
+          "sha256" : "5d8eec32d87a679f221f0ce8ac2e8acf7045f5e6be796f1eac37cfa0d8c19ff0",
+          "bytes" : 574
+        },
+        {
+          "path" : "data/knowledge/api_reference/FX-DOC-004_stations_api.md",
+          "sha256" : "b0b1de309383db37c9b04795fed57d5373f25b9e836e64b03904d70800898282",
+          "bytes" : 508
+        },
+        {
+          "path" : "data/knowledge/guides/FX-DOC-005_unlocking_a_bike.md",
+          "sha256" : "fb110c3dd756d111606cc72b6ae3d92c6d44b65f40738272b1542f2cfc7ac176",
+          "bytes" : 503
+        },
+        {
+          "path" : "data/knowledge/guides/FX-DOC-006_reporting_damage.md",
+          "sha256" : "e45d95a517a5958295d3708ee884e4545cd6bca0d2b5bd6179a1e4ffc309f73c",
+          "bytes" : 487
+        },
+        {
+          "path" : "data/knowledge/changelog/FX-DOC-007_release_2_0.md",
+          "sha256" : "ce9729b1ad57063d0a968b1c22ca44862d16ccb3cb22ac926fb9a24cb7a2763d",
+          "bytes" : 397
+        },
+        {
+          "path" : "data/knowledge/changelog/FX-DOC-008_release_1_4.md",
+          "sha256" : "f6f6858bd64e0402eb279f977bf4b94cd041aba8cb9852c0a6426d8b8c8519d6",
+          "bytes" : 376
+        },
+        {
+          "path" : "data/knowledge/tickets/FX-DOC-009_ticket_double_charge.md",
+          "sha256" : "c00e95eb39d7238713d7a05026e569006781497f132cd263c4bd6dba1f359f97",
+          "bytes" : 515
+        },
+        {
+          "path" : "data/knowledge/tickets/FX-DOC-010_ticket_station_full.md",
+          "sha256" : "ccfb22f74c9a7f6cbc64a9ed3f0b801521dcc9a0fce2a2acb5b9a096d6b2f616",
+          "bytes" : 516
+        }
+      ]
+    },
+    {
+      "group_id" : "knowledge_index",
+      "visibility" : "agent_knowledge",
+      "description" : "The fixture's chunk index",
+      "file_count" : 1,
+      "total_bytes" : 14420,
+      "artifacts" : [
+        {
+          "path" : "data/index/knowledge_chunks.jsonl",
+          "sha256" : "fe23dcf708908734bf44bf9d3de25f9bb20ee8ea283669abddca24437353b7d8",
+          "bytes" : 14420
+        }
+      ]
+    },
+    {
+      "group_id" : "benchmark_resolved",
+      "visibility" : "hidden_evaluation",
+      "description" : "The fixture's resolved cases",
+      "file_count" : 1,
+      "total_bytes" : 19888,
+      "artifacts" : [
+        {
+          "path" : "benchmark/resolved/resolved_blueprints.jsonl",
+          "sha256" : "78b9f0467a27f6d1bba434c6f96c621ecd96fef15517f523db012febefbdaaa9",
+          "bytes" : 19888
+        }
+      ]
+    }
+  ]
+}
