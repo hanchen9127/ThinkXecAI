@@ -46,4 +46,11 @@ public interface ChunkMapper {
                                          @Param("queryEmbedding") float[] queryEmbedding,
                                          @Param("limit") int limit);
 
+    /**
+     * The ids of the chunks titled {@code title} of the document in {@code kbId} whose front matter has
+     * {@code doc_id = docId}: how benchmark evidence finds its chunk (ADR 077). Empty when there is none.
+     */
+    List<UUID> selectIdsByDocIdAndTitle(@Param("kbId") UUID kbId, @Param("docId") String docId,
+                                        @Param("title") String title);
+
 }

@@ -23,7 +23,10 @@ public record Release(
     public record Corpus(String name, String toolName, List<Document> documents) {
     }
 
-    /** A Markdown document of a corpus, with its path in the release and its checked bytes. */
-    public record Document(String path, String fileName, byte[] content) {
+    /**
+     * A Markdown document of a corpus, with its path in the release, its {@code doc_id} as the chunk index gives it,
+     * and its checked bytes.
+     */
+    public record Document(String path, String docId, String fileName, byte[] content) {
     }
 }

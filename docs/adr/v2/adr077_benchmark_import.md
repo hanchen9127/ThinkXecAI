@@ -11,7 +11,7 @@ Uploading the benchmark's documents embeds roughly 800 sections with the local e
 ## Options considered
 
 - **Release check:** a SHA-256 of the release manifest pinned in configuration, so only that one release imports; the release's own checksum file and the file hashes its manifest lists, so any intact release imports and a changed file is refused; or both.
-- **Running:** in the background, `POST` answering `202` with the import's id and the progress and report read with `GET`; or within the request, `POST` answering when the import is done.
+- **Running:** in the background, `POST` answering at once with the import's id and the progress and report read with `GET`; or within the request, `POST` answering when the import is done.
 - **After a failure:** remove everything the import created; keep what it finished, mark the import failed, and let a new import continue from there; or keep it, mark it failed, and leave the clean-up to the owner.
 - **Hand-written cases now:** only their fields and `source`, the API coming with the evaluation screens; or also the case API (create, update, delete, list) now.
 - **Docker:** mount the dataset folder into the backend container; or support the import only when the backend runs on the host.
@@ -23,7 +23,7 @@ Uploading the benchmark's documents embeds roughly 800 sections with the local e
 
 **Docker reaches the dataset through a read-only mount.** The backend container mounts the folder named by `THINKXECAI_DATASET_PATH` at `/dataset`, read-only, and its own variable is set to `/dataset` only when the owner's is set; otherwise an empty placeholder folder is mounted and the import is refused by name, as on the host.
 
-**In the background.** `POST /api/benchmark/import` checks the path and the release, records an import, answers `202` with its id, and runs the import on the application's task executor. `GET /api/benchmark/import/{id}` gives its status (running, completed, failed with a reason) and, when done, its report: documents and cases imported, cases fully aligned, and every piece of evidence that did not align. Only one import runs at a time; a second `POST` while one runs is refused with `409`.
+**In the background.** `POST /api/benchmark/import` checks the path and the release, records an import, answers at once with its id and status `RUNNING` (envelope code `200`, as every success in the API), and runs the import on the application's task executor. `GET /api/benchmark/import/{id}` gives its status (running, completed, failed with a reason) and, when done, its report: documents and cases imported, cases fully aligned, and every piece of evidence that did not align. Only one import runs at a time; a second `POST` while one runs is refused with `409`.
 
 **A failure keeps what was finished, and the next import continues.** Each document is uploaded through the normal upload path and is committed on its own, as an upload is. When a call fails, the import is marked failed with the reason, and the knowledge bases, documents, and cases already stored stay. A new import of the same release reuses them: a document whose `doc_id` is already in its corpus's knowledge base (unique there, ADR 075) is skipped, cases already stored are not added again, and the alignment and the report are computed over everything at the end.
 

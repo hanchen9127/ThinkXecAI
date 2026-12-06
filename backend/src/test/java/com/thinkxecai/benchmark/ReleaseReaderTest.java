@@ -42,10 +42,11 @@ class ReleaseReaderTest {
         Release.Document document = read.corpora().get(2).documents().get(1);
         assertThat(document.path()).isEqualTo(DOCUMENT);
         assertThat(document.fileName()).isEqualTo("FX-DOC-006_reporting_damage.md");
+        assertThat(document.docId()).isEqualTo("FX-DOC-006");
         assertThat(document.content()).isEqualTo(Files.readAllBytes(release.resolve(DOCUMENT)));
         assertThat(read.chunkIndex()).hasSize(30);
         assertThat(read.chunkIndex().get("doc:FX-DOC-006#c003"))
-                .isEqualTo(new IndexChunk("doc:FX-DOC-006#c003", "FX-DOC-006", "guides", "What happens next",
+                .isEqualTo(new IndexChunk("doc:FX-DOC-006#c003", "FX-DOC-006", DOCUMENT, "guides", "What happens next",
                         "search_guides"));
         assertThat(read.cases()).extracting(BenchmarkCase::externalId)
                 .containsExactly("FX-Q-001", "FX-Q-002", "FX-Q-003", "FX-Q-004", "FX-Q-005", "FX-Q-006", "FX-Q-007",
@@ -154,6 +155,25 @@ class ReleaseReaderTest {
         BenchmarkFixture.rehash(release);
 
         assertRefused(ReleaseReader.CHUNK_INDEX + " line 1: source_path is not a corpus document");
+    }
+
+    @Test
+    void aDocumentTheChunkIndexDoesNotKnowIsRefused() throws IOException {
+        Files.writeString(release.resolve("data/knowledge/guides/FX-DOC-099_extra.md"), "# Extra\n\nText.\n");
+        addToManifest("data/knowledge/guides/FX-DOC-099_extra.md");
+
+        assertRefused(ReleaseReader.CHUNK_INDEX + " has no chunk of data/knowledge/guides/FX-DOC-099_extra.md");
+    }
+
+    /** Lists {@code path} in the manifest's first group, so its hash is checked like the others. */
+    private void addToManifest(String path) throws IOException {
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+        com.fasterxml.jackson.databind.node.ObjectNode manifest =
+                (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(release.resolve(BenchmarkFixture.MANIFEST).toFile());
+        ((com.fasterxml.jackson.databind.node.ArrayNode) manifest.withArray("artifact_groups").get(0).withArray("artifacts"))
+                .addObject().put("path", path).put("sha256", "").put("bytes", 0);
+        BenchmarkFixture.writeManifest(release, manifest);
+        BenchmarkFixture.rehash(release);
     }
 
     private void assertRefused(String detail) {

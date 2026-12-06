@@ -52,4 +52,15 @@
         ORDER BY nearest.distance
     </select>
 
+    <!-- The same doc_id expression as the unique index document_kb_doc_id (V6). -->
+    <select id="selectIdsByDocIdAndTitle" resultType="java.util.UUID">
+        SELECT c.id
+        FROM chunk_bge_m3 c
+        JOIN document d ON d.id = c.doc_id
+        WHERE c.kb_id = #{kbId} AND d.kb_id = #{kbId}
+          AND d.source_metadata ->> 'doc_id' = #{docId}
+          AND c.title = #{title}
+        ORDER BY c.id
+    </select>
+
 </mapper>

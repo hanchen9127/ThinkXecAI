@@ -73,7 +73,7 @@ public final class ReleaseReader {
             byte[] content = checked(base, path, listed);
             String[] parts = path.split("/");
             byCorpus.computeIfAbsent(parts[2], corpus -> new ArrayList<>())
-                    .add(new Release.Document(path, parts[3], content));
+                    .add(new Release.Document(path, docId(path, chunkIndex), parts[3], content));
         }
         List<Release.Corpus> corpora = new ArrayList<>();
         byCorpus.forEach((corpus, documents) ->
@@ -181,10 +181,22 @@ public final class ReleaseReader {
                 throw refused(CHUNK_INDEX + " line " + line + ": source_path is not a corpus document");
             }
             index.put(evidenceId, new IndexChunk(evidenceId, text(row, "doc_id", CHUNK_INDEX, line),
-                    sourcePath.split("/")[2], text(row, "section", CHUNK_INDEX, line),
+                    sourcePath, sourcePath.split("/")[2], text(row, "section", CHUNK_INDEX, line),
                     text(row, "tool", CHUNK_INDEX, line)));
         });
         return index;
+    }
+
+    /** The one {@code doc_id} the chunk index gives the document at {@code path}. */
+    private static String docId(String path, Map<String, IndexChunk> chunkIndex) {
+        Set<String> ids = new TreeSet<>();
+        chunkIndex.values().stream().filter(chunk -> chunk.sourcePath().equals(path)).map(IndexChunk::docId)
+                .forEach(ids::add);
+        if (ids.size() != 1) {
+            throw refused(CHUNK_INDEX + (ids.isEmpty() ? " has no chunk of " + path
+                    : " gives " + path + " more than one doc_id: " + ids));
+        }
+        return ids.iterator().next();
     }
 
     /** The one tool name the chunk index gives a corpus's documents. */

@@ -79,13 +79,35 @@ public final class BenchmarkFixture {
         }
     }
 
+    /**
+     * Gives {@code root}'s release another id: its folder under {@code data/releases/} and the manifest's
+     * {@code release_id}, with the checksum file to match.
+     */
+    public static void renameRelease(Path root, String releaseId) {
+        try {
+            Path from = root.resolve(MANIFEST).getParent();
+            Path to = from.resolveSibling(releaseId);
+            Files.move(from, to);
+            ObjectNode manifest = (ObjectNode) JSON.readTree(to.resolve("release_manifest.json").toFile());
+            manifest.put("release_id", releaseId);
+            writeManifestIn(to, manifest);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     /** Writes {@code manifest} with LF line endings, and the checksum file that matches it. */
     public static void writeManifest(Path root, JsonNode manifest) throws IOException {
+        writeManifestIn(root.resolve(MANIFEST).getParent(), manifest);
+    }
+
+    private static void writeManifestIn(Path releaseFolder, JsonNode manifest) throws IOException {
         DefaultIndenter lf = new DefaultIndenter("  ", "\n");
         DefaultPrettyPrinter printer = new DefaultPrettyPrinter().withObjectIndenter(lf).withArrayIndenter(lf);
         byte[] bytes = (JSON.writer(printer).writeValueAsString(manifest) + "\n").getBytes(StandardCharsets.UTF_8);
-        Files.write(root.resolve(MANIFEST), bytes);
-        Files.writeString(root.resolve(CHECKSUM), sha256(bytes) + "  release_manifest.json\n", StandardCharsets.UTF_8);
+        Files.write(releaseFolder.resolve("release_manifest.json"), bytes);
+        Files.writeString(releaseFolder.resolve("release_manifest.sha256"), sha256(bytes) + "  release_manifest.json\n",
+                StandardCharsets.UTF_8);
     }
 
     public static String sha256(byte[] bytes) {

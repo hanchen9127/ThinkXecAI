@@ -20,11 +20,11 @@ class EvidenceAlignerTest {
     private static final UUID HOW_TO_REPORT = UUID.randomUUID();
 
     private final Map<String, IndexChunk> index = Map.of(
-            "doc:D-1#c002", new IndexChunk("doc:D-1#c002", "D-1", "guides", "How to report", "search_guides"),
-            "doc:D-1#c003", new IndexChunk("doc:D-1#c003", "D-1", "guides", "What happens next", "search_guides"),
-            "doc:D-1#c004", new IndexChunk("doc:D-1#c004", "D-1", "guides", "Damage photos", "search_guides"),
-            "doc:D-2#c001", new IndexChunk("doc:D-2#c001", "D-2", "guides", "Intro", "search_guides"),
-            "doc:D-3#c002", new IndexChunk("doc:D-3#c002", "D-3", "guides", "Notes", "search_guides"));
+            "doc:D-1#c002", new IndexChunk("doc:D-1#c002", "D-1", "data/knowledge/guides/D-1.md", "guides", "How to report", "search_guides"),
+            "doc:D-1#c003", new IndexChunk("doc:D-1#c003", "D-1", "data/knowledge/guides/D-1.md", "guides", "What happens next", "search_guides"),
+            "doc:D-1#c004", new IndexChunk("doc:D-1#c004", "D-1", "data/knowledge/guides/D-1.md", "guides", "Damage photos", "search_guides"),
+            "doc:D-2#c001", new IndexChunk("doc:D-2#c001", "D-2", "data/knowledge/guides/D-2.md", "guides", "Intro", "search_guides"),
+            "doc:D-3#c002", new IndexChunk("doc:D-3#c002", "D-3", "data/knowledge/guides/D-3.md", "guides", "Notes", "search_guides"));
 
     /** D-1 is imported with three titled chunks, D-3 with two chunks titled "Notes"; D-2 is not imported. */
     private final Map<String, Map<String, List<UUID>>> stored = new HashMap<>(Map.of(
