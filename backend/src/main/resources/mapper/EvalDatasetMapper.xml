@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.thinkxecai.mapper.EvalDatasetMapper">
+
+    <sql id="columns">id, name, source, release_id, manifest_sha256, created_at</sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id,createdAt" keyColumn="id,created_at">
+        INSERT INTO eval_dataset (name, source, release_id, manifest_sha256)
+        VALUES (#{name}, #{source}, #{releaseId}, #{manifestSha256})
+    </insert>
+
+    <select id="selectByReleaseId" resultType="com.thinkxecai.model.entity.EvalDatasetEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_dataset
+        WHERE release_id = #{releaseId}
+    </select>
+
+    <insert id="insertKb">
+        INSERT INTO eval_dataset_kb (dataset_id, corpus, kb_id, tool_name)
+        VALUES (#{datasetId}, #{corpus}, #{kbId}, #{toolName})
+    </insert>
+
+    <select id="listKbs" resultType="com.thinkxecai.model.entity.EvalDatasetKbEntity">
+        SELECT dataset_id, corpus, kb_id, tool_name
+        FROM eval_dataset_kb
+        WHERE dataset_id = #{datasetId}
+        ORDER BY corpus
+    </select>
+
+</mapper>

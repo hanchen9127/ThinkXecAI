@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.thinkxecai.mapper.BenchmarkImportMapper">
+
+    <sql id="columns">id, release_id, dataset_id, status, reason, report, started_at, finished_at</sql>
+
+    <insert id="insertRunning" useGeneratedKeys="true" keyProperty="id,startedAt" keyColumn="id,started_at">
+        INSERT INTO benchmark_import (release_id, dataset_id, status)
+        VALUES (#{releaseId}, #{datasetId}, 'RUNNING')
+    </insert>
+
+    <select id="selectById" resultType="com.thinkxecai.model.entity.BenchmarkImportEntity">
+        SELECT <include refid="columns"/>
+        FROM benchmark_import
+        WHERE id = #{id}
+    </select>
+
+    <select id="listRunning" resultType="com.thinkxecai.model.entity.BenchmarkImportEntity">
+        SELECT <include refid="columns"/>
+        FROM benchmark_import
+        WHERE status = 'RUNNING'
+    </select>
+
+    <update id="updateDataset">
+        UPDATE benchmark_import SET dataset_id = #{datasetId} WHERE id = #{id}
+    </update>
+
+    <!-- Only a RUNNING import is finished, once: a second finish changes nothing and returns 0. -->
+    <update id="complete">
+        UPDATE benchmark_import
+        SET status = 'COMPLETED', report = #{report}::jsonb, finished_at = now()
+        WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <update id="fail">
+        UPDATE benchmark_import
+        SET status = 'FAILED', reason = #{reason}, finished_at = now()
+        WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+</mapper>

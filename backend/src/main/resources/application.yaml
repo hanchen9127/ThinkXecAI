@@ -123,6 +123,10 @@ thinkxecai:
   # Australia/Sydney). Empty means the backend machine's zone; an invalid id stops startup.
   run-clock:
     zone: ${THINKXECAI_RUN_CLOCK_ZONE:}
+  # The benchmark import (ADR 077) reads a release only from this local folder; empty refuses the import, naming
+  # THINKXECAI_DATASET_PATH. Private but not secret: never committed with a value.
+  benchmark:
+    dataset-path: ${THINKXECAI_DATASET_PATH:}
   # How long an Ollama call (embedding an upload's titles or a search query) may wait for an answer.
   ollama:
     read-timeout: 60s
