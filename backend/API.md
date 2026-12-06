@@ -161,6 +161,47 @@ Lists a chat's retrievals, oldest first. Each entry has:
   where a stage did not run);
 - `toolMessageId`, `toolName`, `recordIds`: for data tools, null for now.
 
+## Benchmark import
+
+```
+POST   /benchmark/import
+GET    /benchmark/import/{importId}
+```
+
+Imports the benchmark release in the folder `THINKXECAI_DATASET_PATH` names ([CONFIGURATION.md](CONFIGURATION.md),
+ADR 077). `POST` takes no body. It checks the release, records an import, and answers at once with the
+import and `status` `RUNNING`; the import runs in the background, and `GET` reads it until `status` is
+`COMPLETED` or `FAILED`. An import has `id`, `releaseId`, `datasetId` (null until its dataset exists),
+`status`, `reason` (why it failed, else null), `report` (when completed, else null), `startedAt`, and
+`finishedAt` (null while it runs).
+
+- **The release check.** The release's `release_manifest.json` must match the SHA-256 in its
+  `release_manifest.sha256`, and every file the manifest lists must match its hash; a file under the
+  corpora that the manifest does not list, a document the chunk index does not know, and a case the
+  evaluation cannot store are refused too. A refusal is `400` with the message
+  `The benchmark release cannot be imported: <what and where>.`, and nothing is recorded.
+- **What it creates.** One dataset per release id, and one knowledge base per corpus, named
+  `<release id> · <corpus>`, which shows in the knowledge-base list like any other. Each document goes
+  through the normal upload path (so its sections are embedded) unless a document with its `doc_id` is
+  already in that knowledge base. Each case is stored once per dataset.
+- **Alignment.** Each piece of a case's document evidence is matched to the one chunk of its document whose
+  heading is the evidence's section. A piece that does not match stays with a reason:
+  `NOT_IN_CHUNK_INDEX`, `DOCUMENT_NOT_IMPORTED`, `NO_CHUNK_WITH_HEADING`, or `SEVERAL_CHUNKS_WITH_HEADING`.
+  A case with every piece matched is `ALIGNED`, otherwise `PARTIAL`. Every import aligns every case of
+  the release again, against the chunks stored then.
+- **The report.** `knowledgeBases`, `documents`, and `cases` in the release, `alignedCases`,
+  `partialCases`, and `unaligned`: each piece that did not match, as `{ caseId, evidenceId, reason }`.
+- **Failure and resuming.** When a step fails, the import is `FAILED` with a `reason` naming the step,
+  and what it finished stays. Importing the same release again continues from there; importing a
+  completed release again adds nothing. An import still `RUNNING` when the backend stopped is marked
+  `FAILED` by the next `POST`.
+
+| `code` | When                                                                                         |
+|--------|----------------------------------------------------------------------------------------------|
+| `400`  | `THINKXECAI_DATASET_PATH` is not set or is not a readable folder, or the release check fails  |
+| `404`  | `GET` of an unknown import id                                                                |
+| `409`  | An import is already running, or the release id is already imported from a different manifest |
+
 ## Outside `/api`
 
 - `GET /health` and `GET /sse-test` return plain text `ok`.

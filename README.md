@@ -27,8 +27,10 @@ progress ([status](#project-status)).
   component, not a rewrite. Naive is built; Hybrid (BM25, rank fusion, a re-ranker) and Agentic are
   planned. Markdown uploads are split into sections by heading, embedded with a local `bge-m3` model in
   pgvector, and their YAML front matter becomes metadata that retrieval can filter on.
-- **Evaluation** *(planned)*. Retrieval, answers, and agent trajectories are scored against a benchmark
-  kept outside the repository, starting with a measured Naive baseline.
+- **Evaluation** *(in progress)*. A benchmark kept outside the repository is imported from a local path:
+  its documents become knowledge bases and its questions evaluation cases, each pointing at the chunks
+  that answer it. Scoring retrieval, answers, and agent trajectories, starting with a measured Naive
+  baseline, is planned.
 - **Observability.** Every retrieval is stored with the sections the model saw and how each was ranked,
   and every model reply stores the prompt, completion, and total tokens its provider reported.
 - **Guarded tools.** The database tool runs one SELECT in a read-only transaction with a 5-second limit
@@ -112,6 +114,7 @@ endpoint, and the SSE events, are in [backend/API.md](backend/API.md).
 | Tools           | `GET /tools` |
 | RAG modes       | `GET /rag-modes` |
 | Retrieval log   | `GET /retrieval-log/session/{sessionId}` |
+| Benchmark import | `POST /benchmark/import`<br>`GET /benchmark/import/{importId}` |
 | Live updates    | `GET /sse/connect/{chatSessionId}` (outside `/api`) |
 
 ## Project Status

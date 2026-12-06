@@ -6,8 +6,8 @@ Version 2 in progress: a workbench for comparing ways of retrieving knowledge, b
 the existing search runs as the first RAG mode, Naive, behind a design that later modes plug into, and
 each agent stores its mode, each run has one clock, every retrieval is logged and shown with its
 question, a document's front matter is read as metadata a search can filter on, each model reply
-records the tokens it used, and an agent's temperature and top-p are applied. The decisions are
-ADR 068–076 in
+records the tokens it used, an agent's temperature and top-p are applied, and a benchmark release is
+imported as knowledge bases and evaluation cases. The decisions are ADR 068–077 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -23,6 +23,8 @@ ADR 068–076 in
 - `V7` moves an agent's stored temperature of 2 or more to 1.9 and top-p of 0 or less to 0.05, the
   nearest values every chat model accepts (ADR 076); other values, and the agent's `updated_at`, are
   unchanged.
+- `V8` adds evaluation datasets, their cases (from a benchmark or written by hand, with the same fields),
+  the knowledge base of each benchmark corpus, and benchmark imports (ADR 077).
 
 ### Documents
 
@@ -74,6 +76,19 @@ ADR 068–076 in
   k, so nearer chunks that fail the filter do not hide matching ones; when no document matches, the
   query is not embedded. Naive mode passes no filter, so its search is unchanged.
 
+### Evaluation
+
+- `POST /api/benchmark/import` imports the benchmark release in the folder `THINKXECAI_DATASET_PATH`
+  names, in the background, and `GET /api/benchmark/import/{id}` reads its status and report (ADR 077).
+  The release must match its own checksum file and file hashes, or it is refused with `400` naming the
+  file. Each corpus becomes a knowledge base, each document is uploaded through the normal upload path,
+  and each case's document evidence is matched to the chunk whose heading is its section; the report
+  lists every piece that did not match and why.
+- A failed import keeps what it finished, and importing the same release again continues from there; a
+  second import of a completed release adds nothing. One import runs at a time, and a release id already
+  imported from a different manifest is refused with `409`.
+- A CI check fails a pull request whose code, database, or ADR files contain a benchmark id.
+
 ### Chat
 
 - A question shows what its retrieval returned on its band: "With 3 sections from Store policies and
@@ -112,11 +127,12 @@ ADR 068–076 in
 - `docker compose --profile app up -d` builds the backend and frontend images on every run, and the app
   containers no longer restart with Docker, so they never run older code than the working tree
   (ADR 072); `--build` is no longer needed. The backend container gets `THINKXECAI_RUN_CLOCK_ZONE` from
-  `.env`.
+  `.env`, and the folder `THINKXECAI_DATASET_PATH` names mounted read-only at `/dataset`.
 
 ### Quality
 
-- 838 backend tests and 398 frontend tests. A run against the real DeepSeek and Qwen APIs writes one
+- 927 backend tests and 398 frontend tests; the benchmark import is tested on a small release written
+  for the project, in the benchmark's file layout. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
   each reply's usage.
 
