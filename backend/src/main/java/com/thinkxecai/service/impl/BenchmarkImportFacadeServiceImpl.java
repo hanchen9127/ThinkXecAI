@@ -13,6 +13,7 @@ import com.thinkxecai.model.entity.EvalDatasetEntity;
 import com.thinkxecai.model.vo.BenchmarkImportReportVO;
 import com.thinkxecai.model.vo.BenchmarkImportVO;
 import com.thinkxecai.service.BenchmarkImportFacadeService;
+import com.thinkxecai.service.MarkdownParserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,14 +28,15 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Starts benchmark imports and reads them back (ADR 077). One import runs at a time in this backend: the id of the
- * one it started is held here, and any other RUNNING row was left by a backend that stopped during an import.
+ * one it started is held here, and any other RUNNING row was left by a backend that stopped during an import. So
+ * only one backend may run imports against a database.
  */
 @Slf4j
 @Service
 public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeService {
 
-    static final String PATH_VARIABLE = "THINKXECAI_DATASET_PATH";
-    static final String INTERRUPTED = "Interrupted: the backend stopped while the import ran.";
+    private static final String PATH_VARIABLE = "THINKXECAI_DATASET_PATH";
+    private static final String INTERRUPTED = "Interrupted: the backend stopped while the import ran.";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -43,22 +45,24 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
     private final BenchmarkImporter importer;
     private final BenchmarkImportMapper importMapper;
     private final EvalDatasetMapper datasetMapper;
+    private final MarkdownParserService markdown;
     private final AtomicReference<UUID> running = new AtomicReference<>();
 
     public BenchmarkImportFacadeServiceImpl(@Value("${thinkxecai.benchmark.dataset-path:}") String datasetPath,
                                             @Qualifier("benchmarkImportExecutor") Executor executor,
                                             BenchmarkImporter importer, BenchmarkImportMapper importMapper,
-                                            EvalDatasetMapper datasetMapper) {
+                                            EvalDatasetMapper datasetMapper, MarkdownParserService markdown) {
         this.datasetPath = datasetPath;
         this.executor = executor;
         this.importer = importer;
         this.importMapper = importMapper;
         this.datasetMapper = datasetMapper;
+        this.markdown = markdown;
     }
 
     @Override
     public BenchmarkImportVO startImport() {
-        Release release = ReleaseReader.read(datasetFolder());
+        Release release = ReleaseReader.read(datasetFolder(), markdown);
         UUID importId;
         synchronized (this) {
             if (stillRunning(running.get())) {
@@ -78,6 +82,8 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
             importId = started.getId();
             running.set(importId);
         }
+        // Read before the worker starts: an accepted import answers RUNNING, however fast the worker finishes.
+        BenchmarkImportVO accepted = getImport(importId);
         try {
             executor.execute(() -> {
                 try {
@@ -91,7 +97,7 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
             importMapper.fail(importId, "Failed while starting: the import could not be scheduled.");
             throw e;
         }
-        return getImport(importId);
+        return accepted;
     }
 
     @Override

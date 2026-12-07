@@ -44,7 +44,7 @@ class BenchmarkImportDatasetPathTest {
     }
 
     private static void assertRefused(String path, String message) {
-        BenchmarkImportFacadeServiceImpl service = new BenchmarkImportFacadeServiceImpl(path, null, null, null, null);
+        BenchmarkImportFacadeServiceImpl service = new BenchmarkImportFacadeServiceImpl(path, null, null, null, null, null);
 
         assertThatThrownBy(service::startImport)
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400))

@@ -176,9 +176,10 @@ import and `status` `RUNNING`; the import runs in the background, and `GET` read
 `finishedAt` (null while it runs).
 
 - **The release check.** The release's `release_manifest.json` must match the SHA-256 in its
-  `release_manifest.sha256`, and every file the manifest lists must match its hash; a file under the
-  corpora that the manifest does not list, a document the chunk index does not know, and a case the
-  evaluation cannot store are refused too. A refusal is `400` with the message
+  `release_manifest.sha256`, and each file the import reads (the documents, the chunk index, and the case
+  file) must match the hash the manifest lists for it; a file under the corpora that the manifest does not
+  list, a document the chunk index does not know, a document whose front matter has no `doc_id` or another
+  than the chunk index gives it, and a case the evaluation cannot store are refused too. A refusal is `400` with the message
   `The benchmark release cannot be imported: <what and where>.`, and nothing is recorded.
 - **What it creates.** One dataset per release id, and one knowledge base per corpus, named
   `<release id> · <corpus>`, which shows in the knowledge-base list like any other. Each document goes
@@ -194,7 +195,8 @@ import and `status` `RUNNING`; the import runs in the background, and `GET` read
 - **Failure and resuming.** When a step fails, the import is `FAILED` with a `reason` naming the step,
   and what it finished stays. Importing the same release again continues from there; importing a
   completed release again adds nothing. An import still `RUNNING` when the backend stopped is marked
-  `FAILED` by the next `POST`.
+  `FAILED` by the next `POST`. So only one backend may run imports against a database: a `POST` to a
+  second one would mark the first one's import `FAILED`.
 
 | `code` | When                                                                                         |
 |--------|----------------------------------------------------------------------------------------------|

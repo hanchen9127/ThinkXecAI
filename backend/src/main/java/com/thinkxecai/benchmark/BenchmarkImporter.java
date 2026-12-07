@@ -189,7 +189,7 @@ public class BenchmarkImporter {
         return dataset.getReleaseId();
     }
 
-    static String json(Object value) {
+    private static String json(Object value) {
         try {
             return JSON.writeValueAsString(value);
         } catch (JsonProcessingException e) {

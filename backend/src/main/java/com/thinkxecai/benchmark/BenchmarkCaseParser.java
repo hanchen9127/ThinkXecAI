@@ -18,12 +18,12 @@ import java.util.Set;
  */
 public final class BenchmarkCaseParser {
 
-    static final Set<String> QUESTION_TYPES = Set.of("SIMPLE_RETRIEVAL", "MULTI_DOCUMENT", "MULTI_HOP",
+    private static final Set<String> QUESTION_TYPES = Set.of("SIMPLE_RETRIEVAL", "MULTI_DOCUMENT", "MULTI_HOP",
             "TEMPORAL_VERSIONED", "TOOL_USE_DIAGNOSTIC", "MULTI_SOURCE");
-    static final Set<String> SPLITS = Set.of("DEV", "TEST");
+    private static final Set<String> SPLITS = Set.of("DEV", "TEST");
 
     /** The conversation mode of a question asked once, with every fact given: such a case has no script. */
-    static final String SINGLE_TURN = "single_turn_complete";
+    private static final String SINGLE_TURN = "single_turn_complete";
 
     private static final String DOCUMENT_EVIDENCE = "doc:";
     private static final ObjectMapper JSON = new ObjectMapper();

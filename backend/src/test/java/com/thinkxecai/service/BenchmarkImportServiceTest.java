@@ -2,6 +2,8 @@ package com.thinkxecai.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thinkxecai.benchmark.BenchmarkCase;
+import com.thinkxecai.benchmark.BenchmarkCaseParser;
 import com.thinkxecai.benchmark.BenchmarkFixture;
 import com.thinkxecai.benchmark.EvidenceAligner.Reason;
 import com.thinkxecai.exception.BizException;
@@ -61,6 +63,8 @@ class BenchmarkImportServiceTest extends ServiceTestSupport {
     private static final Path STORAGE = createDirectory("thinkxecai-benchmark-storage-");
     private static final String RELEASE_ID = BenchmarkFixture.RELEASE_ID;
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String CASES = "benchmark/resolved/resolved_blueprints.jsonl";
+    private static final String CHUNK_INDEX = "data/index/knowledge_chunks.jsonl";
 
     @Autowired
     private BenchmarkImportFacadeService service;
@@ -211,12 +215,75 @@ class BenchmarkImportServiceTest extends ServiceTestSupport {
                 String.class, RELEASE_ID)).hasSize(6).doesNotContain("FX-Q-007", "FX-Q-008");
     }
 
+    // Scenario: A case keeps its fields
+    @Test
+    void eachCaseIsStoredWithEveryFieldItWasReadWith() throws IOException {
+        awaitFinished(service.startImport());
+
+        List<String> records = Files.readAllLines(RELEASE.resolve(CASES), StandardCharsets.UTF_8).stream()
+                .filter(line -> !line.isBlank()).toList();
+        assertThat(records).hasSize(8);
+        for (String record : records) {
+            BenchmarkCase read = BenchmarkCaseParser.parse(JSON.readTree(record));
+            Map<String, Object> row = jdbcTemplate.queryForMap("SELECT c.question, c.question_type, c.difficulty, "
+                    + "c.split, c.as_of, c.api_version_context, c.reference_answer, "
+                    + "c.required_assertions::text AS required_assertions, c.negative_assertions::text AS negative_assertions, "
+                    + "c.required_tools::text AS required_tools, c.expected_hops::text AS expected_hops, "
+                    + "c.forbidden_shortcuts::text AS forbidden_shortcuts, c.conversation::text AS conversation, "
+                    + "c.source, c.source_record::text AS source_record FROM eval_case c "
+                    + "JOIN eval_dataset d ON d.id = c.dataset_id WHERE d.release_id = ? AND c.external_id = ?",
+                    RELEASE_ID, read.externalId());
+
+            assertThat(row.get("question")).as(read.externalId()).isEqualTo(read.question());
+            assertThat(row.get("question_type")).as(read.externalId()).isEqualTo(read.questionType());
+            assertThat(row.get("difficulty")).as(read.externalId()).isEqualTo(read.difficulty());
+            assertThat(row.get("split")).as(read.externalId()).isEqualTo(read.split());
+            assertThat(((java.sql.Timestamp) row.get("as_of")).toInstant()).as(read.externalId())
+                    .isEqualTo(read.asOf().toInstant());
+            assertThat(row.get("api_version_context")).as(read.externalId()).isEqualTo(read.apiVersionContext());
+            assertThat(row.get("reference_answer")).as(read.externalId()).isEqualTo(read.referenceAnswer());
+            assertSameJson(row, "required_assertions", read.requiredAssertions());
+            assertSameJson(row, "negative_assertions", read.negativeAssertions());
+            assertSameJson(row, "required_tools", read.requiredTools());
+            assertSameJson(row, "expected_hops", read.expectedHops());
+            assertSameJson(row, "forbidden_shortcuts", read.forbiddenShortcuts());
+            assertSameJson(row, "conversation", read.conversation());
+            assertSameJson(row, "source_record", read.sourceRecord());
+            assertThat(row.get("source")).isEqualTo("BENCHMARK");
+        }
+        // One single-turn case and one multi-turn case at least, so both shapes of conversation were compared.
+        assertThat(count("eval_case c JOIN eval_dataset d ON d.id = c.dataset_id",
+                "d.release_id = 'fixture-bench-v1' AND c.conversation IS NULL")).isPositive();
+        assertThat(count("eval_case c JOIN eval_dataset d ON d.id = c.dataset_id",
+                "d.release_id = 'fixture-bench-v1' AND c.conversation IS NOT NULL")).isPositive();
+    }
+
+    // Scenario: The report lists every unaligned piece (evidence in a document the release does not hold)
+    @Test
+    void evidenceInADocumentThatWasNotImportedIsReportedSo() throws IOException {
+        // The chunk index now places a piece FX-Q-008 cites in a document the release does not hold.
+        Path index = RELEASE.resolve(CHUNK_INDEX);
+        String row = JSON.writeValueAsString(Map.of("evidence_id", "doc:FX-DOC-010#c009", "doc_id", "FX-DOC-099",
+                "source_path", "data/knowledge/tickets/FX-DOC-099_closed_ticket.md", "section", "Closed",
+                "tool", "search_tickets"));
+        String text = Files.readString(index, StandardCharsets.UTF_8);
+        Files.writeString(index, text + (text.endsWith("\n") ? "" : "\n") + row + "\n", StandardCharsets.UTF_8);
+        BenchmarkFixture.rehash(RELEASE);
+
+        BenchmarkImportVO done = awaitFinished(service.startImport());
+
+        assertThat(done.getStatus()).isEqualTo(Status.COMPLETED);
+        assertThat(done.getReport().getUnaligned()).contains(
+                new UnalignedEvidenceVO("FX-Q-008", "doc:FX-DOC-010#c009", Reason.DOCUMENT_NOT_IMPORTED));
+    }
+
     // Scenario: A document the upload refuses fails the import
     @Test
     void aDocumentTheUploadRefusesFailsTheImportNamingIt() throws IOException {
+        // No heading left: the release's checks pass, but the upload needs one to make a section.
         Path document = RELEASE.resolve("data/knowledge/tickets/FX-DOC-010_ticket_station_full.md");
         Files.writeString(document, Files.readString(document, StandardCharsets.UTF_8)
-                .replace("doc_type: support_case", "doc_type: [support_case"), StandardCharsets.UTF_8);
+                .replaceAll("(?m)^#+ ", ""), StandardCharsets.UTF_8);
         BenchmarkFixture.rehash(RELEASE);
 
         BenchmarkImportVO done = awaitFinished(service.startImport());
@@ -224,7 +291,7 @@ class BenchmarkImportServiceTest extends ServiceTestSupport {
         assertThat(done.getStatus()).isEqualTo(Status.FAILED);
         assertThat(done.getReason()).startsWith(
                 "Failed while uploading data/knowledge/tickets/FX-DOC-010_ticket_station_full.md: ")
-                .contains("front matter");
+                .contains("has no heading with text");
         assertThat(done.getReport()).isNull();
     }
 
@@ -389,6 +456,17 @@ class BenchmarkImportServiceTest extends ServiceTestSupport {
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400))
                 .hasMessageContaining("data/knowledge/guides/FX-DOC-006_reporting_damage.md does not match");
         assertThat(sizes()).containsOnly(0);
+    }
+
+    /** The JSONB column holds the same JSON as {@code expected}, or both are null. */
+    private static void assertSameJson(Map<String, Object> row, String column, String expected) throws IOException {
+        Object stored = row.get(column);
+        if (expected == null) {
+            assertThat(stored).as(column).isNull();
+        } else {
+            assertThat(stored).as(column).isNotNull();
+            assertThat(JSON.readTree((String) stored)).as(column).isEqualTo(JSON.readTree(expected));
+        }
     }
 
     private UUID whatHappensNextChunk() {

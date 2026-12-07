@@ -4,11 +4,15 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.exception.BizException;
+import com.thinkxecai.exception.FrontMatterException;
+import com.thinkxecai.model.FrontMatter;
+import com.thinkxecai.service.MarkdownParserService;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -26,15 +30,18 @@ import java.util.stream.Stream;
 /**
  * Reads a benchmark release from its folder and checks it against its own hashes before anything is created
  * (ADR 077): the one release manifest must match its checksum file, and every file the import reads (each corpus
- * document, the chunk index, the case file) must match the SHA-256 the manifest lists for its path. No hash is
- * pinned here. Any problem is a {@code 400} naming the file by its path in the release, never an absolute path.
+ * document, the chunk index, the case file) must match the SHA-256 the manifest lists for its path, and each
+ * document's front matter must carry the {@code doc_id} the chunk index gives it, the id the upload stores it under.
+ * No hash is pinned here. Any problem is a {@code 400} naming the file by its path in the release, never an
+ * absolute path.
  */
 public final class ReleaseReader {
 
-    static final String RELEASES = "data/releases";
-    static final String MANIFEST = "release_manifest.json";
-    static final String CHECKSUM = "release_manifest.sha256";
-    static final String KNOWLEDGE = "data/knowledge/";
+    private static final String RELEASES = "data/releases";
+    private static final String MANIFEST = "release_manifest.json";
+    private static final String CHECKSUM = "release_manifest.sha256";
+    private static final String KNOWLEDGE = "data/knowledge/";
+    // Package-private for the tests.
     static final String CHUNK_INDEX = "data/index/knowledge_chunks.jsonl";
     static final String CASES = "benchmark/resolved/resolved_blueprints.jsonl";
 
@@ -43,7 +50,8 @@ public final class ReleaseReader {
     private ReleaseReader() {
     }
 
-    public static Release read(Path root) {
+    /** Reads the release under {@code root}; {@code markdown} reads each document's front matter as the upload does. */
+    public static Release read(Path root, MarkdownParserService markdown) {
         Path base = root.toAbsolutePath().normalize();
         String manifestPath = findManifest(base);
         byte[] manifestBytes = bytes(base, manifestPath);
@@ -72,8 +80,10 @@ public final class ReleaseReader {
         for (String path : documentPaths) {
             byte[] content = checked(base, path, listed);
             String[] parts = path.split("/");
+            String docId = docId(path, chunkIndex);
+            checkFrontMatterDocId(path, content, docId, markdown);
             byCorpus.computeIfAbsent(parts[2], corpus -> new ArrayList<>())
-                    .add(new Release.Document(path, docId(path, chunkIndex), parts[3], content));
+                    .add(new Release.Document(path, docId, parts[3], content));
         }
         List<Release.Corpus> corpora = new ArrayList<>();
         byCorpus.forEach((corpus, documents) ->
@@ -83,7 +93,7 @@ public final class ReleaseReader {
                 cases(checked(base, CASES, listed)));
     }
 
-    public static String sha256(byte[] bytes) {
+    private static String sha256(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException e) {
@@ -148,12 +158,50 @@ public final class ReleaseReader {
         }
     }
 
-    /** {@code data/knowledge/<corpus>/<file>.md}, with no {@code .} or {@code ..} step that could leave the folder. */
+    /**
+     * {@code data/knowledge/<corpus>/<file>.md}, with no step that could leave the folder or that a file system reads
+     * differently: no {@code .} or {@code ..}, no backslash (a separator on Windows), no colon (a drive or stream on
+     * Windows), no control character, and nothing this platform's paths refuse.
+     */
     private static boolean isCorpusDocument(String path) {
         String[] parts = path.split("/", -1);
-        return path.startsWith(KNOWLEDGE) && parts.length == 4
-                && !Set.of("", ".", "..").contains(parts[2]) && !Set.of("", ".", "..").contains(parts[3])
+        return path.startsWith(KNOWLEDGE) && parts.length == 4 && isPlainName(parts[2]) && isPlainName(parts[3])
                 && path.toLowerCase(Locale.ROOT).endsWith(".md");
+    }
+
+    private static boolean isPlainName(String name) {
+        if (Set.of("", ".", "..").contains(name)
+                || name.chars().anyMatch(c -> c == '\\' || c == ':' || c < 0x20 || c == 0x7f)) {
+            return false;
+        }
+        try {
+            Path.of(name);
+            return true;
+        } catch (InvalidPathException e) {
+            return false;
+        }
+    }
+
+    /**
+     * The upload stores a document under its front matter's {@code doc_id}, and a later import finds it by the chunk
+     * index's: the two must be the same, or a resumed import would upload the document again (ADR 077).
+     */
+    private static void checkFrontMatterDocId(String path, byte[] content, String docId, MarkdownParserService markdown) {
+        FrontMatter frontMatter;
+        try {
+            frontMatter = markdown.parse(new String(content, StandardCharsets.UTF_8)).frontMatter();
+        } catch (FrontMatterException e) {
+            throw refused(path + ": " + e.getMessage());
+        } catch (StackOverflowError e) {
+            throw refused(path + " is nested too deeply to read");
+        }
+        String own = frontMatter == null ? null : frontMatter.docId();
+        if (own == null) {
+            throw refused(path + " has no doc_id in its front matter");
+        }
+        if (!own.equals(docId)) {
+            throw refused(path + " has doc_id " + own + " in its front matter, but " + CHUNK_INDEX + " gives it " + docId);
+        }
     }
 
     /** The file's bytes, after checking it exists, is listed, and matches its listed hash. */

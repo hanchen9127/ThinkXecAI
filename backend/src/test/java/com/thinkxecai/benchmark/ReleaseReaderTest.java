@@ -1,9 +1,12 @@
 package com.thinkxecai.benchmark;
 
 import com.thinkxecai.exception.BizException;
+import com.thinkxecai.service.impl.MarkdownParserServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +20,7 @@ import static org.assertj.core.api.Assertions.tuple;
 class ReleaseReaderTest {
 
     private static final String DOCUMENT = "data/knowledge/guides/FX-DOC-006_reporting_damage.md";
+    private static final MarkdownParserServiceImpl MARKDOWN = new MarkdownParserServiceImpl();
 
     @TempDir
     private Path temp;
@@ -30,7 +34,7 @@ class ReleaseReaderTest {
 
     @Test
     void anIntactReleaseIsRead() throws IOException {
-        Release read = ReleaseReader.read(release);
+        Release read = ReleaseReader.read(release, MARKDOWN);
 
         assertThat(read.releaseId()).isEqualTo(BenchmarkFixture.RELEASE_ID);
         assertThat(read.manifestSha256())
@@ -117,7 +121,7 @@ class ReleaseReaderTest {
         Files.createDirectories(other);
         Files.copy(release.resolve(BenchmarkFixture.MANIFEST), other.resolve("release_manifest.json"));
 
-        assertThatThrownBy(() -> ReleaseReader.read(release)).isInstanceOf(BizException.class)
+        assertThatThrownBy(() -> ReleaseReader.read(release, MARKDOWN)).isInstanceOf(BizException.class)
                 .hasMessageContaining("more than one release_manifest.json under data/releases");
     }
 
@@ -157,6 +161,42 @@ class ReleaseReaderTest {
         assertRefused(ReleaseReader.CHUNK_INDEX + " line 1: source_path is not a corpus document");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"..\\\\..\\\\", "C:", "x\\u0001", "x\\u007f"}) // as JSON text: ..\..\ , C: , control characters
+    void aSourcePathAFileSystemCouldReadOutsideTheCorporaIsRefused(String step) throws IOException {
+        Path index = release.resolve(ReleaseReader.CHUNK_INDEX);
+        Files.writeString(index, Files.readString(index, StandardCharsets.UTF_8).replace(
+                "\"source_path\": \"data/knowledge/policies/", "\"source_path\": \"data/knowledge/policies/" + step),
+                StandardCharsets.UTF_8);
+        BenchmarkFixture.rehash(release);
+
+        assertRefused(ReleaseReader.CHUNK_INDEX + " line 1: source_path is not a corpus document");
+    }
+
+    @Test
+    void aDocumentWithoutADocIdInItsFrontMatterIsRefused() throws IOException {
+        replaceInDocument("doc_id: FX-DOC-006\n", "");
+
+        assertRefused(DOCUMENT + " has no doc_id in its front matter");
+    }
+
+    @Test
+    void aDocumentWhoseFrontMatterDocIdDiffersFromTheChunkIndexIsRefused() throws IOException {
+        replaceInDocument("doc_id: FX-DOC-006\n", "doc_id: FX-DOC-066\n");
+
+        assertRefused(DOCUMENT + " has doc_id FX-DOC-066 in its front matter, but " + ReleaseReader.CHUNK_INDEX
+                + " gives it FX-DOC-006");
+    }
+
+    @Test
+    void aDocumentWhoseFrontMatterCannotBeReadIsRefusedNamingIt() throws IOException {
+        replaceInDocument("doc_type: guide", "doc_type: [guide");
+
+        assertThatThrownBy(() -> ReleaseReader.read(release, MARKDOWN))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400))
+                .hasMessageStartingWith("The benchmark release cannot be imported: " + DOCUMENT + ": front matter");
+    }
+
     @Test
     void aDocumentTheChunkIndexDoesNotKnowIsRefused() throws IOException {
         Files.writeString(release.resolve("data/knowledge/guides/FX-DOC-099_extra.md"), "# Extra\n\nText.\n");
@@ -177,7 +217,7 @@ class ReleaseReaderTest {
     }
 
     private void assertRefused(String detail) {
-        assertThatThrownBy(() -> ReleaseReader.read(release))
+        assertThatThrownBy(() -> ReleaseReader.read(release, MARKDOWN))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400))
                 .hasMessage("The benchmark release cannot be imported: " + detail + ".");
     }
@@ -185,6 +225,14 @@ class ReleaseReaderTest {
     private void append(String path, String text) throws IOException {
         Path file = release.resolve(path);
         Files.writeString(file, Files.readString(file, StandardCharsets.UTF_8) + text, StandardCharsets.UTF_8);
+    }
+
+    private void replaceInDocument(String from, String to) throws IOException {
+        Path document = release.resolve(DOCUMENT);
+        String text = Files.readString(document, StandardCharsets.UTF_8);
+        assertThat(text).contains(from);
+        Files.writeString(document, text.replace(from, to), StandardCharsets.UTF_8);
+        BenchmarkFixture.rehash(release);
     }
 
     private void replaceInCases(String from, String to) throws IOException {
