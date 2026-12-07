@@ -29,6 +29,7 @@ endpoints.
 |-----------------------------|-----------------------------------------------------------------------------------------------|
 | `THINKXECAI_GEMINI_API_KEY` | Gemini API key (`gemini-3.8-flash`). Without it the backend still starts, and an agent set to Gemini answers that its model is not available. |
 | `THINKXECAI_RUN_CLOCK_ZONE` | The zone each run's time is read in, as a zone id such as `Australia/Sydney`. Empty means the backend machine's zone. An invalid zone stops the backend at startup. |
+| `THINKXECAI_DATASET_PATH`   | The folder of a benchmark release, the one holding `data/` and `benchmark/` (ADR 077). Read only when a benchmark import starts; empty means an import is refused by name. The backend only reads it. |
 
 Set `THINKXECAI_RUN_CLOCK_ZONE` when running in Docker: the backend container runs in UTC, so without it
 "today" can be a day off from yours.
@@ -111,6 +112,11 @@ the same ports.
 - The app containers do not come back by themselves after Docker or the machine restarts (PostgreSQL
   does): run the command again.
 - A plain `docker compose up -d` starts only PostgreSQL.
+
+In Docker, the folder `THINKXECAI_DATASET_PATH` names on your machine is mounted read-only into the
+backend container at `/dataset`, and the container's variable is set to `/dataset`. When it is not set,
+an empty placeholder folder is mounted and the container's variable is empty, so an import is refused as
+on the host. After changing it, run the start command again.
 
 On Linux, two more things are needed, which Docker Desktop handles elsewhere:
 

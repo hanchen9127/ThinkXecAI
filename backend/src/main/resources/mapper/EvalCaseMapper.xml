@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.thinkxecai.mapper.EvalCaseMapper">
+
+    <sql id="columns">
+        id, dataset_id, external_id, question, question_type, difficulty, split, as_of, api_version_context,
+        reference_answer, required_assertions, negative_assertions, expected_evidence, required_tools, expected_hops,
+        forbidden_shortcuts, conversation, alignment_status, status, source, source_record, created_at
+    </sql>
+
+    <!--
+        JSONB parameters arrive as text and are cast with ::jsonb. ON CONFLICT on the (dataset_id, external_id)
+        unique key leaves an existing case as it is, so a resumed import adds only the missing ones; RETURNING
+        then gives no row and the generated keys stay unset.
+    -->
+    <insert id="insertIfAbsent" useGeneratedKeys="true" keyProperty="id,createdAt" keyColumn="id,created_at">
+        INSERT INTO eval_case (dataset_id, external_id, question, question_type, difficulty, split, as_of,
+                               api_version_context, reference_answer, required_assertions, negative_assertions,
+                               expected_evidence, required_tools, expected_hops, forbidden_shortcuts, conversation,
+                               alignment_status, source, source_record)
+        VALUES (#{datasetId}, #{externalId}, #{question}, #{questionType}, #{difficulty}, #{split}, #{asOf},
+                #{apiVersionContext}, #{referenceAnswer}, #{requiredAssertions}::jsonb, #{negativeAssertions}::jsonb,
+                #{expectedEvidence}::jsonb, #{requiredTools}::jsonb, #{expectedHops}::jsonb,
+                #{forbiddenShortcuts}::jsonb, #{conversation}::jsonb, #{alignmentStatus}, #{source},
+                #{sourceRecord}::jsonb)
+        ON CONFLICT (dataset_id, external_id) DO NOTHING
+    </insert>
+
+    <select id="listByDatasetId" resultType="com.thinkxecai.model.entity.EvalCaseEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_case
+        WHERE dataset_id = #{datasetId}
+        ORDER BY external_id
+    </select>
+
+    <update id="updateAlignment">
+        UPDATE eval_case
+        SET expected_evidence = #{expectedEvidence}::jsonb, alignment_status = #{alignmentStatus}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.converter.DocumentConverter;
 import com.thinkxecai.exception.BizException;
-import com.thinkxecai.exception.FrontMatterException;
+import com.thinkxecai.exception.UnreadableMarkdownException;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.mapper.DocumentMapper;
 import com.thinkxecai.mapper.KnowledgeBaseMapper;
@@ -204,15 +204,13 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
     }
 
     /**
-     * flexmark parses nested blocks recursively: about 10,000 nested list markers (20 KB) overflow the stack.
-     * Front matter that cannot be accepted is refused like the other checks, before the embedding call (ADR 075).
+     * A document nested too deeply to read, or whose front matter cannot be accepted, is refused like the other
+     * checks, before the embedding call (ADR 075).
      */
     private ParsedMarkdown parse(String text) {
         try {
             return markdownParserService.parse(text);
-        } catch (StackOverflowError e) {
-            throw new BizException(400, "file: is nested too deeply to read");
-        } catch (FrontMatterException e) {
+        } catch (UnreadableMarkdownException e) {
             throw new BizException(400, "file: " + e.getMessage());
         }
     }

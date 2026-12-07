@@ -1,0 +1,25 @@
+package com.thinkxecai.mapper;
+
+import com.thinkxecai.model.entity.EvalCaseEntity;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
+import java.util.UUID;
+
+/** SQL lives in resources/mapper/EvalCaseMapper.xml. Evaluation cases (V8, ADR 077). */
+public interface EvalCaseMapper {
+
+    /**
+     * Inserts the case unless its dataset already has one with the same external id; returns 1 when inserted,
+     * 0 when it was already there (a resumed import). Fills in the generated id and createdAt when inserted.
+     */
+    int insertIfAbsent(EvalCaseEntity entity);
+
+    /** A dataset's cases, by external id. */
+    List<EvalCaseEntity> listByDatasetId(@Param("datasetId") UUID datasetId);
+
+    /** Stores a case's aligned evidence and its alignment status. */
+    int updateAlignment(@Param("id") UUID id, @Param("expectedEvidence") String expectedEvidence,
+                        @Param("alignmentStatus") String alignmentStatus);
+
+}

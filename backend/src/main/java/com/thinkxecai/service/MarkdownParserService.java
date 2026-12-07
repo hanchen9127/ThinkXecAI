@@ -14,7 +14,8 @@ public interface MarkdownParserService {
      * The front matter (null without one or with an empty block) and the sections in document order (empty when
      * the document has no heading with text).
      *
-     * @throws com.thinkxecai.exception.FrontMatterException when the front matter cannot be accepted
+     * @throws com.thinkxecai.exception.UnreadableMarkdownException when the document is nested too deeply to read,
+     *         or its front matter cannot be accepted ({@link com.thinkxecai.exception.FrontMatterException})
      */
     ParsedMarkdown parse(String markdown);
 

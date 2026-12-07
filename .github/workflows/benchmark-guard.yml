@@ -1,0 +1,32 @@
+name: benchmark-guard
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  no-benchmark-ids:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The benchmark is read from a local path and never committed (ADR 077). Its document and question ids
+      # are written only here, and this file is outside the folders searched. The project's fixture uses ids
+      # of its own format, so any match is benchmark content; the log names its file and line.
+      - name: No benchmark ids in committed files
+        run: |
+          if git grep -nE 'KB-(BR|API|TS|REL|CASE)-[0-9]{3}|FP-BM-' -- backend ui db docs/adr; then
+            echo "::error::Benchmark ids found in committed files (listed above); benchmark content must stay out of the repository."
+            exit 1
+          fi

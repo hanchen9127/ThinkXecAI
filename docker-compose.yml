@@ -53,6 +53,9 @@ services:
       THINKXECAI_MAIL_ALLOWED_RECIPIENTS: ${THINKXECAI_MAIL_ALLOWED_RECIPIENTS:-}
       # The run clock's zone (ADR 073). The container itself runs in UTC, so set it in .env for local dates.
       THINKXECAI_RUN_CLOCK_ZONE: ${THINKXECAI_RUN_CLOCK_ZONE:-}
+      # The benchmark import (ADR 077) reads the release mounted below: /dataset when THINKXECAI_DATASET_PATH is
+      # set, empty otherwise, so the import is refused by name as on the host.
+      THINKXECAI_DATASET_PATH: ${THINKXECAI_DATASET_PATH:+/dataset}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -60,6 +63,8 @@ services:
     volumes:
       # The same files as a backend run on the host, which shares this database.
       - ./backend/data:/app/data
+      # The benchmark release, read-only; without THINKXECAI_DATASET_PATH an empty placeholder folder is mounted.
+      - ${THINKXECAI_DATASET_PATH:-./backend/no-dataset}:/dataset:ro
     healthcheck:
       # The image has no curl; the Host check needs a Host of localhost.
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '^ok' <&3"]

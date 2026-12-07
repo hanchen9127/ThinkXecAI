@@ -51,7 +51,9 @@ class OpenApiExportTest {
             Map.entry("/api/documents/upload", List.of("post")),
             Map.entry("/api/tools", List.of("get")),
             Map.entry("/api/rag-modes", List.of("get")),
-            Map.entry("/api/retrieval-log/session/{sessionId}", List.of("get"))));
+            Map.entry("/api/retrieval-log/session/{sessionId}", List.of("get")),
+            Map.entry("/api/benchmark/import", List.of("post")),
+            Map.entry("/api/benchmark/import/{importId}", List.of("get"))));
 
     @Autowired
     private MockMvc mockMvc;
@@ -129,6 +131,24 @@ class OpenApiExportTest {
         JsonNode chunk = schema("RetrievedChunkVO");
         assertThat(names(chunk.get("required"))).containsExactlyInAnyOrder("chunkId", "documentId", "kbId", "title",
                 "content", "documentName", "kbName", "rank", "provenance");
+        // The benchmark import (ADR 077): every field present; only what a running or failed import lacks is null.
+        JsonNode benchmarkImport = schema("BenchmarkImportVO");
+        assertThat(names(benchmarkImport.get("required"))).containsExactlyInAnyOrder("id", "releaseId", "datasetId",
+                "status", "reason", "report", "startedAt", "finishedAt");
+        assertThat(names(benchmarkImport.at("/properties/status/enum"))).containsExactly("RUNNING", "COMPLETED", "FAILED");
+        assertThat(names(benchmarkImport.at("/properties/releaseId/type"))).containsExactly("string");
+        assertThat(names(benchmarkImport.at("/properties/datasetId/type"))).containsExactly("string", "null");
+        assertThat(names(benchmarkImport.at("/properties/reason/type"))).containsExactly("string", "null");
+        assertThat(names(benchmarkImport.at("/properties/finishedAt/type"))).containsExactly("string", "null");
+        assertThat(benchmarkImport.at("/properties/report/oneOf/0/$ref").asText())
+                .isEqualTo("#/components/schemas/BenchmarkImportReportVO");
+        assertThat(names(schema("BenchmarkImportReportVO").get("required"))).containsExactlyInAnyOrder("knowledgeBases",
+                "documents", "cases", "alignedCases", "partialCases", "unaligned");
+        JsonNode unaligned = schema("UnalignedEvidenceVO");
+        assertThat(names(unaligned.get("required"))).containsExactlyInAnyOrder("caseId", "evidenceId", "reason");
+        assertThat(names(unaligned.at("/properties/reason/enum"))).containsExactly("NOT_IN_CHUNK_INDEX",
+                "DOCUMENT_NOT_IMPORTED", "NO_CHUNK_WITH_HEADING", "SEVERAL_CHUNKS_WITH_HEADING");
+
         JsonNode provenance = schema("ProvenanceVO");
         assertThat(names(provenance.get("required"))).containsExactlyInAnyOrder("denseRank", "keywordRank",
                 "fusedScore", "rerankScore");

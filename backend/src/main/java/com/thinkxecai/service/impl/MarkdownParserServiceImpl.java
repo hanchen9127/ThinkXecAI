@@ -1,5 +1,6 @@
 package com.thinkxecai.service.impl;
 
+import com.thinkxecai.exception.UnreadableMarkdownException;
 import com.thinkxecai.model.FrontMatter;
 import com.thinkxecai.model.MarkdownSection;
 import com.thinkxecai.model.ParsedMarkdown;
@@ -39,9 +40,17 @@ public class MarkdownParserServiceImpl implements MarkdownParserService {
     private final Parser parser = Parser.builder(
             new MutableDataSet().set(Parser.EXTENSIONS, List.of(YamlFrontMatterExtension.create()))).build();
 
+    /** flexmark parses nested blocks recursively: about 10,000 nested list markers (20 KB) overflow the stack. */
     @Override
     public ParsedMarkdown parse(String markdown) {
-        String text = normalize(markdown);
+        try {
+            return parseNormalized(normalize(markdown));
+        } catch (StackOverflowError e) {
+            throw new UnreadableMarkdownException("is nested too deeply to read");
+        }
+    }
+
+    private ParsedMarkdown parseNormalized(String text) {
         FrontMatter frontMatter = null;
         List<Heading> headings = new ArrayList<>();
         for (Node node = parser.parse(text).getFirstChild(); node != null; node = node.getNext()) {

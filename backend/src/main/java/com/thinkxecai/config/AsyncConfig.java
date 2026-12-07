@@ -22,4 +22,19 @@ public class AsyncConfig {
         return executor;
     }
 
+    /**
+     * Runs benchmark imports (ADR 077), one at a time, on a thread of their own: an import embeds every document of a
+     * release and takes minutes, which must not hold a thread that agent runs use.
+     */
+    @Bean(name = "benchmarkImportExecutor")
+    public Executor benchmarkImportExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(1);
+        executor.setThreadNamePrefix("benchmark-import-");
+        executor.initialize();
+        return executor;
+    }
+
 }

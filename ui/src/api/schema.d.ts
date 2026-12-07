@@ -36,6 +36,38 @@ export interface paths {
         patch: operations["updateAgent"];
         trace?: never;
     };
+    "/api/benchmark/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startBenchmarkImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/benchmark/import/{importId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getBenchmarkImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat-messages": {
         parameters: {
             query?: never;
@@ -318,6 +350,12 @@ export interface components {
             data: components["schemas"]["AgentVO"];
             message: string;
         };
+        ApiResponseBenchmarkImportVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["BenchmarkImportVO"];
+            message: string;
+        };
         ApiResponseBoolean: {
             /** Format: int32 */
             code: number;
@@ -401,6 +439,32 @@ export interface components {
             code: number;
             data: unknown;
             message: string;
+        };
+        BenchmarkImportReportVO: {
+            /** Format: int32 */
+            alignedCases: number;
+            /** Format: int32 */
+            cases: number;
+            /** Format: int32 */
+            documents: number;
+            /** Format: int32 */
+            knowledgeBases: number;
+            /** Format: int32 */
+            partialCases: number;
+            unaligned: components["schemas"]["UnalignedEvidenceVO"][];
+        };
+        BenchmarkImportVO: {
+            datasetId: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            id: string;
+            reason: string | null;
+            releaseId: string;
+            report: components["schemas"]["BenchmarkImportReportVO"] | null;
+            /** Format: date-time */
+            startedAt: string;
+            /** @enum {string} */
+            status: "RUNNING" | "COMPLETED" | "FAILED";
         };
         ChatMessageMetadata: {
             toolCalls?: components["schemas"]["ToolCallMetadata"][];
@@ -579,6 +643,12 @@ export interface components {
             /** @enum {string} */
             type: "FIXED" | "OPTIONAL";
         };
+        UnalignedEvidenceVO: {
+            caseId: string;
+            evidenceId: string;
+            /** @enum {string} */
+            reason: "NOT_IN_CHUNK_INDEX" | "DOCUMENT_NOT_IMPORTED" | "NO_CHUNK_WITH_HEADING" | "SEVERAL_CHUNKS_WITH_HEADING";
+        };
         UpdateAgentRequest: {
             allowedKbs?: string[];
             allowedTools?: string[];
@@ -703,6 +773,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseAgentVO"];
+                };
+            };
+        };
+    };
+    startBenchmarkImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBenchmarkImportVO"];
+                };
+            };
+        };
+    };
+    getBenchmarkImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                importId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBenchmarkImportVO"];
                 };
             };
         };
