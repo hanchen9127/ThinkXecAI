@@ -132,7 +132,7 @@ imported as knowledge bases and evaluation cases. The decisions are ADR 068–07
 
 ### Quality
 
-- 947 backend tests and 398 frontend tests; the benchmark import is tested on a small release written
+- 950 backend tests and 398 frontend tests; the benchmark import is tested on a small release written
   for the project, in the benchmark's file layout. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
   each reply's usage.

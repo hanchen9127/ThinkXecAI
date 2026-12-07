@@ -174,6 +174,38 @@ class ReleaseReaderTest {
         assertRefused(ReleaseReader.CHUNK_INDEX + " line 1: source_path is not a corpus document");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"policies ", "policies."})
+    void aCorpusNameEndingInASpaceOrADotIsRefused(String corpus) throws IOException {
+        Path index = release.resolve(ReleaseReader.CHUNK_INDEX);
+        Files.writeString(index, Files.readString(index, StandardCharsets.UTF_8).replace(
+                "\"source_path\": \"data/knowledge/policies/", "\"source_path\": \"data/knowledge/" + corpus + "/"),
+                StandardCharsets.UTF_8);
+        BenchmarkFixture.rehash(release);
+
+        assertRefused(ReleaseReader.CHUNK_INDEX + " line 1: source_path is not a corpus document");
+    }
+
+    @Test
+    void theSameDocIdInTwoCorporaIsAccepted() throws IOException {
+        // Each corpus is its own knowledge base: tickets' FX-DOC-010 becomes FX-DOC-005, an id guides also has.
+        Path index = release.resolve(ReleaseReader.CHUNK_INDEX);
+        Files.writeString(index, Files.readString(index, StandardCharsets.UTF_8)
+                .replace("\"doc_id\": \"FX-DOC-010\"", "\"doc_id\": \"FX-DOC-005\""), StandardCharsets.UTF_8);
+        Path ticket = release.resolve("data/knowledge/tickets/FX-DOC-010_ticket_station_full.md");
+        Files.writeString(ticket, Files.readString(ticket, StandardCharsets.UTF_8)
+                .replace("doc_id: FX-DOC-010\n", "doc_id: FX-DOC-005\n"), StandardCharsets.UTF_8);
+        BenchmarkFixture.rehash(release);
+
+        Release read = ReleaseReader.read(release, MARKDOWN);
+
+        assertThat(read.corpora()).flatExtracting(Release.Corpus::documents)
+                .filteredOn(document -> document.docId().equals("FX-DOC-005"))
+                .extracting(Release.Document::path)
+                .containsExactly("data/knowledge/guides/FX-DOC-005_unlocking_a_bike.md",
+                        "data/knowledge/tickets/FX-DOC-010_ticket_station_full.md");
+    }
+
     @Test
     void aDocumentWithoutADocIdInItsFrontMatterIsRefused() throws IOException {
         replaceInDocument("doc_id: FX-DOC-006\n", "");

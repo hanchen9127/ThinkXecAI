@@ -167,9 +167,9 @@ public final class ReleaseReader {
 
     /**
      * {@code data/knowledge/<corpus>/<file>.md}, with no step that could leave the folder or that a file system reads
-     * differently: no {@code .} or {@code ..}, no backslash (a separator on Windows), no colon (a drive or stream on
-     * Windows), no other character Windows refuses in a name, and no control character. The same rule on every
-     * platform, so a release that imports on one imports on all.
+     * differently: no {@code .} or {@code ..}, no name ending in a dot or a space, no backslash (a separator on
+     * Windows), no colon (a drive or stream on Windows), no other character Windows refuses in a name, and no
+     * control character. The same rule on every platform, so a release that imports on one imports on all.
      */
     private static boolean isCorpusDocument(String path) {
         String[] parts = path.split("/", -1);
@@ -178,7 +178,8 @@ public final class ReleaseReader {
     }
 
     private static boolean isPlainName(String name) {
-        return !Set.of("", ".", "..").contains(name)
+        // "." and ".." end with a dot; Windows drops a trailing dot or space, and Java refuses a trailing space there.
+        return !name.isEmpty() && !name.endsWith(".") && !name.endsWith(" ")
                 && name.chars().noneMatch(c -> NOT_IN_A_NAME.indexOf(c) >= 0 || c < 0x20 || c == 0x7f);
     }
 
