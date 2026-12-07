@@ -162,7 +162,8 @@ class ReleaseReaderTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"..\\\\..\\\\", "C:", "x\\u0001", "x\\u007f"}) // as JSON text: ..\..\ , C: , control characters
+    // As JSON text: ..\..\ , C: , each other character Windows refuses in a name, control characters
+    @ValueSource(strings = {"..\\\\..\\\\", "C:", "x*", "x?", "x\\\"", "x<", "x>", "x|", "x\\u0001", "x\\u007f"})
     void aSourcePathAFileSystemCouldReadOutsideTheCorporaIsRefused(String step) throws IOException {
         Path index = release.resolve(ReleaseReader.CHUNK_INDEX);
         Files.writeString(index, Files.readString(index, StandardCharsets.UTF_8).replace(
@@ -195,6 +196,27 @@ class ReleaseReaderTest {
         assertThatThrownBy(() -> ReleaseReader.read(release, MARKDOWN))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400))
                 .hasMessageStartingWith("The benchmark release cannot be imported: " + DOCUMENT + ": front matter");
+    }
+
+    @Test
+    void aDocumentNestedTooDeeplyToReadIsRefusedNamingIt() throws IOException {
+        // 20,000 nested list markers overflow the parser's stack, as in the upload's own test
+        append(DOCUMENT, "- ".repeat(20_000) + "x\n");
+        BenchmarkFixture.rehash(release);
+
+        assertRefused(DOCUMENT + ": is nested too deeply to read");
+    }
+
+    @Test
+    void twoDocumentsOfACorpusWithTheSameDocIdAreRefused() throws IOException {
+        // FX-DOC-006 becomes FX-DOC-005 in its front matter and in the chunk index, so each check alone passes.
+        Path index = release.resolve(ReleaseReader.CHUNK_INDEX);
+        Files.writeString(index, Files.readString(index, StandardCharsets.UTF_8)
+                .replace("\"doc_id\": \"FX-DOC-006\"", "\"doc_id\": \"FX-DOC-005\""), StandardCharsets.UTF_8);
+        replaceInDocument("doc_id: FX-DOC-006\n", "doc_id: FX-DOC-005\n");
+
+        assertRefused("data/knowledge/guides/FX-DOC-005_unlocking_a_bike.md and " + DOCUMENT
+                + " have the same doc_id FX-DOC-005");
     }
 
     @Test

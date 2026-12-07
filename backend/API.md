@@ -179,7 +179,8 @@ import and `status` `RUNNING`; the import runs in the background, and `GET` read
   `release_manifest.sha256`, and each file the import reads (the documents, the chunk index, and the case
   file) must match the hash the manifest lists for it; a file under the corpora that the manifest does not
   list, a document the chunk index does not know, a document whose front matter has no `doc_id` or another
-  than the chunk index gives it, and a case the evaluation cannot store are refused too. A refusal is `400` with the message
+  than the chunk index gives it, two documents of a corpus with the same `doc_id`, and a case the
+  evaluation cannot store are refused too. A refusal is `400` with the message
   `The benchmark release cannot be imported: <what and where>.`, and nothing is recorded.
 - **What it creates.** One dataset per release id, and one knowledge base per corpus, named
   `<release id> · <corpus>`, which shows in the knowledge-base list like any other. Each document goes

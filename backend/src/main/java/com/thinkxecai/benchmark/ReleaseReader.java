@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.exception.BizException;
-import com.thinkxecai.exception.FrontMatterException;
+import com.thinkxecai.exception.UnreadableMarkdownException;
 import com.thinkxecai.model.FrontMatter;
 import com.thinkxecai.service.MarkdownParserService;
 
@@ -12,7 +12,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -45,6 +44,8 @@ public final class ReleaseReader {
     static final String CHUNK_INDEX = "data/index/knowledge_chunks.jsonl";
     static final String CASES = "benchmark/resolved/resolved_blueprints.jsonl";
 
+    /** Characters Windows refuses in a file name; the backslash and colon would also change what the path names. */
+    private static final String NOT_IN_A_NAME = "\\:*?\"<>|";
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private ReleaseReader() {
@@ -77,11 +78,17 @@ public final class ReleaseReader {
 
         Map<String, IndexChunk> chunkIndex = chunkIndex(checked(base, CHUNK_INDEX, listed));
         Map<String, List<Release.Document>> byCorpus = new TreeMap<>();
+        // A knowledge base holds one document per doc_id (ADR 075): a second one would never be uploaded.
+        Map<String, String> pathByCorpusDocId = new LinkedHashMap<>();
         for (String path : documentPaths) {
             byte[] content = checked(base, path, listed);
             String[] parts = path.split("/");
             String docId = docId(path, chunkIndex);
             checkFrontMatterDocId(path, content, docId, markdown);
+            String first = pathByCorpusDocId.putIfAbsent(parts[2] + "/" + docId, path);
+            if (first != null) {
+                throw refused(first + " and " + path + " have the same doc_id " + docId);
+            }
             byCorpus.computeIfAbsent(parts[2], corpus -> new ArrayList<>())
                     .add(new Release.Document(path, docId, parts[3], content));
         }
@@ -161,7 +168,8 @@ public final class ReleaseReader {
     /**
      * {@code data/knowledge/<corpus>/<file>.md}, with no step that could leave the folder or that a file system reads
      * differently: no {@code .} or {@code ..}, no backslash (a separator on Windows), no colon (a drive or stream on
-     * Windows), no control character, and nothing this platform's paths refuse.
+     * Windows), no other character Windows refuses in a name, and no control character. The same rule on every
+     * platform, so a release that imports on one imports on all.
      */
     private static boolean isCorpusDocument(String path) {
         String[] parts = path.split("/", -1);
@@ -170,16 +178,8 @@ public final class ReleaseReader {
     }
 
     private static boolean isPlainName(String name) {
-        if (Set.of("", ".", "..").contains(name)
-                || name.chars().anyMatch(c -> c == '\\' || c == ':' || c < 0x20 || c == 0x7f)) {
-            return false;
-        }
-        try {
-            Path.of(name);
-            return true;
-        } catch (InvalidPathException e) {
-            return false;
-        }
+        return !Set.of("", ".", "..").contains(name)
+                && name.chars().noneMatch(c -> NOT_IN_A_NAME.indexOf(c) >= 0 || c < 0x20 || c == 0x7f);
     }
 
     /**
@@ -190,10 +190,8 @@ public final class ReleaseReader {
         FrontMatter frontMatter;
         try {
             frontMatter = markdown.parse(new String(content, StandardCharsets.UTF_8)).frontMatter();
-        } catch (FrontMatterException e) {
+        } catch (UnreadableMarkdownException e) {
             throw refused(path + ": " + e.getMessage());
-        } catch (StackOverflowError e) {
-            throw refused(path + " is nested too deeply to read");
         }
         String own = frontMatter == null ? null : frontMatter.docId();
         if (own == null) {

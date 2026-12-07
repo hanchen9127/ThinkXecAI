@@ -81,7 +81,8 @@ imported as knowledge bases and evaluation cases. The decisions are ADR 068–07
 - `POST /api/benchmark/import` imports the benchmark release in the folder `THINKXECAI_DATASET_PATH`
   names, in the background, and `GET /api/benchmark/import/{id}` reads its status and report (ADR 077).
   The release must match its own checksum file and file hashes, and each document's front matter must
-  carry the `doc_id` the chunk index gives it, or it is refused with `400` naming the file. Each corpus becomes a knowledge base, each document is uploaded through the normal upload path,
+  carry the `doc_id` the chunk index gives it, one per corpus, or it is refused with `400` naming the
+  file. Each corpus becomes a knowledge base, each document is uploaded through the normal upload path,
   and each case's document evidence is matched to the chunk whose heading is its section; the report
   lists every piece that did not match and why.
 - A failed import keeps what it finished, and importing the same release again continues from there; a
@@ -131,7 +132,7 @@ imported as knowledge bases and evaluation cases. The decisions are ADR 068–07
 
 ### Quality
 
-- 939 backend tests and 398 frontend tests; the benchmark import is tested on a small release written
+- 947 backend tests and 398 frontend tests; the benchmark import is tested on a small release written
   for the project, in the benchmark's file layout. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
   each reply's usage.
