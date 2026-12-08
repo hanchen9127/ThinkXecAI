@@ -1,6 +1,8 @@
 package com.thinkxecai.mapper;
 
 import com.thinkxecai.model.entity.KnowledgeBaseEntity;
+import com.thinkxecai.model.entity.KnowledgeBaseIdentityEntity;
+import com.thinkxecai.rag.embedding.EmbeddingIdentity;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
@@ -33,5 +35,14 @@ public interface KnowledgeBaseMapper {
     int update(KnowledgeBaseEntity entity);
 
     int deleteById(@Param("id") UUID id);
+
+    /**
+     * Each existing knowledge base of {@code ids} with its recorded embedding identity and whether it holds chunks
+     * (ADR 078). Unknown ids are ignored. Bound as one uuid[] parameter.
+     */
+    List<KnowledgeBaseIdentityEntity> selectIdentities(@Param("ids") UUID[] ids);
+
+    /** Records the identity its chunks are embedded with; {@code updated_at} is left as it is (ADR 078). */
+    int updateIdentity(@Param("id") UUID id, @Param("identity") EmbeddingIdentity identity);
 
 }

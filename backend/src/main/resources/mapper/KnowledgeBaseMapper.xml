@@ -67,6 +67,27 @@
         WHERE id = #{id}
     </update>
 
+    <!-- A search's and an upload's identity check (ADR 078): only a knowledge base with chunks can mismatch. -->
+    <select id="selectIdentities" resultType="com.thinkxecai.model.entity.KnowledgeBaseIdentityEntity">
+        SELECT kb.id, kb.name,
+               EXISTS (SELECT 1 FROM chunk_bge_m3 c WHERE c.kb_id = kb.id) AS has_chunks,
+               kb.embedding_provider, kb.embedding_model, kb.embedding_digest,
+               kb.embedding_dimensions, kb.embedding_input
+        FROM knowledge_base kb
+        WHERE kb.id = ANY(#{ids})
+    </select>
+
+    <!-- Not a user's change, so updated_at, which orders the list, stays. -->
+    <update id="updateIdentity">
+        UPDATE knowledge_base
+        SET embedding_provider   = #{identity.provider},
+            embedding_model      = #{identity.model},
+            embedding_digest     = #{identity.digest},
+            embedding_dimensions = #{identity.dimensions},
+            embedding_input      = #{identity.input}
+        WHERE id = #{id}
+    </update>
+
     <delete id="deleteById">
         DELETE FROM knowledge_base
         WHERE id = #{id}

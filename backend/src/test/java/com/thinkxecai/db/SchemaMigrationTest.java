@@ -197,9 +197,9 @@ class SchemaMigrationTest {
                 "SELECT content FROM chat_message WHERE id = ?", String.class, message)).isEqualTo("kept");
     }
 
-    // Scenario: An earlier document survives the migration (document-ingestion, ADR 075)
+    // Scenario: An earlier document survives the migration (document-ingestion, ADR 075; searching it: ADR 078)
     @Test
-    void anEarlierDocumentAndItsChunksAreKeptWithoutFrontMatterAndStillFound() {
+    void anEarlierDocumentAndItsChunksAreKeptWithoutFrontMatter() {
         buildAsVersion1DidWithDbInit(V1_SCRIPTS);
         UUID knowledgeBase = throwawayJdbc.queryForObject(
                 "INSERT INTO knowledge_base (name) VALUES ('kept') RETURNING id", UUID.class);
@@ -224,11 +224,39 @@ class SchemaMigrationTest {
                 .containsEntry("content", "kept")
                 .containsEntry("section_no", null)
                 .containsEntry("heading_path", null);
-        // The dense search's own query shape (ChunkMapper.searchSimilar), run on the migrated database.
-        assertThat(throwawayJdbc.queryForList("""
-                SELECT id FROM chunk_bge_m3 WHERE kb_id = ANY(?::uuid[])
-                ORDER BY embedding <-> ?::vector LIMIT 3""",
-                UUID.class, "{" + knowledgeBase + "}", unitVector(0))).containsExactly(chunk);
+    }
+
+    // Scenarios: An earlier knowledge base is kept but not searched (its data half); An earlier empty knowledge
+    // base works at once (no identity, so its first upload records one). ADR 078
+    @Test
+    void knowledgeBasesKeepTheirDataAndGetNoEmbeddingIdentity() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("8").load().migrate();
+        UUID withChunks = throwawayJdbc.queryForObject(
+                "INSERT INTO knowledge_base (name, updated_at) VALUES ('kept', TIMESTAMP '2026-11-01 10:00:00') "
+                        + "RETURNING id", UUID.class);
+        UUID document = throwawayJdbc.queryForObject(
+                "INSERT INTO document (kb_id, name) VALUES (?, 'guide.md') RETURNING id", UUID.class, withChunks);
+        UUID chunk = throwawayJdbc.queryForObject(
+                "INSERT INTO chunk_bge_m3 (kb_id, doc_id, title, content, embedding) "
+                        + "VALUES (?, ?, 'Intro', 'kept', ?::vector) RETURNING id",
+                UUID.class, withChunks, document, unitVector(0));
+        UUID empty = throwawayJdbc.queryForObject(
+                "INSERT INTO knowledge_base (name) VALUES ('empty') RETURNING id", UUID.class);
+
+        flyway().migrate();
+
+        for (UUID knowledgeBase : List.of(withChunks, empty)) {
+            assertThat(throwawayJdbc.queryForMap("""
+                    SELECT embedding_provider, embedding_model, embedding_digest, embedding_dimensions, embedding_input
+                    FROM knowledge_base WHERE id = ?""", knowledgeBase)).allSatisfy((column, value) ->
+                    assertThat(value).as(column).isNull());
+        }
+        assertThat(throwawayJdbc.queryForMap(
+                "SELECT name, updated_at::text AS updated FROM knowledge_base WHERE id = ?", withChunks))
+                .containsEntry("name", "kept").containsEntry("updated", "2026-11-01 10:00:00");
+        assertThat(throwawayJdbc.queryForObject(
+                "SELECT content FROM chunk_bge_m3 WHERE id = ? AND doc_id = ?", String.class, chunk, document))
+                .isEqualTo("kept");
     }
 
     // Scenarios: An agent at the old edges; An agent within range (ADR 076)
