@@ -216,7 +216,65 @@ import and `status` `RUNNING`; the import runs in the background, and `GET` read
 |--------|----------------------------------------------------------------------------------------------|
 | `400`  | `THINKXECAI_DATASET_PATH` is not set or is not a readable folder, or the release check fails  |
 | `404`  | `GET` of an unknown import id                                                                |
-| `409`  | An import is already running, or the release id is already imported from a different manifest |
+| `409`  | An import is already running, an evaluation run is running, or the release id is already imported from a different manifest |
+
+## Evaluation runs
+
+```
+POST   /eval/runs
+GET    /eval/runs/{runId}
+POST   /eval/runs/{runId}/stop
+GET    /eval/runs/{runId}/report
+```
+
+A run measures how well retrieval strategies find the evidence of a dataset's cases, without calling a chat
+model (ADR 079). `POST` takes `{ datasetId, strategies, kValues, questionTypes?, splits?, difficulties? }`:
+one or more distinct registered strategies (today `naive`), one or more distinct k values from 1 to 20, and
+optional filters. A filter left out does not restrict; given, it lists at least one value, from
+`SIMPLE_RETRIEVAL`, `MULTI_DOCUMENT`, `MULTI_HOP`, `TEMPORAL_VERSIONED`, `TOOL_USE_DIAGNOSTIC`,
+`MULTI_SOURCE`; `DEV`, `TEST`; and 1 to 5. It answers at once with the run and `status` `RUNNING`; the run
+goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FAILED`, or `STOPPED`.
+
+- **What a run does.** It takes the dataset's cases that match the filters, in order of their external id.
+  For each case and each strategy it retrieves the question once, with the largest k, over every knowledge
+  base of the dataset and with no metadata filter, and scores every k from that one ranking. It creates no
+  chat and no retrieval-log entry.
+- **What counts as found.** A case's relevant sections are the chunks its document evidence aligned to
+  (see Benchmark import); another section of the same document is a miss. A case with no aligned evidence
+  is retrieved but not measured.
+- **The metrics, at each k.** `recall`: relevant sections in the top k over all relevant sections.
+  `precision`: relevant sections in the top k over the sections in the top k (0 when none was returned).
+  `mrr`: 1 over the rank of the first relevant section in the top k, 0 with none (its mean over cases is
+  MRR). `ndcg`: relevance 1 or 0, discounted by log2(rank + 1), over the best order of as many relevant
+  sections as fit in k.
+- **A run.** `id`, `datasetId`, the dataset's `releaseId` and `manifestSha256` when it started (null for a
+  dataset not imported), `strategies`, `kValues` (ascending), `filters` (`questionTypes`, `splits`,
+  `difficulties`, each null when not given), `embeddingIdentity` (`provider`, `model`, `digest`,
+  `dimensions`, `input`: the identity the run searched with), `knowledgeBases` (`kbId`, `kbName`, `chunks`
+  when it started), `status`, `reason` (why it failed, else null), `casesTotal` (the cases chosen),
+  `casesDone` (the cases whose results are stored), `startedAt`, and `finishedAt` (null while it runs).
+  `embeddingIdentity` and `knowledgeBases` are null until the run has read them.
+- **Failure.** The first case whose retrieval fails, for example because the embedding service does not
+  answer or a knowledge base was embedded with another identity, ends the run `FAILED` with
+  `Case <external id>: <cause>`; no further case is retrieved.
+- **Stop.** `POST …/stop` stops a running run before its next case; it ends `STOPPED` and keeps the
+  results it finished. The answer is the run as it is at that moment. A run that is not running is
+  returned unchanged.
+- **One at a time.** A second run while one runs, or a run while a benchmark import runs, is refused with
+  `409`, and an import while a run runs too. A run still `RUNNING` when the backend stopped is marked
+  `FAILED` by the next `POST`, so only one backend may run evaluations against a database.
+- **The report.** `GET …/report` gives `{ runId, status, strategies }`: for each strategy, `byK` lists each
+  k with `overall` and `byQuestionType` (only the types with cases). Each has `measured`, `notMeasured`,
+  and `metrics`, which maps each metric's name to its mean over the measured cases, to 4 decimals, and is
+  null when no case was measured. It is computed from the run's stored results only, so it does not
+  change when knowledge bases do. A `COMPLETED` or `STOPPED` run has a report (a stopped run's covers the
+  cases it finished).
+
+| `code` | When                                                                                         |
+|--------|----------------------------------------------------------------------------------------------|
+| `400`  | A field is missing or out of range, a strategy is not registered or repeated, a k value is repeated, the dataset has no knowledge bases, or no case matches the filters |
+| `404`  | An unknown dataset or run                                                                    |
+| `409`  | A run or an import is running; the report of a run that is running or failed                 |
 
 ## Outside `/api`
 

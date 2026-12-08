@@ -7,8 +7,9 @@ the existing search runs as the first RAG mode, Naive, behind a design that late
 each agent stores its mode, each run has one clock, every retrieval is logged and shown with its
 question, a document's front matter is read as metadata a search can filter on, each model reply
 records the tokens it used, an agent's temperature and top-p are applied, a benchmark release is
-imported as knowledge bases and evaluation cases, and each knowledge base records which embedding made
-its vectors, so a search never compares vectors of two models. The decisions are ADR 068–078 in
+imported as knowledge bases and evaluation cases, each knowledge base records which embedding made
+its vectors, so a search never compares vectors of two models, and retrieval-only runs score the
+strategies against the benchmark's evidence. The decisions are ADR 068–079 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -31,6 +32,7 @@ its vectors, so a search never compares vectors of two models. The decisions are
   into it are refused until its documents are deleted and uploaded again (or it is replaced by a new
   knowledge base). For a benchmark imported before, delete its knowledge bases and import the release
   again: the import recreates them and uploads their documents. Until then the data is kept.
+- `V10` adds evaluation runs and their per-case results (ADR 079); an existing database gains them empty.
 
 ### Documents
 
@@ -91,6 +93,8 @@ its vectors, so a search never compares vectors of two models. The decisions are
   embedding identity than the current one, or of none (ADR 078); a filter matching no document does not
   skip that check. The run ends with its usual "knowledge search is not available" notice; the server log
   names each knowledge base and every differing value. The chat shows no identity details.
+- Sections at the same distance from the query are ordered by their id, so the same search over the same
+  knowledge bases always gives the same order (ADR 079).
 
 ### Evaluation
 
@@ -105,6 +109,18 @@ its vectors, so a search never compares vectors of two models. The decisions are
   second import of a completed release adds nothing. One import runs at a time, one backend runs imports
   per database, and a release id already imported from a different manifest is refused with `409`.
 - A CI check fails a pull request whose code, database, or ADR files contain a benchmark id.
+- `POST /api/eval/runs` starts a retrieval-only evaluation run over a dataset's cases, chosen by question
+  type, split, and difficulty, with one or more strategies and k values (ADR 079). Each case's question
+  is retrieved once per strategy, at the largest k, over every knowledge base of the dataset, with no
+  model call; a hit is one of the chunks the case's evidence aligned to, and a case with none is counted
+  as not measured. Recall, precision, reciprocal rank, and nDCG are stored for every k.
+- `GET /api/eval/runs/{id}` gives a run's status and what it measured: the release, the strategies, the k
+  values, the filters, the embedding identity, and each knowledge base's chunk count.
+  `POST /api/eval/runs/{id}/stop` stops it before its next case, keeping its results. The first failing
+  case fails the run, naming the case.
+- `GET /api/eval/runs/{id}/report` gives the mean of each metric per strategy and k, overall and by
+  question type, with the measured and not-measured counts, computed from the stored results only.
+- One evaluation run or benchmark import runs at a time: each refuses the other with `409`.
 
 ### Chat
 
@@ -148,8 +164,9 @@ its vectors, so a search never compares vectors of two models. The decisions are
 
 ### Quality
 
-- 995 backend tests and 398 frontend tests; the benchmark import is tested on a small release written
-  for the project, in the benchmark's file layout. A run against the real DeepSeek and Qwen APIs writes one
+- 1082 backend tests and 398 frontend tests; the benchmark import and an evaluation run are tested on a
+  small release written for the project, in the benchmark's file layout, and each metric against
+  hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
   each reply's usage.
 
