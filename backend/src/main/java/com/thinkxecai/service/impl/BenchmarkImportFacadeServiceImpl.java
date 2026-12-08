@@ -24,12 +24,11 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Starts benchmark imports and reads them back (ADR 077). One import runs at a time in this backend: the id of the
- * one it started is held here, and any other RUNNING row was left by a backend that stopped during an import. So
- * only one backend may run imports against a database.
+ * Starts benchmark imports and reads them back (ADR 077). One import runs at a time in this backend, and never
+ * while an evaluation run runs: {@link BackgroundWork} holds the job started here, and any other RUNNING import row
+ * was left by a backend that stopped during an import. So only one backend may run imports against a database.
  */
 @Slf4j
 @Service
@@ -46,14 +45,16 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
     private final BenchmarkImportMapper importMapper;
     private final EvalDatasetMapper datasetMapper;
     private final MarkdownParserService markdown;
-    private final AtomicReference<UUID> running = new AtomicReference<>();
+    private final BackgroundWork work;
 
     public BenchmarkImportFacadeServiceImpl(@Value("${thinkxecai.benchmark.dataset-path:}") String datasetPath,
                                             @Qualifier("benchmarkImportExecutor") Executor executor,
-                                            BenchmarkImporter importer, BenchmarkImportMapper importMapper,
-                                            EvalDatasetMapper datasetMapper, MarkdownParserService markdown) {
+                                            BackgroundWork work, BenchmarkImporter importer,
+                                            BenchmarkImportMapper importMapper, EvalDatasetMapper datasetMapper,
+                                            MarkdownParserService markdown) {
         this.datasetPath = datasetPath;
         this.executor = executor;
+        this.work = work;
         this.importer = importer;
         this.importMapper = importMapper;
         this.datasetMapper = datasetMapper;
@@ -63,25 +64,21 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
     @Override
     public BenchmarkImportVO startImport() {
         Release release = ReleaseReader.read(datasetFolder(), markdown);
-        UUID importId;
-        synchronized (this) {
-            if (stillRunning(running.get())) {
-                throw new BizException(409, "A benchmark import is already running.");
-            }
-            for (BenchmarkImportEntity stale : importMapper.listRunning()) {
-                importMapper.fail(stale.getId(), INTERRUPTED);
-            }
-            EvalDatasetEntity existing = datasetMapper.selectByReleaseId(release.releaseId());
-            if (existing != null && !existing.getManifestSha256().equalsIgnoreCase(release.manifestSha256())) {
-                throw new BizException(409, "Release " + release.releaseId()
-                        + " is already imported from a different manifest; a changed release needs a new release id.");
-            }
-            BenchmarkImportEntity started = BenchmarkImportEntity.builder()
-                    .releaseId(release.releaseId()).datasetId(existing == null ? null : existing.getId()).build();
-            importMapper.insertRunning(started);
-            importId = started.getId();
-            running.set(importId);
-        }
+        UUID importId = work.start(BackgroundWork.Kind.IMPORT, "A benchmark import is already running.",
+                this::stillRunning, () -> {
+                    for (BenchmarkImportEntity stale : importMapper.listRunning()) {
+                        importMapper.fail(stale.getId(), INTERRUPTED);
+                    }
+                    EvalDatasetEntity existing = datasetMapper.selectByReleaseId(release.releaseId());
+                    if (existing != null && !existing.getManifestSha256().equalsIgnoreCase(release.manifestSha256())) {
+                        throw new BizException(409, "Release " + release.releaseId() + " is already imported from "
+                                + "a different manifest; a changed release needs a new release id.");
+                    }
+                    BenchmarkImportEntity started = BenchmarkImportEntity.builder().releaseId(release.releaseId())
+                            .datasetId(existing == null ? null : existing.getId()).build();
+                    importMapper.insertRunning(started);
+                    return started.getId();
+                });
         // Read before the worker starts: an accepted import answers RUNNING, however fast the worker finishes.
         BenchmarkImportVO accepted = getImport(importId);
         try {
@@ -89,11 +86,11 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
                 try {
                     importer.run(importId, release);
                 } finally {
-                    running.compareAndSet(importId, null);
+                    work.finished(importId);
                 }
             });
         } catch (RuntimeException e) {
-            running.compareAndSet(importId, null);
+            work.finished(importId);
             importMapper.fail(importId, "Failed while starting: the import could not be scheduled.");
             throw e;
         }
@@ -109,14 +106,8 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
         return toVO(entity);
     }
 
-    /**
-     * True while the import this backend started is still RUNNING. Its worker clears the id only after finishing
-     * the row, so a finished row counts as not running: a client that reads COMPLETED may start the next one at once.
-     */
+    /** True while the import is still RUNNING; a finished row counts as not running, even before its worker ends. */
     private boolean stillRunning(UUID importId) {
-        if (importId == null) {
-            return false;
-        }
         BenchmarkImportEntity entity = importMapper.selectById(importId);
         return entity != null && BenchmarkImportVO.Status.RUNNING.name().equals(entity.getStatus());
     }

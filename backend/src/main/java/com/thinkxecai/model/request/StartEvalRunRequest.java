@@ -1,0 +1,34 @@
+package com.thinkxecai.model.request;
+
+import com.thinkxecai.model.CaseSplit;
+import com.thinkxecai.model.QuestionType;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.Builder;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * A retrieval-only evaluation run (ADR 079): the dataset, the strategies and k values, and optional filters. A
+ * filter left out (null) does not restrict; given, it must name at least one value. Distinct strategies and k
+ * values, and registered strategies, are checked by the service. A record, so each constraint is checked once, on
+ * its component (Lombok would copy the element constraints to a getter, which the validator checks again).
+ */
+@Builder(toBuilder = true)
+public record StartEvalRunRequest(
+        @NotNull UUID datasetId,
+        @NotEmpty List<@NotBlank String> strategies,
+        @NotEmpty List<@NotNull @Min(1) @Max(StartEvalRunRequest.MAX_K) Integer> kValues,
+        @Size(min = 1) List<@NotNull QuestionType> questionTypes,
+        @Size(min = 1) List<@NotNull CaseSplit> splits,
+        @Size(min = 1) List<@NotNull @Min(1) @Max(5) Integer> difficulties) {
+
+    /** The largest k a run may ask for, as an agent's naive retrieval allows. */
+    public static final int MAX_K = 20;
+
+}

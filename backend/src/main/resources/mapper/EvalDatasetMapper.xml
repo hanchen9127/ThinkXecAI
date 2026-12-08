@@ -9,6 +9,12 @@
         VALUES (#{name}, #{source}, #{releaseId}, #{manifestSha256})
     </insert>
 
+    <select id="selectById" resultType="com.thinkxecai.model.entity.EvalDatasetEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_dataset
+        WHERE id = #{id}
+    </select>
+
     <select id="selectByReleaseId" resultType="com.thinkxecai.model.entity.EvalDatasetEntity">
         SELECT <include refid="columns"/>
         FROM eval_dataset
@@ -25,6 +31,15 @@
         FROM eval_dataset_kb
         WHERE dataset_id = #{datasetId}
         ORDER BY corpus
+    </select>
+
+    <select id="listKbChunkCounts" resultType="com.thinkxecai.model.entity.KbChunkCountEntity">
+        SELECT k.kb_id, kb.name AS kb_name,
+               (SELECT count(*) FROM chunk_bge_m3 c WHERE c.kb_id = k.kb_id)::int AS chunks
+        FROM eval_dataset_kb k
+        JOIN knowledge_base kb ON kb.id = k.kb_id
+        WHERE k.dataset_id = #{datasetId}
+        ORDER BY k.corpus
     </select>
 
 </mapper>
