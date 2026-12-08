@@ -12,6 +12,9 @@ import com.thinkxecai.service.RetrievalLogService;
 import com.thinkxecai.service.ServiceTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
@@ -47,6 +50,7 @@ import static org.mockito.Mockito.when;
  * Vectors live on dimensions 10 and 11, away from NaiveRetrievalTest's crowded query point: rolled-back rows
  * stay in the HNSW index until VACUUM (see that test).
  */
+@ExtendWith(OutputCaptureExtension.class)
 class NaiveRunTest extends ServiceTestSupport {
 
     private static final String MODEL = "deepseek-chat";
@@ -265,6 +269,42 @@ class NaiveRunTest extends ServiceTestSupport {
         assertThat(lastContent()).isEqualTo("The agent could not finish this request: knowledge search is not available.");
         assertThat(jdbcTemplate.queryForObject("SELECT metadata::text FROM chat_message WHERE session_id = ? "
                 + "ORDER BY created_at DESC LIMIT 1", String.class, session)).isNull();
+    }
+
+    // Scenario: The chat shows the usual notice (knowledge-retrieval, ADR 078)
+    @Test
+    void aMismatchedEmbeddingIdentityEndsTheRunWithTheUsualNoticeAndNoLogRow(CapturedOutput output) {
+        UUID docs = knowledgeBase("Product docs", "install.md", "Database setup", "Run the init script.", 0.1f);
+        jdbcTemplate.update("UPDATE knowledge_base SET embedding_digest = 'sha256:old' WHERE id = ?", docs);
+        allow(docs);
+        userSays("How do I install it?");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(model.prompts).isEmpty();
+        verify(embeddingModel, never()).embed(anyString());
+        assertThat(lastContent()).isEqualTo("The agent could not finish this request: knowledge search is not available.");
+        assertThat(countRows("retrieval_log", "session_id = ?", session)).isZero();
+        assertThat(output).contains("Search refused: knowledge base Product docs (" + docs + ")",
+                "digest recorded sha256:old, current sha256:test");
+    }
+
+    // Scenario: An earlier knowledge base is kept but not searched (its search half, ADR 078)
+    @Test
+    void aKnowledgeBaseWithChunksFromBeforeIdentitiesIsNotSearched() {
+        UUID docs = knowledgeBase("Product docs", "install.md", "Database setup", "Run the init script.", 0.1f);
+        jdbcTemplate.update("""
+                UPDATE knowledge_base SET embedding_provider = NULL, embedding_model = NULL, embedding_digest = NULL,
+                       embedding_dimensions = NULL, embedding_input = NULL
+                WHERE id = ?""", docs);
+        allow(docs);
+        userSays("How do I install it?");
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(model.prompts).isEmpty();
+        assertThat(lastContent()).isEqualTo("The agent could not finish this request: knowledge search is not available.");
+        assertThat(countRows("chunk_bge_m3", "kb_id = ?", docs)).isEqualTo(1);
     }
 
     // Scenario: The answered question carries the context
@@ -527,6 +567,7 @@ class NaiveRunTest extends ServiceTestSupport {
         UUID doc = insertDocument(kb, document);
         chunkMapper.insert(ChunkEntity.builder().kbId(kb).docId(doc).title(title).content(content)
                 .embedding(vector(10, 1f, 11, offset)).build());
+        recordTestIdentity(kb);
     }
 
     /** A knowledge base with one document and one section at distance {@code offset} from the query. */
@@ -535,6 +576,7 @@ class NaiveRunTest extends ServiceTestSupport {
         UUID doc = insertDocument(kb, document);
         chunkMapper.insert(ChunkEntity.builder().kbId(kb).docId(doc).title(title).content(content)
                 .embedding(vector(10, 1f, 11, offset)).build());
+        recordTestIdentity(kb);
         return kb;
     }
 

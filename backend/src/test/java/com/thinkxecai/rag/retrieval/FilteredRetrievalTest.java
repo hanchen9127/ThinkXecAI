@@ -238,6 +238,7 @@ class FilteredRetrievalTest extends ServiceTestSupport {
     private void insertChunk(UUID kbId, UUID docId, String title, float[] embedding) {
         chunkMapper.insert(ChunkEntity.builder()
                 .kbId(kbId).docId(docId).title(title).content(title + " content").embedding(embedding).build());
+        recordTestIdentity(kbId);
     }
 
     /** A 1024-dimension vector from (dimension, value) pairs; all other entries are 0. */

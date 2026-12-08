@@ -22,14 +22,22 @@ public class EmbeddingServiceImpl implements EmbeddingService {
             return List.of();
         }
         List<float[]> vectors = embeddingModel.embed(texts);
-        // A vector of another size belongs to another embedding: it fails like a failing service (ADR 078).
-        for (float[] vector : vectors) {
-            if (vector.length != EmbeddingIdentity.DIMENSIONS) {
-                throw new IllegalStateException("The embedding model returned a vector of " + vector.length
-                        + " numbers; expected " + EmbeddingIdentity.DIMENSIONS);
-            }
-        }
+        vectors.forEach(EmbeddingServiceImpl::checkSize);
         return vectors;
+    }
+
+    @Override
+    public float[] embed(String text) {
+        return checkSize(embeddingModel.embed(text));
+    }
+
+    /** A vector of another size belongs to another embedding: it fails like a failing service (ADR 078). */
+    private static float[] checkSize(float[] vector) {
+        if (vector.length != EmbeddingIdentity.DIMENSIONS) {
+            throw new IllegalStateException("The embedding model returned a vector of " + vector.length
+                    + " numbers; expected " + EmbeddingIdentity.DIMENSIONS);
+        }
+        return vector;
     }
 
 }
