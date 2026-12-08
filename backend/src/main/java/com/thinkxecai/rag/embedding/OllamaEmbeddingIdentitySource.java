@@ -14,7 +14,7 @@ import java.util.List;
 @Component
 public class OllamaEmbeddingIdentitySource implements EmbeddingIdentitySource {
 
-    static final String PROVIDER = "ollama";
+    private static final String PROVIDER = "ollama";
     private static final String DEFAULT_TAG = ":latest";
 
     private final OllamaApi ollamaApi;

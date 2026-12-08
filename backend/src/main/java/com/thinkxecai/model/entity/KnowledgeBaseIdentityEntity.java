@@ -1,5 +1,6 @@
 package com.thinkxecai.model.entity;
 
+import com.thinkxecai.common.LogText;
 import com.thinkxecai.rag.embedding.EmbeddingIdentity;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -33,9 +34,9 @@ public class KnowledgeBaseIdentityEntity {
         return hasChunks ? current.differences(recorded()) : List.of();
     }
 
-    /** "name (id)", for the log. */
+    /** "name (id)", for the log; the name is a user's text, so a line break in it cannot start a forged line. */
     public String label() {
-        return name + " (" + id + ")";
+        return LogText.safe(name) + " (" + id + ")";
     }
 
     /** The recorded identity, or null when none is recorded (the columns are all set or all null). */

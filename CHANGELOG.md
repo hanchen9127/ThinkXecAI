@@ -52,8 +52,8 @@ its vectors, so a search never compares vectors of two models. The decisions are
 - A knowledge base records the embedding identity of its sections (ADR 078): provider, model, the model's
   digest as Ollama lists it (read before every embedding), dimensions, and what is embedded. Its first
   upload, or the first after all its documents were deleted, records it; an upload into a knowledge base
-  holding sections of another identity, or of none, is refused with `409` naming `kbId`, before anything
-  is embedded, also when two uploads race. A vector that is not 1,024 numbers fails the upload.
+  holding sections of another identity, or of none, is refused with `409` naming `kbId`: before anything
+  is embedded when the difference is known, and when saving if two uploads race. A vector that is not 1,024 numbers fails the upload.
 - Each section is numbered in document order and records its heading path, the titles of the headings
   that enclose it; a heading without text is not counted, and a title over several lines becomes one
   line.
@@ -147,7 +147,7 @@ its vectors, so a search never compares vectors of two models. The decisions are
 
 ### Quality
 
-- 994 backend tests and 398 frontend tests; the benchmark import is tested on a small release written
+- 995 backend tests and 398 frontend tests; the benchmark import is tested on a small release written
   for the project, in the benchmark's file layout. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
   each reply's usage.

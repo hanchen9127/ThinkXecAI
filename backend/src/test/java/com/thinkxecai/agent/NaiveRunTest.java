@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
 import static com.thinkxecai.agent.ScriptedChatModel.call;
+import static com.thinkxecai.common.LogAssertions.assertWarned;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -285,7 +286,7 @@ class NaiveRunTest extends ServiceTestSupport {
         verify(embeddingModel, never()).embed(anyString());
         assertThat(lastContent()).isEqualTo("The agent could not finish this request: knowledge search is not available.");
         assertThat(countRows("retrieval_log", "session_id = ?", session)).isZero();
-        assertThat(output).contains("Search refused: knowledge base Product docs (" + docs + ")",
+        assertWarned(output, "Search refused: knowledge base Product docs (" + docs + ")",
                 "digest recorded sha256:old, current sha256:test");
     }
 

@@ -34,6 +34,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import static com.thinkxecai.common.LogAssertions.assertWarned;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -109,7 +110,7 @@ class UploadEmbeddingIdentityTest extends ServiceTestSupport {
     @Test
     void anEmptiedKnowledgeBaseTakesTheCurrentIdentity() {
         UUID kb = insertKnowledgeBase("kb");
-        record(kb, EARLIER);
+        recordIdentity(kb, EARLIER);
 
         documentFacadeService.uploadDocument(kb, "guide.md", bytes(MARKDOWN));
 
@@ -122,7 +123,7 @@ class UploadEmbeddingIdentityTest extends ServiceTestSupport {
     void anUploadAfterTheModelWasPulledAgainIsRefusedWithoutEmbedding() {
         UUID kb = insertKnowledgeBase("kb");
         insertChunk(kb);
-        record(kb, EARLIER);
+        recordIdentity(kb, EARLIER);
 
         assertRefused(kb);
 
@@ -147,13 +148,13 @@ class UploadEmbeddingIdentityTest extends ServiceTestSupport {
     void theMessageGivesTheFixAndTheLogGivesTheValues(CapturedOutput output) {
         UUID kb = insertKnowledgeBase("Policies");
         insertChunk(kb);
-        record(kb, EARLIER);
+        recordIdentity(kb, EARLIER);
 
         assertThatThrownBy(() -> documentFacadeService.uploadDocument(kb, "guide.md", bytes(MARKDOWN)))
                 .hasMessage(REFUSAL)
                 .hasMessageNotContaining("sha256");
 
-        assertThat(output).contains("Upload refused: knowledge base Policies (" + kb + ")",
+        assertWarned(output, "Upload refused: knowledge base Policies (" + kb + ")",
                 "digest recorded sha256:old, current sha256:new");
     }
 
@@ -165,7 +166,7 @@ class UploadEmbeddingIdentityTest extends ServiceTestSupport {
         try {
             when(embeddingModel.embed(TITLES)).thenAnswer(invocation -> {
                 insertChunk(kb);
-                record(kb, EARLIER);
+                recordIdentity(kb, EARLIER);
                 return List.of(vector(0), vector(1));
             });
 
@@ -256,14 +257,6 @@ class UploadEmbeddingIdentityTest extends ServiceTestSupport {
                 "INSERT INTO document (kb_id, name) VALUES (?, 'rival.md') RETURNING id", UUID.class, kb);
         jdbcTemplate.update("INSERT INTO chunk_bge_m3 (kb_id, doc_id, title, content, embedding) "
                 + "VALUES (?, ?, 'Intro', '', ?::vector)", kb, document, Arrays.toString(vector(2)));
-    }
-
-    private void record(UUID kb, EmbeddingIdentity identity) {
-        jdbcTemplate.update("""
-                UPDATE knowledge_base SET embedding_provider = ?, embedding_model = ?, embedding_digest = ?,
-                       embedding_dimensions = ?, embedding_input = ?
-                WHERE id = ?""", identity.provider(), identity.model(), identity.digest(), identity.dimensions(),
-                identity.input(), kb);
     }
 
     private EmbeddingIdentity recorded(UUID kb) {

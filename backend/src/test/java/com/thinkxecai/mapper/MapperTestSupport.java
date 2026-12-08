@@ -43,7 +43,11 @@ public abstract class MapperTestSupport {
      * tests that write chunks directly and then search them (ADR 078).
      */
     protected void recordTestIdentity(UUID kbId) {
-        EmbeddingIdentity identity = FixedEmbeddingIdentityConfig.TEST_IDENTITY;
+        recordIdentity(kbId, FixedEmbeddingIdentityConfig.TEST_IDENTITY);
+    }
+
+    /** Records {@code identity} on a knowledge base, as if its chunks had been embedded with it. */
+    protected void recordIdentity(UUID kbId, EmbeddingIdentity identity) {
         jdbcTemplate.update("""
                 UPDATE knowledge_base SET embedding_provider = ?, embedding_model = ?, embedding_digest = ?,
                        embedding_dimensions = ?, embedding_input = ?

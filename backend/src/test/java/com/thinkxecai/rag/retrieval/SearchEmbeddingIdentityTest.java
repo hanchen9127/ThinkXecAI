@@ -18,6 +18,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import java.util.List;
 import java.util.UUID;
 
+import static com.thinkxecai.common.LogAssertions.assertWarned;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -94,7 +95,7 @@ class SearchEmbeddingIdentityTest extends ServiceTestSupport {
     void anEmptyKnowledgeBaseWithAnOutdatedIdentityNeverMismatches() {
         UUID matching = knowledgeBase("API docs", CURRENT, "Errors");
         UUID emptied = insertKnowledgeBase("Emptied");
-        record(emptied, EARLIER);
+        recordIdentity(emptied, EARLIER);
 
         assertThat(search(matching, emptied)).extracting(RetrievedChunk::title).containsExactly("Errors");
     }
@@ -128,9 +129,20 @@ class SearchEmbeddingIdentityTest extends ServiceTestSupport {
                 .hasMessageContaining("Policies (" + stale + ")")
                 .hasMessageNotContaining("API docs");
 
-        assertThat(output).contains("Search refused: knowledge base Policies (" + stale + ")",
+        assertWarned(output, "Search refused: knowledge base Policies (" + stale + ")",
                 "digest recorded sha256:old, current sha256:new");
         assertThat(output).doesNotContain("knowledge base API docs");
+    }
+
+    /** A knowledge base's name is a user's text: a line break in it cannot start a forged log line. */
+    @Test
+    void aLineBreakInAKnowledgeBaseNameCannotForgeALogLine(CapturedOutput output) {
+        UUID stale = knowledgeBase("Policies\nFORGED log line", EARLIER, "Refunds");
+
+        assertThatThrownBy(() -> search(stale)).hasMessageContaining("Policies\\nFORGED log line");
+
+        assertWarned(output, "Search refused: knowledge base Policies\\nFORGED log line (" + stale + ")");
+        assertThat(output.getAll().lines()).noneMatch(line -> line.startsWith("FORGED"));
     }
 
     // Scenario: A model the service does not list fails the search
@@ -164,17 +176,9 @@ class SearchEmbeddingIdentityTest extends ServiceTestSupport {
         chunkMapper.insert(ChunkEntity.builder().kbId(kb).docId(insertDocument(kb, title + ".md"))
                 .title(title).content(title + " content").embedding(vector(0)).build());
         if (identity != null) {
-            record(kb, identity);
+            recordIdentity(kb, identity);
         }
         return kb;
-    }
-
-    private void record(UUID kb, EmbeddingIdentity identity) {
-        jdbcTemplate.update("""
-                UPDATE knowledge_base SET embedding_provider = ?, embedding_model = ?, embedding_digest = ?,
-                       embedding_dimensions = ?, embedding_input = ?
-                WHERE id = ?""", identity.provider(), identity.model(), identity.digest(), identity.dimensions(),
-                identity.input(), kb);
     }
 
     private static float[] vector(int dimension) {
