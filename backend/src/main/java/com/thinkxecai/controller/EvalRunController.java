@@ -2,7 +2,9 @@ package com.thinkxecai.controller;
 
 import com.thinkxecai.common.ApiResponse;
 import com.thinkxecai.model.request.StartEvalRunRequest;
+import com.thinkxecai.model.vo.EvalRunReportVO;
 import com.thinkxecai.model.vo.EvalRunVO;
+import com.thinkxecai.service.EvalReportService;
 import com.thinkxecai.service.EvalRunFacadeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +23,7 @@ import java.util.UUID;
 public class EvalRunController {
 
     private final EvalRunFacadeService evalRunFacadeService;
+    private final EvalReportService evalReportService;
 
     /**
      * Starts a retrieval-only evaluation run in the background (ADR 079). Answers at once with the run, RUNNING; read
@@ -35,6 +38,12 @@ public class EvalRunController {
     @GetMapping("/{runId}")
     public ApiResponse<EvalRunVO> getEvalRun(@PathVariable UUID runId) {
         return ApiResponse.success(evalRunFacadeService.getRun(runId));
+    }
+
+    /** A completed or stopped run's metrics per strategy and k, overall and by question type. */
+    @GetMapping("/{runId}/report")
+    public ApiResponse<EvalRunReportVO> getEvalRunReport(@PathVariable UUID runId) {
+        return ApiResponse.success(evalReportService.getReport(runId));
     }
 
     /** Stops a running run before its next case; a run that is not running is returned as it is. */

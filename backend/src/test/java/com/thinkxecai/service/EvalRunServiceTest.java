@@ -11,6 +11,7 @@ import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.request.StartEvalRunRequest;
 import com.thinkxecai.model.vo.EvalRunFiltersVO;
+import com.thinkxecai.model.vo.EvalRunReportVO;
 import com.thinkxecai.model.vo.EvalRunVO;
 import com.thinkxecai.model.vo.EvalRunVO.Status;
 import com.thinkxecai.model.vo.KbChunkCountVO;
@@ -73,6 +74,9 @@ class EvalRunServiceTest extends ServiceTestSupport {
 
     @Autowired
     private BenchmarkImportFacadeService imports;
+
+    @Autowired
+    private EvalReportService reports;
 
     @Autowired
     private BackgroundWork work;
@@ -218,6 +222,29 @@ class EvalRunServiceTest extends ServiceTestSupport {
         assertThat(service.getRun(both).getKValues()).containsExactly(1, 3);
     }
 
+    // Scenario: The same run twice
+    @Test
+    void theSameRunTwiceGivesTheSameRankingsAndReport() {
+        UUID first = UUID.fromString(awaitFinished(service.startRun(request(List.of(1, 2)))).getId());
+        UUID second = UUID.fromString(awaitFinished(service.startRun(request(List.of(1, 2)))).getId());
+
+        assertThat(results(second)).isEqualTo(results(first));
+        assertThat(reports.getReport(second).strategies()).isEqualTo(reports.getReport(first).strategies());
+    }
+
+    // Scenario: A report does not change when the knowledge bases do
+    @Test
+    void aReportDoesNotChangeWhenTheKnowledgeBasesDo() {
+        UUID run = UUID.fromString(awaitFinished(service.startRun(request(List.of(1, 2)))).getId());
+        EvalRunReportVO before = reports.getReport(run);
+
+        jdbcTemplate.update("DELETE FROM document WHERE kb_id = ?", kbA);
+
+        assertThat(reports.getReport(run)).isEqualTo(before);
+        assertThat(before.strategies().get(0).byK().get(1).overall().measured()).isEqualTo(3);
+        assertThat(before.strategies().get(0).byK().get(1).overall().notMeasured()).isEqualTo(1);
+    }
+
     // Scenario: No model answer
     @Test
     void aRunEmbedsEachQuestionOnceAndCreatesNoChatOrRetrievalLog() {
@@ -259,6 +286,8 @@ class EvalRunServiceTest extends ServiceTestSupport {
         assertThat(done.getCasesDone()).isZero();
         assertThat(count("eval_result", "run_id = ?", UUID.fromString(done.getId()))).isZero();
         assertThat(embeddings.get()).isZero();
+        assertThatThrownBy(() -> reports.getReport(UUID.fromString(done.getId())))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409));
     }
 
     @Test

@@ -2,10 +2,13 @@ package com.thinkxecai.controller;
 
 import com.thinkxecai.config.FixedEmbeddingIdentityConfig;
 import com.thinkxecai.model.CaseSplit;
+import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.request.StartEvalRunRequest;
 import com.thinkxecai.model.vo.EvalRunFiltersVO;
+import com.thinkxecai.model.vo.EvalRunReportVO;
 import com.thinkxecai.model.vo.EvalRunVO;
 import com.thinkxecai.model.vo.KbChunkCountVO;
+import com.thinkxecai.service.EvalReportService;
 import com.thinkxecai.service.EvalRunFacadeService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,10 +21,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -42,6 +48,9 @@ class EvalRunControllerTest {
 
     @MockitoBean
     private EvalRunFacadeService service;
+
+    @MockitoBean
+    private EvalReportService reports;
 
     // Scenario: A run starts in the background (the request as read, and the started run's body)
     @Test
@@ -98,6 +107,33 @@ class EvalRunControllerTest {
                 .andExpect(jsonPath("$.data.knowledgeBases[0].chunks").value(42))
                 .andExpect(jsonPath("$.data.casesDone").value(8))
                 .andExpect(jsonPath("$.data.finishedAt").value("2026-12-08T10:01:00"));
+    }
+
+    // Scenario: The report by question type (its body: metrics by name; none for a type with no measured case)
+    @Test
+    void aReportGivesEachMetricByNameAtEachK() throws Exception {
+        Map<String, Double> metrics = new LinkedHashMap<>();
+        metrics.put("recall", 0.5833);
+        metrics.put("ndcg", 0.4920);
+        when(reports.getReport(UUID.fromString(ID))).thenReturn(new EvalRunReportVO(ID, EvalRunVO.Status.STOPPED,
+                List.of(new EvalRunReportVO.StrategyReportVO("naive", List.of(new EvalRunReportVO.KReportVO(3,
+                        new EvalRunReportVO.MeansVO(6, 2, metrics),
+                        List.of(new EvalRunReportVO.QuestionTypeMeansVO(QuestionType.MULTI_HOP, 2, 0, metrics),
+                                new EvalRunReportVO.QuestionTypeMeansVO(QuestionType.TEMPORAL_VERSIONED, 0, 2,
+                                        null))))))));
+
+        mockMvc.perform(get("/api/eval/runs/" + ID + "/report"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.runId").value(ID))
+                .andExpect(jsonPath("$.data.status").value("STOPPED"))
+                .andExpect(jsonPath("$.data.strategies[0].strategy").value("naive"))
+                .andExpect(jsonPath("$.data.strategies[0].byK[0].k").value(3))
+                .andExpect(jsonPath("$.data.strategies[0].byK[0].overall.measured").value(6))
+                .andExpect(jsonPath("$.data.strategies[0].byK[0].overall.notMeasured").value(2))
+                .andExpect(jsonPath("$.data.strategies[0].byK[0].overall.metrics.recall").value(0.5833))
+                .andExpect(jsonPath("$.data.strategies[0].byK[0].overall.metrics.ndcg").value(0.492))
+                .andExpect(jsonPath("$.data.strategies[0].byK[0].byQuestionType[0].questionType").value("MULTI_HOP"))
+                .andExpect(jsonPath("$.data.strategies[0].byK[0].byQuestionType[1].metrics").value(nullValue()));
     }
 
     @Test

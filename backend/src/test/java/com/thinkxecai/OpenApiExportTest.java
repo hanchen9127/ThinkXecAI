@@ -56,7 +56,8 @@ class OpenApiExportTest {
             Map.entry("/api/benchmark/import/{importId}", List.of("get")),
             Map.entry("/api/eval/runs", List.of("post")),
             Map.entry("/api/eval/runs/{runId}", List.of("get")),
-            Map.entry("/api/eval/runs/{runId}/stop", List.of("post"))));
+            Map.entry("/api/eval/runs/{runId}/stop", List.of("post")),
+            Map.entry("/api/eval/runs/{runId}/report", List.of("get"))));
 
     @Autowired
     private MockMvc mockMvc;
@@ -166,6 +167,17 @@ class OpenApiExportTest {
                 .isEqualTo("#/components/schemas/EmbeddingIdentity");
         assertThat(names(schema("EvalRunFiltersVO").at("/properties/splits/type"))).containsExactly("array", "null");
         assertThat(names(schema("KbChunkCountVO").get("required"))).containsExactlyInAnyOrder("kbId", "kbName", "chunks");
+        // The report: metrics by name, so a new metric needs no schema change.
+        assertThat(names(schema("EvalRunReportVO").get("required"))).containsExactlyInAnyOrder("runId", "status",
+                "strategies");
+        assertThat(names(schema("MeansVO").get("required"))).containsExactlyInAnyOrder("measured", "notMeasured",
+                "metrics");
+        assertThat(names(schema("MeansVO").at("/properties/metrics/type"))).containsExactly("object", "null");
+        assertThat(names(schema("MeansVO").at("/properties/metrics/additionalProperties/type")))
+                .containsExactly("number");
+        assertThat(names(schema("KReportVO").get("required"))).containsExactlyInAnyOrder("k", "overall",
+                "byQuestionType");
+        assertThat(names(schema("QuestionTypeMeansVO").at("/properties/questionType/enum"))).contains("MULTI_HOP");
 
         JsonNode provenance = schema("ProvenanceVO");
         assertThat(names(provenance.get("required"))).containsExactlyInAnyOrder("denseRank", "keywordRank",
