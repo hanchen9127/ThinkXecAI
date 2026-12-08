@@ -134,9 +134,7 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
     @Override
     public EvalRunVO stopRun(UUID runId) {
         EvalRunEntity run = find(runId);
-        if (EvalRunVO.Status.RUNNING.name().equals(run.getStatus())) {
-            work.requestStop(runId);
-        }
+        work.requestStop(runId);
         return toVO(run);
     }
 

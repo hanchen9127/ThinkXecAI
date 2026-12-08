@@ -54,14 +54,14 @@ public class BackgroundWork {
     }
 
     /** Asks the job to stop when it is the one held here; a job not held here is left as it is. */
-    public synchronized void requestStop(UUID id) {
+    synchronized void requestStop(UUID id) {
         if (isHeld(id)) {
             stopRequested = true;
         }
     }
 
     /** Whether the job held here, {@code id}, was asked to stop. */
-    public synchronized boolean stopRequested(UUID id) {
+    synchronized boolean stopRequested(UUID id) {
         return isHeld(id) && stopRequested;
     }
 
