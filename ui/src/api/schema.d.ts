@@ -244,6 +244,70 @@ export interface paths {
         patch: operations["updateDocument"];
         trace?: never;
     };
+    "/api/eval/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startEvalRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEvalRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/runs/{runId}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEvalRunReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/runs/{runId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stopEvalRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/knowledge-bases": {
         parameters: {
             query?: never;
@@ -378,6 +442,18 @@ export interface components {
             /** Format: int32 */
             code: number;
             data: components["schemas"]["DocumentVO"];
+            message: string;
+        };
+        ApiResponseEvalRunReportVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalRunReportVO"];
+            message: string;
+        };
+        ApiResponseEvalRunVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalRunVO"];
             message: string;
         };
         ApiResponseKnowledgeBaseVO: {
@@ -550,6 +626,59 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        EmbeddingIdentity: {
+            digest?: string;
+            /** Format: int32 */
+            dimensions?: number;
+            input?: string;
+            model?: string;
+            provider?: string;
+        };
+        EvalRunFiltersVO: {
+            difficulties: number[] | null;
+            questionTypes: ("SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE")[] | null;
+            splits: ("DEV" | "TEST")[] | null;
+        };
+        EvalRunReportVO: {
+            runId: string;
+            /** @enum {string} */
+            status: "RUNNING" | "COMPLETED" | "FAILED" | "STOPPED";
+            strategies: components["schemas"]["StrategyReportVO"][];
+        };
+        EvalRunVO: {
+            /** Format: int32 */
+            casesDone: number;
+            /** Format: int32 */
+            casesTotal: number;
+            datasetId: string;
+            embeddingIdentity: components["schemas"]["EmbeddingIdentity"] | null;
+            filters: components["schemas"]["EvalRunFiltersVO"];
+            /** Format: date-time */
+            finishedAt: string | null;
+            id: string;
+            kValues: number[];
+            knowledgeBases: components["schemas"]["KbChunkCountVO"][] | null;
+            manifestSha256: string | null;
+            reason: string | null;
+            releaseId: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            /** @enum {string} */
+            status: "RUNNING" | "COMPLETED" | "FAILED" | "STOPPED";
+            strategies: string[];
+        };
+        KReportVO: {
+            byQuestionType: components["schemas"]["QuestionTypeMeansVO"][];
+            /** Format: int32 */
+            k: number;
+            overall: components["schemas"]["MeansVO"];
+        };
+        KbChunkCountVO: {
+            /** Format: int32 */
+            chunks: number;
+            kbId: string;
+            kbName: string;
+        };
         KnowledgeBaseVO: {
             /** Format: date-time */
             createdAt: string;
@@ -558,6 +687,15 @@ export interface components {
             name: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        MeansVO: {
+            /** Format: int32 */
+            measured: number;
+            metrics: {
+                [key: string]: number;
+            } | null;
+            /** Format: int32 */
+            notMeasured: number;
         };
         MetadataFilterVO: {
             apiVersion: string | null;
@@ -575,6 +713,17 @@ export interface components {
             keywordRank: number | null;
             /** Format: double */
             rerankScore: number | null;
+        };
+        QuestionTypeMeansVO: {
+            /** Format: int32 */
+            measured: number;
+            metrics: {
+                [key: string]: number;
+            } | null;
+            /** Format: int32 */
+            notMeasured: number;
+            /** @enum {string} */
+            questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
         };
         RagModeVO: {
             description: string;
@@ -613,6 +762,19 @@ export interface components {
             /** Format: int32 */
             rank: number;
             title: string;
+        };
+        StartEvalRunRequest: {
+            /** Format: uuid */
+            datasetId: string;
+            difficulties?: number[];
+            kValues: number[];
+            questionTypes?: ("SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE")[];
+            splits?: ("DEV" | "TEST")[];
+            strategies: string[];
+        };
+        StrategyReportVO: {
+            byK: components["schemas"]["KReportVO"][];
+            strategy: string;
         };
         TokenUsage: {
             /** Format: int32 */
@@ -1179,6 +1341,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseDocumentVO"];
+                };
+            };
+        };
+    };
+    startEvalRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartEvalRunRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalRunVO"];
+                };
+            };
+        };
+    };
+    getEvalRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalRunVO"];
+                };
+            };
+        };
+    };
+    getEvalRunReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalRunReportVO"];
+                };
+            };
+        };
+    };
+    stopEvalRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalRunVO"];
                 };
             };
         };

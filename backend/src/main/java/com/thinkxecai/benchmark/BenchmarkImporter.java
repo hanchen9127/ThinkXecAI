@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.benchmark.EvidenceAligner.DocumentEvidence;
 import com.thinkxecai.benchmark.EvidenceAligner.ExpectedEvidence;
-import com.thinkxecai.exception.BizException;
+import com.thinkxecai.common.FailureReason;
 import com.thinkxecai.mapper.BenchmarkImportMapper;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.mapper.DocumentMapper;
@@ -22,7 +22,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.client.ResourceAccessException;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -98,7 +97,7 @@ public class BenchmarkImporter {
             step = "storing the report";
             importMapper.complete(importId, json(report(release, aligned)));
         } catch (RuntimeException e) {
-            String reason = "Failed while " + step + ": " + cause(e);
+            String reason = "Failed while " + step + ": " + FailureReason.of(e);
             log.warn("Benchmark import {} failed while {}", importId, step, e);
             importMapper.fail(importId, reason);
         }
@@ -175,16 +174,6 @@ public class BenchmarkImporter {
     }
 
     /** A reason the caller may see: a client error's own message, otherwise only what kind of failure it was. */
-    private static String cause(RuntimeException e) {
-        if (e instanceof BizException biz && biz.getCode() != null) {
-            return biz.getMessage();
-        }
-        if (e instanceof ResourceAccessException) {
-            return "a service did not answer (is the embedding model running?)";
-        }
-        return "an unexpected error; see the backend log";
-    }
-
     private static String release(EvalDatasetEntity dataset) {
         return dataset.getReleaseId();
     }

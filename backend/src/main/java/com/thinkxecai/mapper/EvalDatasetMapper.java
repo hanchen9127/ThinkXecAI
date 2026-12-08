@@ -2,6 +2,7 @@ package com.thinkxecai.mapper;
 
 import com.thinkxecai.model.entity.EvalDatasetEntity;
 import com.thinkxecai.model.entity.EvalDatasetKbEntity;
+import com.thinkxecai.model.entity.KbChunkCountEntity;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
@@ -13,6 +14,9 @@ public interface EvalDatasetMapper {
     /** Fills in the database-generated id and createdAt. */
     int insert(EvalDatasetEntity entity);
 
+    /** The dataset, or null. */
+    EvalDatasetEntity selectById(@Param("id") UUID id);
+
     /** The dataset imported from this release, or null. */
     EvalDatasetEntity selectByReleaseId(@Param("releaseId") String releaseId);
 
@@ -20,5 +24,8 @@ public interface EvalDatasetMapper {
 
     /** A dataset's corpus rows, by corpus name. */
     List<EvalDatasetKbEntity> listKbs(@Param("datasetId") UUID datasetId);
+
+    /** A dataset's knowledge bases with their names and chunk counts, by corpus name. */
+    List<KbChunkCountEntity> listKbChunkCounts(@Param("datasetId") UUID datasetId);
 
 }

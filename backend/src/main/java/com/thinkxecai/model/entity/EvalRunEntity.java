@@ -1,0 +1,38 @@
+package com.thinkxecai.model.entity;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+/**
+ * Mirrors the eval_run table (V10, ADR 079). JSONB columns are kept as raw JSON text: {@code strategies} and
+ * {@code kValues} are arrays, {@code filters} is {@code {questionTypes, splits, difficulties}},
+ * {@code embeddingIdentity} and {@code kbChunkCounts} are null until the worker has read them.
+ */
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class EvalRunEntity {
+
+    private UUID id;
+    private UUID datasetId;
+    private String releaseId;
+    private String manifestSha256;
+    private String strategies;
+    private String kValues;
+    private String filters;
+    private String embeddingIdentity;
+    private String kbChunkCounts;
+    private String status;
+    private String reason;
+    private Integer casesTotal;
+    private Integer casesDone;
+    private LocalDateTime startedAt;
+    private LocalDateTime finishedAt;
+
+}

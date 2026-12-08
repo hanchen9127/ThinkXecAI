@@ -3,13 +3,17 @@ package com.thinkxecai.benchmark;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.thinkxecai.model.CaseSplit;
+import com.thinkxecai.model.QuestionType;
 
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Turns one record of a release's case file into a {@link BenchmarkCase}. A record that lacks a required field or
@@ -18,9 +22,8 @@ import java.util.Set;
  */
 public final class BenchmarkCaseParser {
 
-    private static final Set<String> QUESTION_TYPES = Set.of("SIMPLE_RETRIEVAL", "MULTI_DOCUMENT", "MULTI_HOP",
-            "TEMPORAL_VERSIONED", "TOOL_USE_DIAGNOSTIC", "MULTI_SOURCE");
-    private static final Set<String> SPLITS = Set.of("DEV", "TEST");
+    private static final Set<String> QUESTION_TYPES = names(QuestionType.values());
+    private static final Set<String> SPLITS = names(CaseSplit.values());
 
     /** The conversation mode of a question asked once, with every fact given: such a case has no script. */
     private static final String SINGLE_TURN = "single_turn_complete";
@@ -156,5 +159,9 @@ public final class BenchmarkCaseParser {
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static Set<String> names(Enum<?>[] values) {
+        return Arrays.stream(values).map(Enum::name).collect(Collectors.toUnmodifiableSet());
     }
 }

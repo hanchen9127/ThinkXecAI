@@ -259,6 +259,35 @@ class SchemaMigrationTest {
                 .isEqualTo("kept");
     }
 
+    // A database with an imported dataset gains empty run tables and keeps its datasets and cases (ADR 079)
+    @Test
+    void datasetsAndCasesAreKeptAndNoRunIsRecorded() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("9").load().migrate();
+        UUID dataset = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_dataset (name, source, release_id, manifest_sha256)
+                VALUES ('kept', 'BENCHMARK', 'release-a', 'sha-a') RETURNING id""", UUID.class);
+        UUID kase = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_case (dataset_id, external_id, question, question_type, difficulty, split,
+                                       expected_evidence, alignment_status, source)
+                VALUES (?, 'Q-1', 'kept', 'MULTI_HOP', 3, 'TEST', '{"documents": [], "records": ["r"]}',
+                        'PARTIAL', 'BENCHMARK') RETURNING id""", UUID.class, dataset);
+        String caseBefore = throwawayJdbc.queryForObject(
+                "SELECT row_to_json(c)::text FROM eval_case c WHERE id = ?", String.class, kase);
+
+        flyway().migrate();
+
+        assertThat(tableExists("eval_run")).isTrue();
+        assertThat(tableExists("eval_result")).isTrue();
+        assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM eval_run", Long.class)).isZero();
+        assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM eval_result", Long.class)).isZero();
+        assertThat(throwawayJdbc.queryForMap(
+                "SELECT name, release_id, manifest_sha256 FROM eval_dataset WHERE id = ?", dataset))
+                .containsEntry("name", "kept").containsEntry("release_id", "release-a")
+                .containsEntry("manifest_sha256", "sha-a");
+        assertThat(throwawayJdbc.queryForObject(
+                "SELECT row_to_json(c)::text FROM eval_case c WHERE id = ?", String.class, kase)).isEqualTo(caseBefore);
+    }
+
     // Scenarios: An agent at the old edges; An agent within range (ADR 076)
     @Test
     void storedChatOptionsMoveIntoTheNarrowerRangesAndNothingElseChanges() {

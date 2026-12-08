@@ -185,6 +185,27 @@ class NaiveRetrievalTest extends ServiceTestSupport {
         verify(embeddingModel, times(1)).embed(anyString());
     }
 
+    // Scenario: Tied sections keep one order (ADR 079)
+    @Test
+    void sectionsAtTheSameDistanceAreRankedByTheirIdInEverySearch() {
+        when(embeddingModel.embed(QUERY)).thenReturn(vector(7, 1f));
+        UUID kb = insertKnowledgeBase("kb");
+        UUID doc = insertDocument(kb, "doc.md");
+        List<String> ids = new ArrayList<>();
+        for (int i = 1; i <= 6; i++) {
+            ids.add(insertChunk(kb, doc, "tied " + i, vector(7, 1f, 8, 0.5f)).getId().toString());
+        }
+        // PostgreSQL orders uuid by its bytes, unsigned, which is the order of the lower-case hex strings.
+        List<String> byId = ids.stream().sorted().toList();
+
+        for (int repetition = 0; repetition < 3; repetition++) {
+            List<RetrievedChunk> results = naive.retrieve(request(List.of(kb), 6));
+
+            assertThat(results).extracting(chunk -> chunk.chunkId().toString()).containsExactlyElementsOf(byId);
+            assertThat(results).extracting(RetrievedChunk::rank).containsExactly(1, 2, 3, 4, 5, 6);
+        }
+    }
+
     @Test
     void itIsRegisteredAsNaive() {
         assertThat(naive.name()).isEqualTo("naive");
@@ -216,10 +237,13 @@ class NaiveRetrievalTest extends ServiceTestSupport {
 
     /**
      * With sorting disabled the only way to return rows by distance is the HNSW index. Disabling only
-     * sequential scans is not enough: the planner then uses the kb_id index plus an exact sort.
+     * sequential scans is not enough: the planner then uses the kb_id index plus an exact sort. The search is a
+     * prepared statement the connection may have run before, and a cached generic plan (an exact scan and sort) is
+     * not planned again when enable_sort changes, so each execution is planned on its own.
      */
     private void forceTheHnswIndexScan() {
         jdbcTemplate.execute("SET LOCAL enable_sort = off");
+        jdbcTemplate.execute("SET LOCAL plan_cache_mode = force_custom_plan");
     }
 
     private ChunkEntity insertChunk(UUID kbId, UUID docId, String title, float[] embedding) {

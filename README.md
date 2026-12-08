@@ -30,8 +30,9 @@ progress ([status](#project-status)).
   records which embedding made its vectors, and a search refuses to compare vectors of two (ADR 078).
 - **Evaluation** *(in progress)*. A benchmark kept outside the repository is imported from a local path:
   its documents become knowledge bases and its questions evaluation cases, each pointing at the chunks
-  that answer it. Scoring retrieval, answers, and agent trajectories, starting with a measured Naive
-  baseline, is planned.
+  that answer it. A retrieval-only run scores each strategy's ranking against those chunks (recall,
+  precision, MRR, and nDCG at several k), overall and by question type, in a report computed only from its stored results.
+  Scoring answers and agent trajectories is planned.
 - **Observability.** Every retrieval is stored with the sections the model saw and how each was ranked,
   and every model reply stores the prompt, completion, and total tokens its provider reported.
 - **Guarded tools.** The database tool runs one SELECT in a read-only transaction with a 5-second limit
@@ -116,6 +117,7 @@ endpoint, and the SSE events, are in [backend/API.md](backend/API.md).
 | RAG modes       | `GET /rag-modes` |
 | Retrieval log   | `GET /retrieval-log/session/{sessionId}` |
 | Benchmark import | `POST /benchmark/import`<br>`GET /benchmark/import/{importId}` |
+| Evaluation runs | `POST /eval/runs`<br>`GET /eval/runs/{runId}`<br>`POST /eval/runs/{runId}/stop`<br>`GET /eval/runs/{runId}/report` |
 | Live updates    | `GET /sse/connect/{chatSessionId}` (outside `/api`) |
 
 ## Project Status

@@ -37,4 +37,19 @@ public class AsyncConfig {
         return executor;
     }
 
+    /**
+     * Runs retrieval-only evaluation runs (ADR 079), one at a time, on a thread of their own: a run embeds every
+     * chosen question and takes minutes, which must not hold a thread that agent runs or imports use.
+     */
+    @Bean(name = "evalRunExecutor")
+    public Executor evalRunExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(1);
+        executor.setThreadNamePrefix("eval-run-");
+        executor.initialize();
+        return executor;
+    }
+
 }

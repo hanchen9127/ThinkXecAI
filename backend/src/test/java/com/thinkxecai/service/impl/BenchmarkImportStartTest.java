@@ -110,8 +110,8 @@ class BenchmarkImportStartTest {
     }
 
     private BenchmarkImportFacadeServiceImpl service(Executor executor) {
-        return new BenchmarkImportFacadeServiceImpl(release.toString(), executor, importer, importMapper,
-                mock(EvalDatasetMapper.class), new MarkdownParserServiceImpl());
+        return new BenchmarkImportFacadeServiceImpl(release.toString(), executor, new BackgroundWork(), importer,
+                importMapper, mock(EvalDatasetMapper.class), new MarkdownParserServiceImpl());
     }
 
     private static BenchmarkImportEntity copy(BenchmarkImportEntity row) {

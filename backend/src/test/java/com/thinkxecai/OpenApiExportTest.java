@@ -53,7 +53,11 @@ class OpenApiExportTest {
             Map.entry("/api/rag-modes", List.of("get")),
             Map.entry("/api/retrieval-log/session/{sessionId}", List.of("get")),
             Map.entry("/api/benchmark/import", List.of("post")),
-            Map.entry("/api/benchmark/import/{importId}", List.of("get"))));
+            Map.entry("/api/benchmark/import/{importId}", List.of("get")),
+            Map.entry("/api/eval/runs", List.of("post")),
+            Map.entry("/api/eval/runs/{runId}", List.of("get")),
+            Map.entry("/api/eval/runs/{runId}/stop", List.of("post")),
+            Map.entry("/api/eval/runs/{runId}/report", List.of("get"))));
 
     @Autowired
     private MockMvc mockMvc;
@@ -149,6 +153,32 @@ class OpenApiExportTest {
         assertThat(names(unaligned.at("/properties/reason/enum"))).containsExactly("NOT_IN_CHUNK_INDEX",
                 "DOCUMENT_NOT_IMPORTED", "NO_CHUNK_WITH_HEADING", "SEVERAL_CHUNKS_WITH_HEADING");
 
+        // Evaluation runs (ADR 079): every field present; only what a run lacks before reading it, a hand-made
+        // dataset's release, and a finished run's fields can be null. "kValues", as the request names it.
+        JsonNode run = schema("EvalRunVO");
+        assertThat(names(run.get("required"))).containsExactlyInAnyOrder("id", "datasetId", "releaseId",
+                "manifestSha256", "strategies", "kValues", "filters", "embeddingIdentity", "knowledgeBases", "status",
+                "reason", "casesTotal", "casesDone", "startedAt", "finishedAt");
+        assertThat(names(run.at("/properties/status/enum"))).containsExactly("RUNNING", "COMPLETED", "FAILED", "STOPPED");
+        assertThat(names(run.at("/properties/kValues/type"))).containsExactly("array");
+        assertThat(names(run.at("/properties/reason/type"))).containsExactly("string", "null");
+        assertThat(names(run.at("/properties/knowledgeBases/type"))).containsExactly("array", "null");
+        assertThat(run.at("/properties/embeddingIdentity/oneOf/0/$ref").asText())
+                .isEqualTo("#/components/schemas/EmbeddingIdentity");
+        assertThat(names(schema("EvalRunFiltersVO").at("/properties/splits/type"))).containsExactly("array", "null");
+        assertThat(names(schema("KbChunkCountVO").get("required"))).containsExactlyInAnyOrder("kbId", "kbName", "chunks");
+        // The report: metrics by name, so a new metric needs no schema change.
+        assertThat(names(schema("EvalRunReportVO").get("required"))).containsExactlyInAnyOrder("runId", "status",
+                "strategies");
+        assertThat(names(schema("MeansVO").get("required"))).containsExactlyInAnyOrder("measured", "notMeasured",
+                "metrics");
+        assertThat(names(schema("MeansVO").at("/properties/metrics/type"))).containsExactly("object", "null");
+        assertThat(names(schema("MeansVO").at("/properties/metrics/additionalProperties/type")))
+                .containsExactly("number");
+        assertThat(names(schema("KReportVO").get("required"))).containsExactlyInAnyOrder("k", "overall",
+                "byQuestionType");
+        assertThat(names(schema("QuestionTypeMeansVO").at("/properties/questionType/enum"))).contains("MULTI_HOP");
+
         JsonNode provenance = schema("ProvenanceVO");
         assertThat(names(provenance.get("required"))).containsExactlyInAnyOrder("denseRank", "keywordRank",
                 "fusedScore", "rerankScore");
@@ -174,6 +204,11 @@ class OpenApiExportTest {
         assertThat(schema("CreateAgentRequest").at("/properties/name/maxLength").asInt()).isEqualTo(200);
         assertThat(schema("CreateAgentRequest").at("/properties/allowedKbs/maxItems").asInt()).isEqualTo(50);
         assertThat(schema("CreateChatMessageRequest").at("/properties/content/maxLength").asInt()).isEqualTo(20_000);
+        JsonNode startRun = schema("StartEvalRunRequest");
+        assertThat(names(startRun.get("required"))).containsExactlyInAnyOrder("datasetId", "strategies", "kValues");
+        assertThat(startRun.at("/properties/kValues/minItems").asInt()).isEqualTo(1);
+        assertThat(startRun.at("/properties/kValues/items/maximum").asInt()).isEqualTo(20);
+        assertThat(names(startRun.at("/properties/splits/items/enum"))).containsExactly("DEV", "TEST");
     }
 
     private JsonNode schema(String name) {

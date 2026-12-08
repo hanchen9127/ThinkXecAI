@@ -1,0 +1,227 @@
+package com.thinkxecai.service;
+
+import com.thinkxecai.exception.BizException;
+import com.thinkxecai.model.QuestionType;
+import com.thinkxecai.model.vo.EvalRunReportVO;
+import com.thinkxecai.model.vo.EvalRunReportVO.KReportVO;
+import com.thinkxecai.model.vo.EvalRunReportVO.MeansVO;
+import com.thinkxecai.model.vo.EvalRunReportVO.QuestionTypeMeansVO;
+import com.thinkxecai.model.vo.EvalRunVO.Status;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * The report from stored results (spec evaluation, ADR 079). Runs and results are written here directly, with chosen
+ * metric values, so every mean is known; each test is rolled back.
+ */
+class EvalReportServiceTest extends ServiceTestSupport {
+
+    @Autowired
+    private EvalReportService service;
+
+    private UUID dataset;
+
+    @BeforeEach
+    void dataset() {
+        jdbcTemplate.update("DELETE FROM eval_run");
+        dataset = jdbcTemplate.queryForObject(
+                "INSERT INTO eval_dataset (name, source) VALUES ('report', 'MANUAL') RETURNING id", UUID.class);
+    }
+
+    // Scenario: The report by question type (means over measured cases only; types without cases left out)
+    @Test
+    void meansAreOverTheMeasuredCasesOverallAndByQuestionType() {
+        UUID run = run("COMPLETED", "[\"naive\"]", "[3, 1]");
+        result(run, insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL), "naive", metrics(1, 0, 0, 0, 0, 3, 1, 0.5, 1, 1));
+        result(run, insertCase("Q-2", QuestionType.MULTI_HOP), "naive", metrics(1, 1, 1, 1, 1, 3, 0.5, 0.25, 0.5, 0.5));
+        result(run, insertCase("Q-3", QuestionType.MULTI_HOP), "naive", null);
+
+        EvalRunReportVO report = service.getReport(run);
+
+        assertThat(report.runId()).isEqualTo(run.toString());
+        assertThat(report.status()).isEqualTo(Status.COMPLETED);
+        assertThat(report.strategies()).singleElement().satisfies(strategy -> {
+            assertThat(strategy.strategy()).isEqualTo("naive");
+            assertThat(strategy.byK()).extracting(KReportVO::k).containsExactly(1, 3);
+            KReportVO atOne = strategy.byK().get(0);
+            assertThat(atOne.overall()).isEqualTo(new MeansVO(2, 1, means(0.5, 0.5, 0.5, 0.5)));
+            assertThat(atOne.byQuestionType()).containsExactly(
+                    new QuestionTypeMeansVO(QuestionType.SIMPLE_RETRIEVAL, 1, 0, means(0, 0, 0, 0)),
+                    new QuestionTypeMeansVO(QuestionType.MULTI_HOP, 1, 1, means(1, 1, 1, 1)));
+            KReportVO atThree = strategy.byK().get(1);
+            assertThat(atThree.overall()).isEqualTo(new MeansVO(2, 1, means(0.75, 0.375, 0.75, 0.75)));
+        });
+        assertThat(report.strategies().get(0).byK().get(0).overall().metrics().keySet())
+                .containsExactly("recall", "precision", "mrr", "ndcg");
+    }
+
+    @Test
+    void aQuestionTypeWithOnlyUnmeasuredCasesHasNoMeans() {
+        UUID run = run("COMPLETED", "[\"naive\"]", "[1]");
+        result(run, insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL), "naive", metrics(1, 1, 1, 1, 1));
+        result(run, insertCase("Q-2", QuestionType.TEMPORAL_VERSIONED), "naive", null);
+
+        KReportVO atOne = service.getReport(run).strategies().get(0).byK().get(0);
+
+        assertThat(atOne.byQuestionType().get(1)).isEqualTo(new QuestionTypeMeansVO(QuestionType.TEMPORAL_VERSIONED,
+                0, 1, null));
+    }
+
+    @Test
+    void eachMeanIsRoundedOnceAtTheEnd() {
+        UUID run = run("COMPLETED", "[\"naive\"]", "[1]");
+        // Rounded first, 0.00005 and 0.00004 would be 0.0001 and 0, and their mean 0.0001; their mean is 0.000045.
+        result(run, insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL), "naive", metrics(1, 0.00005, 0, 0, 0));
+        result(run, insertCase("Q-2", QuestionType.SIMPLE_RETRIEVAL), "naive", metrics(1, 0.00004, 0, 0, 0));
+        // Half-up at the fourth decimal.
+        result(run, insertCase("Q-3", QuestionType.MULTI_HOP), "naive", metrics(1, 0.12345, 0.33333, 2.0 / 3, 0));
+
+        KReportVO atOne = service.getReport(run).strategies().get(0).byK().get(0);
+
+        assertThat(atOne.byQuestionType().get(0).metrics()).containsEntry("recall", 0.0);
+        assertThat(atOne.byQuestionType().get(1).metrics()).isEqualTo(means(0.1235, 0.3333, 0.6667, 0));
+    }
+
+    // Metric names come from the stored results: one no bean gives today follows the beans' metrics.
+    @Test
+    void aStoredMetricNoBeanGivesIsListedAfterTheOthers() {
+        UUID run = run("COMPLETED", "[\"naive\"]", "[1]");
+        result(run, insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL), "naive",
+                "{\"1\": {\"hits\": 1, \"ndcg\": 1, \"mrr\": 1, \"precision\": 1, \"recall\": 1}}");
+        result(run, insertCase("Q-2", QuestionType.SIMPLE_RETRIEVAL), "naive",
+                "{\"1\": {\"hits\": 0, \"ndcg\": 0, \"mrr\": 0, \"precision\": 0, \"recall\": 0}}");
+
+        Map<String, Double> overall = service.getReport(run).strategies().get(0).byK().get(0).overall().metrics();
+
+        assertThat(overall.keySet()).containsExactly("recall", "precision", "mrr", "ndcg", "hits");
+        assertThat(overall).containsEntry("hits", 0.5);
+    }
+
+    // A measured result without a metric another one has is not averaged as 0.
+    @Test
+    void aMeasuredResultMissingAMetricIsRefused() {
+        UUID run = run("COMPLETED", "[\"naive\"]", "[1]");
+        result(run, insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL), "naive", metrics(1, 1, 1, 1, 1));
+        result(run, insertCase("Q-2", QuestionType.SIMPLE_RETRIEVAL), "naive",
+                "{\"1\": {\"mrr\": 0, \"precision\": 0, \"recall\": 0}}");
+
+        assertThatThrownBy(() -> service.getReport(run))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("A stored result of case Q-2 has no ndcg at k 1");
+    }
+
+    @Test
+    void strategiesKeepTheRunsOrder() {
+        UUID run = run("COMPLETED", "[\"naive\", \"other\"]", "[1]");
+        UUID kase = insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL);
+        result(run, kase, "naive", metrics(1, 1, 1, 1, 1));
+        result(run, kase, "other", metrics(1, 0, 0, 0, 0));
+
+        EvalRunReportVO report = service.getReport(run);
+
+        assertThat(report.strategies()).extracting(EvalRunReportVO.StrategyReportVO::strategy)
+                .containsExactly("naive", "other");
+        assertThat(report.strategies().get(1).byK().get(0).overall().metrics()).isEqualTo(means(0, 0, 0, 0));
+    }
+
+    // A report does not change when the knowledge bases do (its stored half: the case's evidence changing)
+    @Test
+    void theReportReadsOnlyTheStoredResults() {
+        UUID run = run("COMPLETED", "[\"naive\"]", "[1]");
+        UUID kase = insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL);
+        result(run, kase, "naive", metrics(1, 1, 1, 1, 1));
+        EvalRunReportVO before = service.getReport(run);
+
+        jdbcTemplate.update("UPDATE eval_case SET expected_evidence = '{\"documents\": [], \"records\": [\"r\"]}', "
+                + "question_type = 'MULTI_HOP' WHERE id = ?", kase);
+        jdbcTemplate.update("UPDATE eval_result SET relevant = '[]', retrieved = '[]' WHERE run_id = ?", run);
+
+        assertThat(service.getReport(run).strategies().get(0).byK().get(0).overall())
+                .isEqualTo(before.strategies().get(0).byK().get(0).overall());
+    }
+
+    @Test
+    void aStoppedRunHasAReportSayingSo() {
+        UUID run = run("STOPPED", "[\"naive\"]", "[1]");
+        result(run, insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL), "naive", metrics(1, 1, 1, 1, 1));
+
+        EvalRunReportVO report = service.getReport(run);
+
+        assertThat(report.status()).isEqualTo(Status.STOPPED);
+        assertThat(report.strategies().get(0).byK().get(0).overall().measured()).isEqualTo(1);
+    }
+
+    @Test
+    void aRunningOrFailedRunHasNoReport() {
+        UUID running = run("RUNNING", "[\"naive\"]", "[1]");
+        assertThatThrownBy(() -> service.getReport(running))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409))
+                .hasMessageContaining("still running");
+        jdbcTemplate.update("DELETE FROM eval_run WHERE id = ?", running);
+        UUID failedRun = jdbcTemplate.queryForObject("""
+                INSERT INTO eval_run (dataset_id, strategies, k_values, filters, status, reason, cases_total,
+                                      finished_at)
+                VALUES (?, '["naive"]', '[1]', '{}', 'FAILED', 'Case Q-1: boom', 3, now()) RETURNING id""",
+                UUID.class, dataset);
+
+        assertThatThrownBy(() -> service.getReport(failedRun))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409))
+                .hasMessage("The run failed, so it has no report: Case Q-1: boom");
+    }
+
+    @Test
+    void anUnknownRunIsNotFound() {
+        assertThatThrownBy(() -> service.getReport(UUID.randomUUID()))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(404));
+    }
+
+    private UUID run(String status, String strategies, String kValues) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO eval_run (dataset_id, strategies, k_values, filters, status, cases_total, finished_at)
+                VALUES (?, ?::jsonb, ?::jsonb, '{}', ?, 3, CASE WHEN ? = 'RUNNING' THEN NULL ELSE now() END)
+                RETURNING id""", UUID.class, dataset, strategies, kValues, status, status);
+    }
+
+    private UUID insertCase(String externalId, QuestionType type) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO eval_case (dataset_id, external_id, question, question_type, difficulty, split,
+                                       alignment_status, source)
+                VALUES (?, ?, 'q', ?, 1, 'DEV', 'ALIGNED', 'MANUAL') RETURNING id""",
+                UUID.class, dataset, externalId, type.name());
+    }
+
+    private void result(UUID run, UUID kase, String strategy, String metrics) {
+        jdbcTemplate.update("""
+                INSERT INTO eval_result (run_id, case_id, strategy, retrieved, relevant, metrics)
+                VALUES (?, ?, ?, '[]', '[]', ?::jsonb)""", run, kase, strategy, metrics);
+    }
+
+    /** Stored metrics: groups of k, recall, precision, mrr, ndcg. */
+    private static String metrics(double... groups) {
+        StringBuilder json = new StringBuilder("{");
+        for (int i = 0; i < groups.length; i += 5) {
+            json.append(i == 0 ? "" : ", ").append('"').append((int) groups[i]).append("\": {")
+                    .append("\"ndcg\": ").append(groups[i + 4]).append(", \"mrr\": ").append(groups[i + 3])
+                    .append(", \"precision\": ").append(groups[i + 2]).append(", \"recall\": ").append(groups[i + 1])
+                    .append('}');
+        }
+        return json.append('}').toString();
+    }
+
+    private static Map<String, Double> means(double recall, double precision, double mrr, double ndcg) {
+        Map<String, Double> means = new LinkedHashMap<>();
+        means.put("recall", recall);
+        means.put("precision", precision);
+        means.put("mrr", mrr);
+        means.put("ndcg", ndcg);
+        return means;
+    }
+}
