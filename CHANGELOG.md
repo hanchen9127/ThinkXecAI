@@ -53,7 +53,8 @@ its vectors, so a search never compares vectors of two models. The decisions are
   digest as Ollama lists it (read before every embedding), dimensions, and what is embedded. Its first
   upload, or the first after all its documents were deleted, records it; an upload into a knowledge base
   holding sections of another identity, or of none, is refused with `409` naming `kbId`: before anything
-  is embedded when the difference is known, and when saving if two uploads race. A vector that is not 1,024 numbers fails the upload.
+  is embedded when the difference is known, and when saving if two uploads race.
+  A vector that is not 1,024 numbers fails the upload.
 - Each section is numbered in document order and records its heading path, the titles of the headings
   that enclose it; a heading without text is not counted, and a title over several lines becomes one
   line.
