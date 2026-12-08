@@ -2,6 +2,7 @@ package com.thinkxecai.service;
 
 import com.thinkxecai.benchmark.BenchmarkFixture;
 import com.thinkxecai.config.FixedEmbeddingIdentityConfig;
+import com.thinkxecai.model.CaseSplit;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.request.StartEvalRunRequest;
 import com.thinkxecai.model.vo.BenchmarkImportVO;
@@ -93,7 +94,8 @@ class EvalEndToEndTest extends ServiceTestSupport {
         jdbcTemplate.update("DELETE FROM benchmark_import WHERE release_id LIKE 'fixture-%'");
     }
 
-    // Scenarios: A run starts in the background; A completed run says what it measured; The report by question type
+    // Scenarios: A run starts in the background; A completed run says what it measured; The report by question type;
+    // Filters by split and type
     @Test
     void theFixtureIsImportedRunAndReported() {
         BenchmarkImportVO imported = imports.startImport();
@@ -141,6 +143,20 @@ class EvalEndToEndTest extends ServiceTestSupport {
                         .containsExactlyElementsOf(questionTypesWithCases(dataset));
             }
         });
+
+        // Scenario: Filters by split and type, on the fixture
+        EvalRunVO filtered = runs.startRun(StartEvalRunRequest.builder()
+                .datasetId(dataset).strategies(List.of("naive")).kValues(List.of(3))
+                .splits(List.of(CaseSplit.DEV)).questionTypes(List.of(QuestionType.MULTI_HOP)).build());
+        UUID filteredId = UUID.fromString(filtered.getId());
+        await(() -> runs.getRun(filteredId).getStatus() != EvalRunVO.Status.RUNNING);
+        List<String> devMultiHop = jdbcTemplate.queryForList("SELECT external_id FROM eval_case WHERE dataset_id = ? "
+                + "AND split = 'DEV' AND question_type = 'MULTI_HOP' ORDER BY external_id", String.class, dataset);
+        assertThat(devMultiHop).hasSize(1);
+        assertThat(runs.getRun(filteredId).getStatus()).isEqualTo(EvalRunVO.Status.COMPLETED);
+        assertThat(jdbcTemplate.queryForList("SELECT c.external_id FROM eval_result r JOIN eval_case c "
+                + "ON c.id = r.case_id WHERE r.run_id = ? ORDER BY c.external_id", String.class, filteredId))
+                .isEqualTo(devMultiHop);
     }
 
     private List<QuestionType> questionTypesWithCases(UUID dataset) {
