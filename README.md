@@ -26,7 +26,8 @@ progress ([status](#project-status)).
 - **RAG modes behind one design.** Retrieval strategies and RAG modes are registries, so a mode is a new
   component, not a rewrite. Naive is built; Hybrid (BM25, rank fusion, a re-ranker) and Agentic are
   planned. Markdown uploads are split into sections by heading, embedded with a local `bge-m3` model in
-  pgvector, and their YAML front matter becomes metadata that retrieval can filter on.
+  pgvector, and their YAML front matter becomes metadata that retrieval can filter on. Each knowledge base
+  records which embedding made its vectors, and a search refuses to compare vectors of two (ADR 078).
 - **Evaluation** *(in progress)*. A benchmark kept outside the repository is imported from a local path:
   its documents become knowledge bases and its questions evaluation cases, each pointing at the chunks
   that answer it. Scoring retrieval, answers, and agent trajectories, starting with a measured Naive
