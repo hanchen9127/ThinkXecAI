@@ -86,6 +86,15 @@ DELETE /knowledge-bases/{knowledgeBaseId}
 ```
 
 - Deleting a knowledge base removes it from every agent that used it.
+- **Embedding identity** (ADR 078). A knowledge base records what made its vectors: the provider (`ollama`),
+  the model (`bge-m3`), the model's digest as Ollama lists it, the dimensions (1024), and what is embedded
+  (`title`). Its first upload records it; a knowledge base without chunks, new or emptied by deleting its
+  documents, takes the current one at its next upload. The current identity is read from Ollama before
+  every embedding, so a model pulled again is seen at once. Responses do not show it.
+- A search fails, returning no sections, when any knowledge base it covers holds chunks of another
+  identity, or of none (chunks stored before identities were recorded). A run then ends with its usual
+  notice, "The agent could not finish this request: knowledge search is not available."; the server log
+  names each such knowledge base and every differing value. An upload into one is refused (below).
 
 ## Documents
 
@@ -127,6 +136,10 @@ and does not appear in document responses.
   a known key with the wrong type; or a key that is not text, a NUL character, a number over 1,000 digits,
   or a value JSON cannot hold. So a file cannot start with a thematic break.
 - With `409`: a `doc_id` already used in the knowledge base.
+- With `409` naming `kbId`: the knowledge base holds sections embedded with another, or no recorded,
+  embedding identity (see Knowledge bases). The message says to delete its documents and upload them again,
+  or use a new knowledge base; the server log gives the values. It is refused before anything is embedded,
+  and again when saving, so two uploads at once never leave two identities.
 
 ## Tools
 

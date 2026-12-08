@@ -232,12 +232,14 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
     void aFailureAfterTheFileIsSavedRollsBackTheRowsAndDeletesTheFile() {
         UUID kb = insertKnowledgeBase("kb");
         try {
-            // A 3-dimension vector is accepted by the mock but rejected by the VECTOR(1024) column,
-            // so the chunk insert fails after the document row and the file have been written.
-            when(embeddingModel.embed(TITLES)).thenReturn(List.of(new float[3], new float[3]));
+            // A vector holding NaN has the right size but is rejected by pgvector, so the chunk insert
+            // fails after the document row and the file have been written.
+            float[] notANumber = new float[1024];
+            notANumber[0] = Float.NaN;
+            when(embeddingModel.embed(TITLES)).thenReturn(List.of(notANumber, notANumber));
 
             assertThatThrownBy(() -> documentFacadeService.uploadDocument(kb, "guide.md", bytes(MARKDOWN)))
-                    .hasMessageContaining("1024");
+                    .hasMessageContaining("NaN");
 
             assertNothingStored(kb);
         } finally {

@@ -14,15 +14,19 @@ import com.thinkxecai.model.ParsedMarkdown;
 import com.thinkxecai.model.dto.DocumentDTO;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.entity.DocumentEntity;
+import com.thinkxecai.model.entity.KnowledgeBaseIdentityEntity;
 import com.thinkxecai.model.request.CreateDocumentRequest;
 import com.thinkxecai.model.request.RequestLimits;
 import com.thinkxecai.model.request.UpdateDocumentRequest;
 import com.thinkxecai.model.vo.DocumentVO;
+import com.thinkxecai.rag.embedding.EmbeddingIdentity;
+import com.thinkxecai.rag.embedding.EmbeddingIdentitySource;
 import com.thinkxecai.service.DocumentFacadeService;
 import com.thinkxecai.service.DocumentStorageService;
 import com.thinkxecai.service.MarkdownParserService;
 import com.thinkxecai.service.EmbeddingService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +42,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DocumentFacadeServiceImpl implements DocumentFacadeService {
@@ -54,6 +59,7 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
     private final DocumentStorageService documentStorageService;
     private final MarkdownParserService markdownParserService;
     private final EmbeddingService embeddingService;
+    private final EmbeddingIdentitySource embeddingIdentitySource;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
 
@@ -125,6 +131,9 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
             throw docIdTaken(docId);
         }
         String sourceMetadata = frontMatter == null ? null : toJson(frontMatter);
+        // Read before the embedding call, so a knowledge base of another identity is refused without embedding.
+        EmbeddingIdentity identity = embeddingIdentitySource.current();
+        checkIdentity(kbId, identity);
         List<float[]> embeddings = embeddingService.embed(sections.stream().map(MarkdownSection::title).toList());
         if (embeddings.size() != sections.size()) {
             throw new IllegalStateException("Expected " + sections.size() + " embeddings but got " + embeddings.size());
@@ -134,9 +143,14 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
         try {
             stored = transactionTemplate.execute(status -> {
                 // Checked again with a lock: the knowledge base may have been deleted during the embedding call,
-                // and now it cannot be until this upload is saved (ADR 037).
-                if (knowledgeBaseMapper.selectByIdForShare(kbId) == null) {
+                // and now it cannot be until this upload is saved (ADR 037). FOR UPDATE, not FOR SHARE: two
+                // uploads into an empty knowledge base wait for each other here, so only one identity is recorded.
+                if (knowledgeBaseMapper.selectByIdForUpdate(kbId) == null) {
                     throw new BizException(400, "kbId: unknown knowledge base " + kbId);
+                }
+                if (checkIdentity(kbId, identity) == null) {
+                    // The first chunks of an empty (or emptied) knowledge base: they set its identity (ADR 078).
+                    knowledgeBaseMapper.updateIdentity(kbId, identity);
                 }
                 DocumentEntity document = DocumentEntity.builder()
                         .kbId(kbId).name(name).sourceMetadata(sourceMetadata).build();
@@ -221,6 +235,25 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
         } catch (JsonProcessingException e) {
             throw new BizException("Failed to serialize front matter: " + e.getOriginalMessage());
         }
+    }
+
+    /**
+     * Refuses with {@code 409} when the knowledge base holds chunks of another, or no recorded, identity; the user is
+     * told how to recover and the log gets every value (ADR 078). Returns the recorded identity, or null when the
+     * knowledge base has no chunks, whatever it recorded.
+     */
+    private EmbeddingIdentity checkIdentity(UUID kbId, EmbeddingIdentity current) {
+        KnowledgeBaseIdentityEntity knowledgeBase = knowledgeBaseMapper.selectIdentities(new UUID[]{kbId}).stream()
+                .findFirst()
+                .orElseThrow(() -> new BizException(400, "kbId: unknown knowledge base " + kbId));
+        List<String> mismatches = knowledgeBase.mismatches(current);
+        if (!mismatches.isEmpty()) {
+            log.warn("Upload refused: knowledge base {} holds chunks of another embedding identity: {}",
+                    knowledgeBase.label(), String.join("; ", mismatches));
+            throw new BizException(409, "kbId: this knowledge base holds sections embedded with a different embedding "
+                    + "model; delete its documents and upload them again, or use a new knowledge base");
+        }
+        return knowledgeBase.isHasChunks() ? knowledgeBase.recorded() : null;
     }
 
     private static BizException docIdTaken(String docId) {

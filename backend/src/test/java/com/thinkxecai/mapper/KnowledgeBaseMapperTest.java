@@ -1,16 +1,21 @@
 package com.thinkxecai.mapper;
 
 import com.thinkxecai.model.entity.KnowledgeBaseEntity;
+import com.thinkxecai.model.entity.KnowledgeBaseIdentityEntity;
+import com.thinkxecai.rag.embedding.EmbeddingIdentity;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 class KnowledgeBaseMapperTest extends MapperTestSupport {
 
@@ -108,6 +113,72 @@ class KnowledgeBaseMapperTest extends MapperTestSupport {
         assertThat(mapper.deleteById(kb.getId())).isEqualTo(1);
         assertThat(mapper.selectById(kb.getId())).isNull();
         assertThat(mapper.deleteById(kb.getId())).isZero();
+    }
+
+    private static final EmbeddingIdentity IDENTITY =
+            new EmbeddingIdentity("ollama", "bge-m3", "sha256:one", 1024, "title");
+
+    @Test
+    void anIdentityIsRecordedAndReadBack() {
+        UUID kb = insert("Docs", null).getId();
+
+        assertThat(mapper.updateIdentity(kb, IDENTITY)).isEqualTo(1);
+
+        assertThat(mapper.selectIdentities(new UUID[]{kb})).singleElement()
+                .satisfies(row -> {
+                    assertThat(row.getName()).isEqualTo("Docs");
+                    assertThat(row.recorded()).isEqualTo(IDENTITY);
+                });
+    }
+
+    @Test
+    void aKnowledgeBaseWithoutAnIdentityReadsAsNone() {
+        UUID kb = insert("Docs", null).getId();
+
+        assertThat(mapper.selectIdentities(new UUID[]{kb})).singleElement()
+                .extracting(KnowledgeBaseIdentityEntity::recorded).isNull();
+    }
+
+    @Test
+    void hasChunksTellsAKnowledgeBaseWithChunksFromAnEmptyOne() {
+        UUID withChunks = insert("with chunks", null).getId();
+        UUID empty = insert("empty", null).getId();
+        UUID emptied = insert("only a document", null).getId();
+        insertChunk(withChunks, insertDocument(withChunks, "guide.md"));
+        insertDocument(emptied, "no sections.md");
+
+        assertThat(mapper.selectIdentities(new UUID[]{withChunks, empty, emptied, UUID.randomUUID()}))
+                .extracting(KnowledgeBaseIdentityEntity::getId, KnowledgeBaseIdentityEntity::isHasChunks)
+                .containsExactlyInAnyOrder(
+                        tuple(withChunks, true),
+                        tuple(empty, false),
+                        tuple(emptied, false));
+    }
+
+    @Test
+    void recordingAnIdentityLeavesUpdatedAtAsItIs() {
+        UUID kb = insert("Docs", null).getId();
+        setUpdatedAt(kb, LocalDateTime.of(2026, 1, 1, 0, 0));
+
+        mapper.updateIdentity(kb, IDENTITY);
+
+        assertThat(mapper.selectById(kb).getUpdatedAt()).isEqualTo(LocalDateTime.of(2026, 1, 1, 0, 0));
+    }
+
+    @Test
+    void aPartlyRecordedIdentityIsRefused() {
+        UUID kb = insert("Docs", null).getId();
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE knowledge_base SET embedding_digest = 'sha256:one' WHERE id = ?", kb))
+                .hasMessageContaining("knowledge_base_embedding_identity_whole");
+    }
+
+    private void insertChunk(UUID kb, UUID document) {
+        float[] vector = new float[1024];
+        vector[0] = 1f;
+        jdbcTemplate.update("INSERT INTO chunk_bge_m3 (kb_id, doc_id, title, content, embedding) "
+                + "VALUES (?, ?, 'Intro', '', ?::vector)", kb, document, Arrays.toString(vector));
     }
 
     private KnowledgeBaseEntity insert(String name, String description) {

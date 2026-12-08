@@ -226,6 +226,7 @@ class NaiveRetrievalTest extends ServiceTestSupport {
         ChunkEntity chunk = ChunkEntity.builder()
                 .kbId(kbId).docId(docId).title(title).content(title + " content").embedding(embedding).build();
         chunkMapper.insert(chunk);
+        recordTestIdentity(kbId);
         return chunk;
     }
 

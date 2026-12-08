@@ -6,8 +6,9 @@ Version 2 in progress: a workbench for comparing ways of retrieving knowledge, b
 the existing search runs as the first RAG mode, Naive, behind a design that later modes plug into, and
 each agent stores its mode, each run has one clock, every retrieval is logged and shown with its
 question, a document's front matter is read as metadata a search can filter on, each model reply
-records the tokens it used, an agent's temperature and top-p are applied, and a benchmark release is
-imported as knowledge bases and evaluation cases. The decisions are ADR 068–077 in
+records the tokens it used, an agent's temperature and top-p are applied, a benchmark release is
+imported as knowledge bases and evaluation cases, and each knowledge base records which embedding made
+its vectors, so a search never compares vectors of two models. The decisions are ADR 068–078 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -19,12 +20,17 @@ imported as knowledge bases and evaluation cases. The decisions are ADR 068–07
 - `V5` adds the `retrieval_log` table; an existing database gains it empty, keeping its chats.
 - `V6` adds a document's front matter (`document.source_metadata`, with `doc_id` unique per knowledge
   base) and each chunk's section number and heading path (ADR 075). Existing documents and chunks keep
-  them empty and are still found by a search.
+  them empty (and, from `V9`, are searched again only once uploaded again).
 - `V7` moves an agent's stored temperature of 2 or more to 1.9 and top-p of 0 or less to 0.05, the
   nearest values every chat model accepts (ADR 076); other values, and the agent's `updated_at`, are
   unchanged.
 - `V8` adds evaluation datasets, their cases (from a benchmark or written by hand, with the same fields),
   the knowledge base of each benchmark corpus, and benchmark imports (ADR 077).
+- `V9` adds each knowledge base's embedding identity (ADR 078) and fills in none. **A behaviour change on
+  upgrade:** a knowledge base that already holds sections has no identity, so its searches fail and uploads
+  into it are refused until its documents are deleted and uploaded again (or it is replaced by a new
+  knowledge base). For a benchmark imported before, delete its knowledge bases and import the release
+  again: the import recreates them and uploads their documents. Until then the data is kept.
 
 ### Documents
 
@@ -43,6 +49,12 @@ imported as knowledge bases and evaluation cases. The decisions are ADR 068–07
   thematic break (`---`) is now read as front matter, so it is refused unless that line opens a closed
   block.
 - A `doc_id` already used in the knowledge base is refused with `409`, also when two uploads race.
+- A knowledge base records the embedding identity of its sections (ADR 078): provider, model, the model's
+  digest as Ollama lists it (read before every embedding), dimensions, and what is embedded. Its first
+  upload, or the first after all its documents were deleted, records it; an upload into a knowledge base
+  holding sections of another identity, or of none, is refused with `409` naming `kbId`: before anything
+  is embedded when the difference is known, and when saving if two uploads race.
+  A vector that is not 1,024 numbers fails the upload.
 - Each section is numbered in document order and records its heading path, the titles of the headings
   that enclose it; a heading without text is not counted, and a title over several lines becomes one
   line.
@@ -75,6 +87,10 @@ imported as knowledge bases and evaluation cases. The decisions are ADR 068–07
   filter first selects the matching documents, and the index scan keeps to their chunks until it has
   k, so nearer chunks that fail the filter do not hide matching ones; when no document matches, the
   query is not embedded. Naive mode passes no filter, so its search is unchanged.
+- A search fails, returning no sections, when any knowledge base it covers holds sections of another
+  embedding identity than the current one, or of none (ADR 078); a filter matching no document does not
+  skip that check. The run ends with its usual "knowledge search is not available" notice; the server log
+  names each knowledge base and every differing value. The chat shows no identity details.
 
 ### Evaluation
 
@@ -132,7 +148,7 @@ imported as knowledge bases and evaluation cases. The decisions are ADR 068–07
 
 ### Quality
 
-- 950 backend tests and 398 frontend tests; the benchmark import is tested on a small release written
+- 995 backend tests and 398 frontend tests; the benchmark import is tested on a small release written
   for the project, in the benchmark's file layout. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
   each reply's usage.

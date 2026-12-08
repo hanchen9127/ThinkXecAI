@@ -1,5 +1,7 @@
 package com.thinkxecai.mapper;
 
+import com.thinkxecai.config.FixedEmbeddingIdentityConfig;
+import com.thinkxecai.rag.embedding.EmbeddingIdentity;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,6 +36,23 @@ public abstract class MapperTestSupport {
     protected UUID insertKnowledgeBase(String name) {
         return jdbcTemplate.queryForObject(
                 "INSERT INTO knowledge_base (name) VALUES (?) RETURNING id", UUID.class, name);
+    }
+
+    /**
+     * Records the tests' fixed embedding identity on a knowledge base, as an upload does with its first chunks, for
+     * tests that write chunks directly and then search them (ADR 078).
+     */
+    protected void recordTestIdentity(UUID kbId) {
+        recordIdentity(kbId, FixedEmbeddingIdentityConfig.TEST_IDENTITY);
+    }
+
+    /** Records {@code identity} on a knowledge base, as if its chunks had been embedded with it. */
+    protected void recordIdentity(UUID kbId, EmbeddingIdentity identity) {
+        jdbcTemplate.update("""
+                UPDATE knowledge_base SET embedding_provider = ?, embedding_model = ?, embedding_digest = ?,
+                       embedding_dimensions = ?, embedding_input = ?
+                WHERE id = ?""", identity.provider(), identity.model(), identity.digest(), identity.dimensions(),
+                identity.input(), kbId);
     }
 
     /** {@code agentId} may be null: chat_session.agent_id is nullable (ON DELETE SET NULL). */
