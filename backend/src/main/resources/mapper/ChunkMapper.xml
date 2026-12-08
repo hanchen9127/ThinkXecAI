@@ -33,6 +33,8 @@
         chosen in the inner query alone, ordered by the distance only (no second sort key, which would stop
         the index being used), and the names are joined to those few rows afterwards. docIds, when given, is
         part of that inner scan, so the strict-order scan applies it while it walks the index (ADR 024, 075).
+        The outer query breaks distance ties by chunk id, so the same query over unchanged knowledge bases
+        always gives the same order (ADR 079).
     -->
     <select id="searchSimilar" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
         SELECT nearest.id, nearest.kb_id, nearest.doc_id, nearest.title, nearest.content,
@@ -49,7 +51,7 @@
         ) nearest
         JOIN document d ON d.id = nearest.doc_id
         JOIN knowledge_base kb ON kb.id = nearest.kb_id
-        ORDER BY nearest.distance
+        ORDER BY nearest.distance, nearest.id
     </select>
 
     <!-- The same doc_id expression as the unique index document_kb_doc_id (V6). -->
