@@ -24,10 +24,9 @@ import org.springframework.stereotype.Service;
 
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Starts retrieval-only evaluation runs, reads them back, and stops them (ADR 079). One run goes at a time in this
@@ -47,8 +46,6 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
     private final EvalRunMapper runMapper;
     private final EvalDatasetMapper datasetMapper;
     private final EvalCaseMapper caseMapper;
-    /** Runs asked to stop; each is removed when its worker ends. */
-    private final Set<UUID> stopRequests = ConcurrentHashMap.newKeySet();
 
     public EvalRunFacadeServiceImpl(@Qualifier("evalRunExecutor") Executor executor, BackgroundWork work,
                                     EvalRunner runner, RetrievalStrategyRegistry strategyRegistry,
@@ -79,20 +76,24 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         }
         requireDistinct("kValues", request.kValues());
         List<Integer> kValues = request.kValues().stream().sorted().toList();
-        List<UUID> kbIds = datasetMapper.listKbs(dataset.getId()).stream().map(EvalDatasetKbEntity::getKbId).toList();
-        if (kbIds.isEmpty()) {
-            throw new BizException(400, "datasetId: the dataset has no knowledge bases to search.");
-        }
         EvalRunFiltersVO filters = new EvalRunFiltersVO(request.questionTypes(), request.splits(),
                 request.difficulties());
-        List<EvalCaseEntity> cases = caseMapper.listForRun(dataset.getId(), names(filters.questionTypes()),
-                names(filters.splits()), filters.difficulties());
-        if (cases.isEmpty()) {
-            throw new BizException(400, "No case of the dataset matches the filters.");
-        }
 
+        // The knowledge bases and cases are read under the lock, after the running check, so an import cannot
+        // change them between this read and the run's start.
+        AtomicReference<EvalRunner.Plan> chosen = new AtomicReference<>();
         UUID runId = work.start(BackgroundWork.Kind.RUN, "An evaluation run is already running.",
                 this::stillRunning, () -> {
+                    List<UUID> kbIds = datasetMapper.listKbs(dataset.getId()).stream()
+                            .map(EvalDatasetKbEntity::getKbId).toList();
+                    if (kbIds.isEmpty()) {
+                        throw new BizException(400, "datasetId: the dataset has no knowledge bases to search.");
+                    }
+                    List<EvalCaseEntity> cases = caseMapper.listForRun(dataset.getId(),
+                            names(filters.questionTypes()), names(filters.splits()), filters.difficulties());
+                    if (cases.isEmpty()) {
+                        throw new BizException(400, "No case of the dataset matches the filters.");
+                    }
                     for (EvalRunEntity stale : runMapper.listRunning()) {
                         runMapper.fail(stale.getId(), INTERRUPTED);
                     }
@@ -103,17 +104,17 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
                             .casesTotal(cases.size())
                             .build();
                     runMapper.insertRunning(run);
+                    chosen.set(new EvalRunner.Plan(run.getId(), dataset.getId(), kbIds, cases, strategies, kValues));
                     return run.getId();
                 });
         // Read before the worker starts: an accepted run answers RUNNING, however fast the worker finishes.
         EvalRunVO accepted = getRun(runId);
-        EvalRunner.Plan plan = new EvalRunner.Plan(runId, dataset.getId(), kbIds, cases, strategies, kValues);
+        EvalRunner.Plan plan = chosen.get();
         try {
             executor.execute(() -> {
                 try {
-                    runner.run(plan, () -> stopRequests.contains(runId));
+                    runner.run(plan, () -> work.stopRequested(runId));
                 } finally {
-                    stopRequests.remove(runId);
                     work.finished(runId);
                 }
             });
@@ -133,8 +134,8 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
     @Override
     public EvalRunVO stopRun(UUID runId) {
         EvalRunEntity run = find(runId);
-        if (EvalRunVO.Status.RUNNING.name().equals(run.getStatus()) && work.holds(runId)) {
-            stopRequests.add(runId);
+        if (EvalRunVO.Status.RUNNING.name().equals(run.getStatus())) {
+            work.requestStop(runId);
         }
         return toVO(run);
     }

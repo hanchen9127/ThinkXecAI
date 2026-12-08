@@ -146,7 +146,7 @@ public class EvalRunner {
     }
 
     /** The chunks the case's document evidence aligned to, in evidence order; unaligned evidence has none. */
-    static Set<UUID> relevant(EvalCaseEntity evalCase) {
+    private static Set<UUID> relevant(EvalCaseEntity evalCase) {
         Set<UUID> relevant = new LinkedHashSet<>();
         try {
             for (JsonNode document : JSON.readTree(evalCase.getExpectedEvidence()).path("documents")) {

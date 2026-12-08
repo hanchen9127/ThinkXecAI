@@ -106,7 +106,13 @@ public class EvalReportServiceImpl implements EvalReportService {
             }
             measured++;
             for (String name : names) {
-                sums.merge(name, atK.getOrDefault(name, 0.0), Double::sum);
+                Double value = atK.get(name);
+                if (value == null) {
+                    // Every measured result of a run has every metric it was scored with; a gap is not a 0.
+                    throw new IllegalStateException("A stored result of case " + result.externalId() + " has no "
+                            + name + " at k " + k);
+                }
+                sums.merge(name, value, Double::sum);
             }
         }
         if (measured == 0) {
@@ -123,7 +129,10 @@ public class EvalReportServiceImpl implements EvalReportService {
         return BigDecimal.valueOf(value).setScale(DECIMALS, RoundingMode.HALF_UP).doubleValue();
     }
 
-    /** The stored metric names: in the metric beans' order, then any no bean gives today, by name. */
+    /**
+     * The stored metric names: in the metric beans' order, then any no bean gives today, by name. Read from the
+     * results, not the beans, so a metric added later does not appear, as missing, in the reports of earlier runs.
+     */
     private List<String> metricNames(List<Scored> results) {
         Set<String> stored = new TreeSet<>();
         for (Scored result : results) {
@@ -138,10 +147,11 @@ public class EvalReportServiceImpl implements EvalReportService {
     }
 
     /** One stored result, its metrics read: {@code {"<k>": {"<metric>": value}}}, null when not measured. */
-    private record Scored(String strategy, String questionType, Map<String, Map<String, Double>> metrics) {
+    private record Scored(String externalId, String strategy, String questionType,
+                          Map<String, Map<String, Double>> metrics) {
 
         static Scored of(EvalCaseResultEntity result) {
-            return new Scored(result.getStrategy(), result.getQuestionType(),
+            return new Scored(result.getExternalId(), result.getStrategy(), result.getQuestionType(),
                     read(result.getMetrics(), new TypeReference<>() { }));
         }
     }

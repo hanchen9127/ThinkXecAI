@@ -32,6 +32,8 @@ public class BackgroundWork {
     }
 
     private Job held;
+    /** Whether the held job was asked to stop; reset when the next job starts, and read only for the job held. */
+    private boolean stopRequested;
 
     /**
      * Starts a job unless the one held here still runs: then refused with 409, saying {@code alreadyRunning} for one
@@ -47,19 +49,31 @@ public class BackgroundWork {
         }
         UUID id = record.get();
         held = new Job(kind, id, stillRunning);
+        stopRequested = false;
         return id;
     }
 
-    /** Whether {@code id} is the job held here, so its worker has not ended. */
-    public synchronized boolean holds(UUID id) {
-        return held != null && held.id().equals(id);
+    /** Asks the job to stop when it is the one held here; a job not held here is left as it is. */
+    public synchronized void requestStop(UUID id) {
+        if (isHeld(id)) {
+            stopRequested = true;
+        }
+    }
+
+    /** Whether the job held here, {@code id}, was asked to stop. */
+    public synchronized boolean stopRequested(UUID id) {
+        return isHeld(id) && stopRequested;
     }
 
     /** Called when a job's worker ends, or the job could not be handed to it. */
     public synchronized void finished(UUID id) {
-        if (holds(id)) {
+        if (isHeld(id)) {
             held = null;
         }
+    }
+
+    private boolean isHeld(UUID id) {
+        return held != null && held.id().equals(id);
     }
 
 }

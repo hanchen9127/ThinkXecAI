@@ -93,8 +93,8 @@ strategies against the benchmark's evidence. The decisions are ADR 068–079 in
   embedding identity than the current one, or of none (ADR 078); a filter matching no document does not
   skip that check. The run ends with its usual "knowledge search is not available" notice; the server log
   names each knowledge base and every differing value. The chat shows no identity details.
-- Sections at the same distance from the query are ordered by their id, so the same search over the same
-  knowledge bases always gives the same order (ADR 079).
+- The sections a search returns at the same distance from the query are ordered by their id (ADR 079).
+  Which of several tied sections fall inside k is still decided by the index scan.
 
 ### Evaluation
 
@@ -164,7 +164,7 @@ strategies against the benchmark's evidence. The decisions are ADR 068–079 in
 
 ### Quality
 
-- 1082 backend tests and 398 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1091 backend tests and 398 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

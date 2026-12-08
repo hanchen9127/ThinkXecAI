@@ -90,6 +90,34 @@ class EvalReportServiceTest extends ServiceTestSupport {
         assertThat(atOne.byQuestionType().get(1).metrics()).isEqualTo(means(0.1235, 0.3333, 0.6667, 0));
     }
 
+    // Metric names come from the stored results: one no bean gives today follows the beans' metrics.
+    @Test
+    void aStoredMetricNoBeanGivesIsListedAfterTheOthers() {
+        UUID run = run("COMPLETED", "[\"naive\"]", "[1]");
+        result(run, insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL), "naive",
+                "{\"1\": {\"hits\": 1, \"ndcg\": 1, \"mrr\": 1, \"precision\": 1, \"recall\": 1}}");
+        result(run, insertCase("Q-2", QuestionType.SIMPLE_RETRIEVAL), "naive",
+                "{\"1\": {\"hits\": 0, \"ndcg\": 0, \"mrr\": 0, \"precision\": 0, \"recall\": 0}}");
+
+        Map<String, Double> overall = service.getReport(run).strategies().get(0).byK().get(0).overall().metrics();
+
+        assertThat(overall.keySet()).containsExactly("recall", "precision", "mrr", "ndcg", "hits");
+        assertThat(overall).containsEntry("hits", 0.5);
+    }
+
+    // A measured result without a metric another one has is not averaged as 0.
+    @Test
+    void aMeasuredResultMissingAMetricIsRefused() {
+        UUID run = run("COMPLETED", "[\"naive\"]", "[1]");
+        result(run, insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL), "naive", metrics(1, 1, 1, 1, 1));
+        result(run, insertCase("Q-2", QuestionType.SIMPLE_RETRIEVAL), "naive",
+                "{\"1\": {\"mrr\": 0, \"precision\": 0, \"recall\": 0}}");
+
+        assertThatThrownBy(() -> service.getReport(run))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("A stored result of case Q-2 has no ndcg at k 1");
+    }
+
     @Test
     void strategiesKeepTheRunsOrder() {
         UUID run = run("COMPLETED", "[\"naive\", \"other\"]", "[1]");

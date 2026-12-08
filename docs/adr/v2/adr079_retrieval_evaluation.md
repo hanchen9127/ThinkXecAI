@@ -63,8 +63,8 @@ can be stopped; a stopped run keeps the results it finished.
 **The report comes now, and it repeats.**
 - It is computed only from the stored per-case results (each case's ranked chunk ids and its metric values at
   every k), never by retrieving again, so reading it twice gives the same report.
-- The dense search orders sections of equal distance by chunk id, so the same query on the same index always
-  gives the same order.
+- The dense search returns sections of equal distance in chunk-id order. Which of several tied sections fall
+  inside k is decided by the index walk, which is the same for the same query on the same index.
 - Each run records what it measured: the dataset's release id and manifest hash, the strategies, the k values,
   the filters, the embedding identity, and each knowledge base's number of chunks. Two runs that differ can
   then be told apart from two runs over changed knowledge bases or another model.
