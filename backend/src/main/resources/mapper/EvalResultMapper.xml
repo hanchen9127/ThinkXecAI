@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.thinkxecai.mapper.EvalResultMapper">
+
+    <!-- JSONB parameters arrive as text and are cast with ::jsonb. -->
+    <insert id="insert">
+        INSERT INTO eval_result (run_id, case_id, strategy, retrieved, relevant, metrics)
+        VALUES (#{runId}, #{caseId}, #{strategy}, #{retrieved}::jsonb, #{relevant}::jsonb, #{metrics}::jsonb)
+    </insert>
+
+    <select id="listByRunId" resultType="com.thinkxecai.model.entity.EvalCaseResultEntity">
+        SELECT r.case_id, c.external_id, c.question_type, r.strategy, r.retrieved, r.relevant, r.metrics
+        FROM eval_result r
+        JOIN eval_case c ON c.id = r.case_id
+        WHERE r.run_id = #{runId}
+        ORDER BY r.strategy, c.external_id
+    </select>
+
+</mapper>

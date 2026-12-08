@@ -33,6 +33,29 @@
         ORDER BY external_id
     </select>
 
+    <!--
+        The cases a run takes: every case of the dataset whose question type, split and difficulty are among those
+        given. A null list does not restrict; callers never pass an empty one (the request refuses it).
+    -->
+    <select id="listForRun" resultType="com.thinkxecai.model.entity.EvalCaseEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_case
+        WHERE dataset_id = #{datasetId}
+        <if test="questionTypes != null">
+            AND question_type IN
+            <foreach collection="questionTypes" item="type" open="(" separator="," close=")">#{type}</foreach>
+        </if>
+        <if test="splits != null">
+            AND split IN
+            <foreach collection="splits" item="split" open="(" separator="," close=")">#{split}</foreach>
+        </if>
+        <if test="difficulties != null">
+            AND difficulty IN
+            <foreach collection="difficulties" item="difficulty" open="(" separator="," close=")">#{difficulty}</foreach>
+        </if>
+        ORDER BY external_id
+    </select>
+
     <update id="updateAlignment">
         UPDATE eval_case
         SET expected_evidence = #{expectedEvidence}::jsonb, alignment_status = #{alignmentStatus}

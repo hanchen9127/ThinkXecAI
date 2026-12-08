@@ -10,6 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -105,6 +106,62 @@ class EvalCaseMapperTest extends MapperTestSupport {
 
         jdbcTemplate.update("DELETE FROM eval_dataset WHERE id = ?", dataset);
         assertThat(countRows("eval_case", "dataset_id = ?", dataset)).isZero();
+    }
+
+    @Test
+    void aRunTakesEveryCaseOfItsDatasetByExternalIdWithoutFilters() {
+        UUID dataset = filterCases();
+        mapper.insertIfAbsent(sample(dataset("release-b"), "Q-0").build());
+
+        assertThat(externalIds(mapper.listForRun(dataset, null, null, null)))
+                .containsExactly("Q-1", "Q-2", "Q-3", "Q-4");
+    }
+
+    @Test
+    void aRunTakesTheCasesOfTheGivenQuestionTypes() {
+        UUID dataset = filterCases();
+
+        assertThat(externalIds(mapper.listForRun(dataset, List.of("MULTI_HOP", "TEMPORAL_VERSIONED"), null, null)))
+                .containsExactly("Q-2", "Q-3", "Q-4");
+    }
+
+    @Test
+    void aRunTakesTheCasesOfTheGivenSplits() {
+        UUID dataset = filterCases();
+
+        assertThat(externalIds(mapper.listForRun(dataset, null, List.of("TEST"), null)))
+                .containsExactly("Q-3", "Q-4");
+    }
+
+    @Test
+    void aRunTakesTheCasesOfTheGivenDifficulties() {
+        UUID dataset = filterCases();
+
+        assertThat(externalIds(mapper.listForRun(dataset, null, null, List.of(1, 3))))
+                .containsExactly("Q-1", "Q-3");
+    }
+
+    @Test
+    void aRunTakesOnlyTheCasesMatchingEveryFilter() {
+        UUID dataset = filterCases();
+
+        assertThat(externalIds(mapper.listForRun(dataset, List.of("MULTI_HOP"), List.of("DEV"), null)))
+                .containsExactly("Q-2");
+        assertThat(mapper.listForRun(dataset, List.of("SIMPLE_RETRIEVAL"), List.of("TEST"), null)).isEmpty();
+    }
+
+    /** Q-1 simple, dev, 1; Q-2 multi-hop, dev, 2; Q-3 multi-hop, test, 3; Q-4 temporal, test, 4; inserted out of order. */
+    private UUID filterCases() {
+        UUID dataset = dataset("release-a");
+        mapper.insertIfAbsent(sample(dataset, "Q-4").questionType("TEMPORAL_VERSIONED").split("TEST").difficulty(4).build());
+        mapper.insertIfAbsent(sample(dataset, "Q-2").questionType("MULTI_HOP").split("DEV").difficulty(2).build());
+        mapper.insertIfAbsent(sample(dataset, "Q-1").questionType("SIMPLE_RETRIEVAL").split("DEV").difficulty(1).build());
+        mapper.insertIfAbsent(sample(dataset, "Q-3").questionType("MULTI_HOP").split("TEST").difficulty(3).build());
+        return dataset;
+    }
+
+    private static List<String> externalIds(List<EvalCaseEntity> cases) {
+        return cases.stream().map(EvalCaseEntity::getExternalId).toList();
     }
 
     private UUID dataset(String releaseId) {

@@ -18,6 +18,15 @@ public interface EvalCaseMapper {
     /** A dataset's cases, by external id. */
     List<EvalCaseEntity> listByDatasetId(@Param("datasetId") UUID datasetId);
 
+    /**
+     * The cases a run takes, by external id: those of the dataset whose question type, split and difficulty are in
+     * the given lists. A null list does not restrict; an empty one is never passed.
+     */
+    List<EvalCaseEntity> listForRun(@Param("datasetId") UUID datasetId,
+                                    @Param("questionTypes") List<String> questionTypes,
+                                    @Param("splits") List<String> splits,
+                                    @Param("difficulties") List<Integer> difficulties);
+
     /** Stores a case's aligned evidence and its alignment status. */
     int updateAlignment(@Param("id") UUID id, @Param("expectedEvidence") String expectedEvidence,
                         @Param("alignmentStatus") String alignmentStatus);

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.thinkxecai.mapper.EvalRunMapper">
+
+    <sql id="columns">
+        id, dataset_id, release_id, manifest_sha256, strategies, k_values, filters, embedding_identity,
+        kb_chunk_counts, status, reason, cases_total, cases_done, started_at, finished_at
+    </sql>
+
+    <!-- JSONB parameters arrive as text and are cast with ::jsonb. -->
+    <insert id="insertRunning" useGeneratedKeys="true" keyProperty="id,startedAt" keyColumn="id,started_at">
+        INSERT INTO eval_run (dataset_id, release_id, manifest_sha256, strategies, k_values, filters, status,
+                              cases_total)
+        VALUES (#{datasetId}, #{releaseId}, #{manifestSha256}, #{strategies}::jsonb, #{kValues}::jsonb,
+                #{filters}::jsonb, 'RUNNING', #{casesTotal})
+    </insert>
+
+    <select id="selectById" resultType="com.thinkxecai.model.entity.EvalRunEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_run
+        WHERE id = #{id}
+    </select>
+
+    <select id="listRunning" resultType="com.thinkxecai.model.entity.EvalRunEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_run
+        WHERE status = 'RUNNING'
+    </select>
+
+    <update id="recordInputs">
+        UPDATE eval_run
+        SET embedding_identity = #{embeddingIdentity}::jsonb, kb_chunk_counts = #{kbChunkCounts}::jsonb
+        WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <update id="countCaseDone">
+        UPDATE eval_run SET cases_done = cases_done + 1 WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <!-- Only a RUNNING run is finished, once: a second finish changes nothing and returns 0. -->
+    <update id="complete">
+        UPDATE eval_run SET status = 'COMPLETED', finished_at = now() WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <update id="fail">
+        UPDATE eval_run
+        SET status = 'FAILED', reason = #{reason}, finished_at = now()
+        WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <update id="stop">
+        UPDATE eval_run SET status = 'STOPPED', finished_at = now() WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+</mapper>
