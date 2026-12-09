@@ -278,6 +278,10 @@ export type EvalCaseSummary = Schemas['EvalCaseSummaryVO']
 export type EvalCase = Schemas['EvalCaseVO']
 export type EvalEvidence = Schemas['EvidenceVO']
 export type EvalRun = Schemas['EvalRunVO']
+export type EvalRunReport = Schemas['EvalRunReportVO']
+export type EvalMeans = Schemas['MeansVO']
+export type EvalCaseResult = Schemas['CaseResultVO']
+export type ChunkRef = Schemas['ChunkRefVO']
 export type QuestionType = EvalCaseSummary['questionType']
 export type Split = EvalCaseSummary['split']
 export type StartEvalRunRequest = RequestBody<'/api/eval/runs', 'post'>
@@ -337,6 +341,31 @@ export function listEvalStrategies() {
 /** A dataset's runs, the latest started first. */
 export function listEvalRuns(datasetId: string) {
   return http.get<ResponseData<'/api/eval/runs', 'get'>>('/eval/runs', { datasetId })
+}
+
+/** Stops a running run before its next case; answers with the run as it is then. */
+export function stopEvalRun(runId: string) {
+  return http.post<ResponseData<'/api/eval/runs/{runId}/stop', 'post'>>(
+    path`/eval/runs/${runId}/stop`,
+  )
+}
+
+/** The means of a completed or stopped run, by strategy, k, and question type. */
+export function getEvalRunReport(runId: string) {
+  return http.get<ResponseData<'/api/eval/runs/{runId}/report', 'get'>>(
+    path`/eval/runs/${runId}/report`,
+  )
+}
+
+/** Each case's result at one strategy and k; `missesOnly` keeps the measured cases with recall 0. */
+export function getEvalRunResults(
+  runId: string,
+  query: { strategy: string; k: number; missesOnly: boolean },
+) {
+  return http.get<ResponseData<'/api/eval/runs/{runId}/results', 'get'>>(
+    path`/eval/runs/${runId}/results`,
+    query,
+  )
 }
 
 /** Starts a run; it answers at once, `RUNNING`, and goes on in the background. */

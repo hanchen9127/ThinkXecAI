@@ -74,3 +74,18 @@ export function describeFilters(filters: EvalRun['filters']): string {
   ].filter((part): part is string => Boolean(part))
   return parts.length > 0 ? parts.join('; ') : 'None'
 }
+
+/** The metrics a run measures, in the order tables show them (ADR 079). */
+export const METRICS = [
+  { name: 'recall', label: 'Recall' },
+  { name: 'precision', label: 'Precision' },
+  { name: 'mrr', label: 'MRR' },
+  { name: 'ndcg', label: 'nDCG' },
+] as const
+
+export type MetricName = (typeof METRICS)[number]['name']
+
+/** A mean or a value to `digits` decimals; a dash when nothing was measured. */
+export function formatMetric(value: number | undefined, digits: number): string {
+  return value === undefined ? '–' : value.toFixed(digits)
+}

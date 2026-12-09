@@ -250,3 +250,24 @@ body {
     width: 50%;
   }
 }
+
+/* A run's progress: a thin bar in the rail's colour on the hairline. */
+.run-progress {
+  appearance: none;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--color-hairline);
+}
+
+.run-progress::-webkit-progress-bar {
+  background: var(--color-hairline);
+}
+
+.run-progress::-webkit-progress-value {
+  background: var(--color-rail);
+}
+
+.run-progress::-moz-progress-bar {
+  background: var(--color-rail);
+}
