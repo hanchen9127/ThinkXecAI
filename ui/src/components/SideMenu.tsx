@@ -1,4 +1,9 @@
-import { BookOutlined, DeploymentUnitOutlined, MessageOutlined } from '@ant-design/icons'
+import {
+  BookOutlined,
+  DeploymentUnitOutlined,
+  ExperimentOutlined,
+  MessageOutlined,
+} from '@ant-design/icons'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Section } from '../layout/sections'
@@ -19,6 +24,13 @@ const ITEMS: { section: Section; label: string; short: string; to: string; icon:
     short: 'Knowledge',
     to: '/knowledge-base',
     icon: <BookOutlined />,
+  },
+  {
+    section: 'evaluation',
+    label: 'Evaluation',
+    short: 'Evaluation',
+    to: '/evaluation',
+    icon: <ExperimentOutlined />,
   },
 ]
 

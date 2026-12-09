@@ -223,3 +223,30 @@ body {
 .x-markdown td {
   background: var(--color-surface);
 }
+
+/* A running import has no count to show, so its bar moves without one; with reduced motion it
+   stands still, half filled. */
+.indeterminate::after {
+  content: '';
+  display: block;
+  width: 35%;
+  height: 100%;
+  background: var(--color-rail);
+  animation: indeterminate 1.4s ease-in-out infinite;
+}
+
+@keyframes indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indeterminate::after {
+    animation: none;
+    width: 50%;
+  }
+}

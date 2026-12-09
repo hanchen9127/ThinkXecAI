@@ -1,6 +1,7 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { completedRun, fixtureDataset } from './test/evaluation'
 import { fakeApi } from './test/fakeApi'
 import { renderApp } from './test/renderApp'
 
@@ -13,6 +14,8 @@ beforeEach(() => {
     'GET /agents': [],
     'GET /knowledge-bases': [],
     'GET /chat-sessions': [],
+    'GET /eval/datasets': [],
+    'GET /benchmark/import': [],
   })
 })
 
@@ -51,6 +54,9 @@ describe('routes', () => {
     ['/chat/5b0c', 'Chat not found', 'Chats'],
     ['/knowledge-base', 'Knowledge bases', 'Knowledge bases'],
     ['/knowledge-base/7a1e', 'Knowledge base not found', 'Knowledge bases'],
+    ['/evaluation', 'Evaluation', 'Evaluation'],
+    ['/evaluation/d1', 'Dataset not found', 'Evaluation'],
+    ['/evaluation/run/r1', 'Run not found', 'Evaluation'],
   ])('%s shows %j with %s open in the side menu', async (path, heading, section) => {
     renderAt(path)
 
@@ -110,7 +116,7 @@ describe('the shell (ADR 063)', () => {
     expect(screen.getByRole('main')).toHaveClass('overflow-y-auto')
   })
 
-  it.each(['/agent', '/chat', '/knowledge-base'])(
+  it.each(['/agent', '/chat', '/knowledge-base', '/evaluation'])(
     'shows the list alone at %s on a narrow screen, and both on a wide one',
     (path) => {
       renderAt(path)
@@ -120,13 +126,39 @@ describe('the shell (ADR 063)', () => {
     },
   )
 
-  it.each(['/', '/chat/new', '/chat/s1', '/agent/a1', '/knowledge-base/k1', '/settings'])(
-    'shows the page alone at %s on a narrow screen, and both on a wide one',
-    (path) => {
+  it.each([
+    '/',
+    '/chat/new',
+    '/chat/s1',
+    '/agent/a1',
+    '/knowledge-base/k1',
+    '/evaluation/d1',
+    '/evaluation/run/r1',
+    '/settings',
+  ])('shows the page alone at %s on a narrow screen, and both on a wide one', (path) => {
+    renderAt(path)
+
+    expect(panel()).toHaveClass('hidden', 'wide:flex')
+    expect(screen.getByRole('main')).toHaveClass('flex', 'wide:flex')
+  })
+
+  it.each([
+    ['/evaluation/d1', 'fixture-2026.1'],
+    ['/evaluation/run/r1', 'Run of fixture-2026.1'],
+  ])(
+    'gives %s no arrow back to the list: evaluation pages are for wide screens',
+    async (path, heading) => {
+      fakeApi({
+        'GET /agents': [],
+        'GET /knowledge-bases': [],
+        'GET /chat-sessions': [],
+        'GET /eval/datasets': [fixtureDataset],
+        'GET /eval/runs/r1': completedRun,
+      })
       renderAt(path)
 
-      expect(panel()).toHaveClass('hidden', 'wide:flex')
-      expect(screen.getByRole('main')).toHaveClass('flex', 'wide:flex')
+      await screen.findByRole('heading', { level: 1, name: heading })
+      expect(screen.queryByRole('link', { name: 'Back to datasets' })).toBeNull()
     },
   )
 
@@ -156,6 +188,19 @@ describe('side menu', () => {
       'href',
       '/knowledge-base',
     )
+    expect(screen.getByRole('link', { name: 'Evaluation' })).toHaveAttribute('href', '/evaluation')
+  })
+
+  it('lists the sections in order, with only the open one marked', () => {
+    renderAt('/chat/s1')
+
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('aria-label')),
+    ).toEqual(['Agents', 'Chats', 'Knowledge bases', 'Evaluation'])
+    expect(currentSection()).toEqual(['Chats'])
   })
 
   it('opens the section that is clicked', async () => {

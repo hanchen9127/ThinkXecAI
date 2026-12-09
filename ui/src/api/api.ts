@@ -268,6 +268,54 @@ export function listRetrievalLog(sessionId: string) {
 }
 
 // ---------------------------------------------------------------------------
+// Evaluation (ADR 076, 077, 079, 080)
+// ---------------------------------------------------------------------------
+
+export type BenchmarkImport = Schemas['BenchmarkImportVO']
+export type UnalignedEvidence = Schemas['UnalignedEvidenceVO']
+export type EvalDataset = Schemas['EvalDatasetVO']
+export type EvalCaseSummary = Schemas['EvalCaseSummaryVO']
+export type EvalRun = Schemas['EvalRunVO']
+
+/** Every import, the latest started first. */
+export function listBenchmarkImports() {
+  return http.get<ResponseData<'/api/benchmark/import', 'get'>>('/benchmark/import')
+}
+
+/** Starts importing the release in the backend's dataset folder; answers at once, `RUNNING`. */
+export function startBenchmarkImport() {
+  return http.post<ResponseData<'/api/benchmark/import', 'post'>>('/benchmark/import')
+}
+
+export function getBenchmarkImport(importId: string) {
+  return http.get<ResponseData<'/api/benchmark/import/{importId}', 'get'>>(
+    path`/benchmark/import/${importId}`,
+  )
+}
+
+/** The datasets, newest first, with their case counts. */
+export function listEvalDatasets() {
+  return http.get<ResponseData<'/api/eval/datasets', 'get'>>('/eval/datasets')
+}
+
+export function getEvalDataset(datasetId: string) {
+  return http.get<ResponseData<'/api/eval/datasets/{datasetId}', 'get'>>(
+    path`/eval/datasets/${datasetId}`,
+  )
+}
+
+/** A dataset's cases by external id. */
+export function listEvalCases(datasetId: string) {
+  return http.get<ResponseData<'/api/eval/datasets/{datasetId}/cases', 'get'>>(
+    path`/eval/datasets/${datasetId}/cases`,
+  )
+}
+
+export function getEvalRun(runId: string) {
+  return http.get<ResponseData<'/api/eval/runs/{runId}', 'get'>>(path`/eval/runs/${runId}`)
+}
+
+// ---------------------------------------------------------------------------
 // SSE (not described by OpenAPI, so typed by hand)
 // ---------------------------------------------------------------------------
 
