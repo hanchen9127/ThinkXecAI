@@ -4,9 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.evaluation.metric.RetrievalMetric;
-import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.EvalResultMapper;
-import com.thinkxecai.mapper.EvalRunMapper;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.entity.EvalCaseResultEntity;
 import com.thinkxecai.model.entity.EvalRunEntity;
@@ -42,31 +40,20 @@ public class EvalReportServiceImpl implements EvalReportService {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int DECIMALS = 4;
 
-    private final EvalRunMapper runMapper;
+    private final FinishedRuns finishedRuns;
     private final EvalResultMapper resultMapper;
     private final List<String> metricOrder;
 
-    public EvalReportServiceImpl(EvalRunMapper runMapper, EvalResultMapper resultMapper,
-                                 List<RetrievalMetric> metrics) {
-        this.runMapper = runMapper;
+    public EvalReportServiceImpl(FinishedRuns finishedRuns, EvalResultMapper resultMapper, List<RetrievalMetric> metrics) {
+        this.finishedRuns = finishedRuns;
         this.resultMapper = resultMapper;
         this.metricOrder = metrics.stream().map(RetrievalMetric::name).toList();
     }
 
     @Override
     public EvalRunReportVO getReport(UUID runId) {
-        EvalRunEntity run = runMapper.selectById(runId);
-        if (run == null) {
-            throw new BizException(404, "Evaluation run not found: " + runId);
-        }
+        EvalRunEntity run = finishedRuns.require(runId);
         EvalRunVO.Status status = EvalRunVO.Status.valueOf(run.getStatus());
-        if (status == EvalRunVO.Status.RUNNING) {
-            throw new BizException(409, "The run is still running; its report is ready once it has completed or "
-                    + "been stopped.");
-        }
-        if (status == EvalRunVO.Status.FAILED) {
-            throw new BizException(409, "The run failed, so it has no report: " + run.getReason());
-        }
         List<String> strategies = read(run.getStrategies(), new TypeReference<>() { });
         List<Integer> kValues = read(run.getKValues(), new TypeReference<List<Integer>>() { }).stream()
                 .sorted().toList();

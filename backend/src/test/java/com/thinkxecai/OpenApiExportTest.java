@@ -62,7 +62,8 @@ class OpenApiExportTest {
             Map.entry("/api/eval/strategies", List.of("get")),
             Map.entry("/api/eval/runs/{runId}", List.of("get")),
             Map.entry("/api/eval/runs/{runId}/stop", List.of("post")),
-            Map.entry("/api/eval/runs/{runId}/report", List.of("get"))));
+            Map.entry("/api/eval/runs/{runId}/report", List.of("get")),
+            Map.entry("/api/eval/runs/{runId}/results", List.of("get"))));
 
     @Autowired
     private MockMvc mockMvc;
@@ -207,6 +208,18 @@ class OpenApiExportTest {
                 "kbName");
         assertThat(names(chunkRef.at("/properties/chunkId/type"))).containsExactly("string");
         assertThat(names(chunkRef.at("/properties/title/type"))).containsExactly("string", "null");
+
+        // Per-case results (ADR 080): metrics by name, null when the case was not measured; a relevant section's
+        // rank is null when it is not in the top k.
+        JsonNode caseResult = schema("CaseResultVO");
+        assertThat(names(caseResult.get("required"))).containsExactlyInAnyOrder("caseId", "externalId", "question",
+                "questionType", "difficulty", "split", "measured", "metrics", "relevant", "ranked");
+        assertThat(names(caseResult.at("/properties/metrics/type"))).containsExactly("object", "null");
+        assertThat(names(schema("RelevantSectionVO").at("/properties/rank/type"))).containsExactly("integer", "null");
+        assertThat(names(schema("RankedSectionVO").get("required"))).containsExactlyInAnyOrder("rank", "chunk",
+                "relevant");
+        assertThat(names(schema("EvalCaseResultsVO").get("required"))).containsExactlyInAnyOrder("runId", "strategy",
+                "k", "missesOnly", "cases");
 
         JsonNode provenance = schema("ProvenanceVO");
         assertThat(names(provenance.get("required"))).containsExactlyInAnyOrder("denseRank", "keywordRank",

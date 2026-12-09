@@ -2,9 +2,11 @@ package com.thinkxecai.controller;
 
 import com.thinkxecai.common.ApiResponse;
 import com.thinkxecai.model.request.StartEvalRunRequest;
+import com.thinkxecai.model.vo.EvalCaseResultsVO;
 import com.thinkxecai.model.vo.EvalRunReportVO;
 import com.thinkxecai.model.vo.EvalRunVO;
 import com.thinkxecai.service.EvalReportService;
+import com.thinkxecai.service.EvalResultService;
 import com.thinkxecai.service.EvalRunFacadeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ public class EvalRunController {
 
     private final EvalRunFacadeService evalRunFacadeService;
     private final EvalReportService evalReportService;
+    private final EvalResultService evalResultService;
 
     /**
      * Starts a retrieval-only evaluation run in the background (ADR 079). Answers at once with the run, RUNNING; read
@@ -52,6 +55,18 @@ public class EvalRunController {
     @GetMapping("/{runId}/report")
     public ApiResponse<EvalRunReportVO> getEvalRunReport(@PathVariable UUID runId) {
         return ApiResponse.success(evalReportService.getReport(runId));
+    }
+
+    /**
+     * A completed or stopped run's results per case for one strategy and k; with {@code missesOnly}, only the measured
+     * cases that found nothing relevant in their top k.
+     */
+    @GetMapping("/{runId}/results")
+    public ApiResponse<EvalCaseResultsVO> getEvalRunResults(@PathVariable UUID runId,
+                                                            @RequestParam(required = false) String strategy,
+                                                            @RequestParam(required = false) Integer k,
+                                                            @RequestParam(defaultValue = "false") boolean missesOnly) {
+        return ApiResponse.success(evalResultService.getCaseResults(runId, strategy, k, missesOnly));
     }
 
     /** Stops a running run before its next case; a run that is not running is returned as it is. */

@@ -260,6 +260,7 @@ POST   /eval/runs
 GET    /eval/runs/{runId}
 POST   /eval/runs/{runId}/stop
 GET    /eval/runs/{runId}/report
+GET    /eval/runs/{runId}/results?strategy=&k=&missesOnly=
 ```
 
 A run measures how well retrieval strategies find the evidence of a dataset's cases, without calling a chat
@@ -306,12 +307,21 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   null when no case was measured. It is computed from the run's stored results only, so it does not
   change when knowledge bases do. A `COMPLETED` or `STOPPED` run has a report (a stopped run's covers the
   cases it finished).
+- **Per-case results.** `GET …/results` gives, for one `strategy` and one `k` the run used (both required),
+  `{ runId, strategy, k, missesOnly, cases }`: each case the run stored, by external id, with `caseId`,
+  `externalId`, `question`, `questionType`, `difficulty`, `split`, `measured`, `metrics` (each metric's value
+  at k by name; null when not measured), `relevant` (the relevant sections the case was measured on, each
+  `{ chunk, rank }`, `rank` being where it was found within k, or null), and `ranked` (the top k sections,
+  each `{ rank, chunk, relevant }`). A `chunk` is `{ chunkId, title, documentName, kbName }`, the names read
+  now and null for a chunk no longer stored; ranks and metrics are the stored ones and never change.
+  `missesOnly=true` keeps only the measured cases with recall 0 at k. It is refused like the report while the
+  run is running or when it failed.
 
 | `code` | When                                                                                         |
 |--------|----------------------------------------------------------------------------------------------|
-| `400`  | A field is missing or out of range, a strategy is not registered or repeated, a k value is repeated, the dataset has no knowledge bases, or no case matches the filters |
+| `400`  | A field is missing or out of range, a strategy is not registered or repeated, a k value is repeated, the dataset has no knowledge bases, or no case matches the filters; per-case results without `strategy` or `k`, or with one the run did not use |
 | `404`  | An unknown dataset or run                                                                    |
-| `409`  | A run or an import is running; the report of a run that is running or failed                 |
+| `409`  | A run or an import is running; the report or per-case results of a run that is running or failed |
 
 ## Outside `/api`
 

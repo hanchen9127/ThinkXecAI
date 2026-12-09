@@ -1,6 +1,7 @@
 package com.thinkxecai.mapper;
 
 import com.thinkxecai.model.entity.EvalCaseResultEntity;
+import com.thinkxecai.model.entity.EvalCaseResultRowEntity;
 import com.thinkxecai.model.entity.EvalResultEntity;
 import org.apache.ibatis.annotations.Param;
 
@@ -18,5 +19,8 @@ public interface EvalResultMapper {
      * order, so a report sums them the same way on every read.
      */
     List<EvalCaseResultEntity> listByRunId(@Param("runId") UUID runId);
+
+    /** A run's results for one strategy with their cases' fields, by case external id. */
+    List<EvalCaseResultRowEntity> listCaseResults(@Param("runId") UUID runId, @Param("strategy") String strategy);
 
 }

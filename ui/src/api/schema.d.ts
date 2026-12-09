@@ -356,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/eval/runs/{runId}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEvalRunResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/eval/runs/{runId}/stop": {
         parameters: {
             query?: never;
@@ -524,6 +540,12 @@ export interface components {
             data: components["schemas"]["DocumentVO"];
             message: string;
         };
+        ApiResponseEvalCaseResultsVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalCaseResultsVO"];
+            message: string;
+        };
         ApiResponseEvalCaseVO: {
             /** Format: int32 */
             code: number;
@@ -664,6 +686,23 @@ export interface components {
             /** @enum {string} */
             status: "RUNNING" | "COMPLETED" | "FAILED";
         };
+        CaseResultVO: {
+            caseId: string;
+            /** Format: int32 */
+            difficulty: number;
+            externalId: string;
+            measured: boolean;
+            metrics: {
+                [key: string]: number;
+            } | null;
+            question: string;
+            /** @enum {string} */
+            questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
+            ranked: components["schemas"]["RankedSectionVO"][];
+            relevant: components["schemas"]["RelevantSectionVO"][];
+            /** @enum {string} */
+            split: "DEV" | "TEST";
+        };
         ChatMessageMetadata: {
             toolCalls?: components["schemas"]["ToolCallMetadata"][];
             toolResponse?: components["schemas"]["ToolResponseMetadata"];
@@ -765,6 +804,14 @@ export interface components {
             input?: string;
             model?: string;
             provider?: string;
+        };
+        EvalCaseResultsVO: {
+            cases: components["schemas"]["CaseResultVO"][];
+            /** Format: int32 */
+            k: number;
+            missesOnly: boolean;
+            runId: string;
+            strategy: string;
         };
         EvalCaseSummaryVO: {
             /** Format: int32 */
@@ -926,6 +973,17 @@ export interface components {
             isDefault: boolean;
             label: string;
             name: string;
+        };
+        RankedSectionVO: {
+            chunk: components["schemas"]["ChunkRefVO"];
+            /** Format: int32 */
+            rank: number;
+            relevant: boolean;
+        };
+        RelevantSectionVO: {
+            chunk: components["schemas"]["ChunkRefVO"];
+            /** Format: int32 */
+            rank: number | null;
         };
         RetrievalLogVO: {
             chunks: components["schemas"]["RetrievedChunkVO"][];
@@ -1737,6 +1795,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseEvalRunReportVO"];
+                };
+            };
+        };
+    };
+    getEvalRunResults: {
+        parameters: {
+            query?: {
+                strategy?: string;
+                k?: number;
+                missesOnly?: boolean;
+            };
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalCaseResultsVO"];
                 };
             };
         };

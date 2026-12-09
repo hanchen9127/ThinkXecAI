@@ -6,6 +6,7 @@ import com.thinkxecai.model.CaseSplit;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.request.StartEvalRunRequest;
 import com.thinkxecai.model.vo.BenchmarkImportVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO;
 import com.thinkxecai.model.vo.EvalCaseSummaryVO;
 import com.thinkxecai.model.vo.EvalRunReportVO;
 import com.thinkxecai.model.vo.EvalRunReportVO.KReportVO;
@@ -65,6 +66,9 @@ class EvalEndToEndTest extends ServiceTestSupport {
 
     @Autowired
     private EvalDatasetFacadeService datasets;
+
+    @Autowired
+    private EvalResultService results;
 
     @MockitoBean
     private EmbeddingModel embeddingModel;
@@ -161,6 +165,15 @@ class EvalEndToEndTest extends ServiceTestSupport {
                         .containsExactlyElementsOf(questionTypesWithCases(dataset));
             }
         });
+
+        // Per-case results of the fixture run, at each k: one row per case, as many measured as the report says,
+        // and at most k ranked sections each.
+        for (int k : List.of(3, 5)) {
+            EvalCaseResultsVO perCase = results.getCaseResults(runId, "naive", k, false);
+            assertThat(perCase.cases()).hasSize(cases);
+            assertThat(perCase.cases()).filteredOn(EvalCaseResultsVO.CaseResultVO::measured).hasSize(measurable);
+            assertThat(perCase.cases()).allSatisfy(row -> assertThat(row.ranked()).hasSizeLessThanOrEqualTo(k));
+        }
 
         // Scenario: Filters by split and type, on the fixture
         EvalRunVO filtered = runs.startRun(StartEvalRunRequest.builder()
