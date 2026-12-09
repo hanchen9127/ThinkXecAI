@@ -51,18 +51,18 @@ export default function ImportReport({
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="text-left text-muted">
-                <th className="w-30 border-b border-line px-3 py-2 font-medium">Case</th>
-                <th className="w-30 border-b border-line px-3 py-2 font-medium">Evidence</th>
+                <th className="w-px border-b border-line px-3 py-2 font-medium">Case</th>
+                <th className="w-px border-b border-line px-3 py-2 font-medium">Evidence</th>
                 <th className="border-b border-line px-3 py-2 font-medium">Reason</th>
               </tr>
             </thead>
             <tbody>
               {report.unaligned.map((piece) => (
                 <tr key={`${piece.caseId}/${piece.evidenceId}`}>
-                  <td className="border-b border-hairline px-3 py-2 font-mono text-xs">
+                  <td className="border-b border-hairline px-3 py-2 font-mono text-xs whitespace-nowrap">
                     {externalIds.get(piece.caseId) ?? piece.caseId}
                   </td>
-                  <td className="border-b border-hairline px-3 py-2 font-mono text-xs">
+                  <td className="border-b border-hairline px-3 py-2 font-mono text-xs whitespace-nowrap">
                     {piece.evidenceId}
                   </td>
                   <td className="border-b border-hairline px-3 py-2">

@@ -18,7 +18,7 @@ export default function CaseTable({ cases }: { cases: EvalCaseSummary[] }) {
     <table className="w-full border-separate border-spacing-0 overflow-hidden rounded-ui border border-line bg-surface text-sm">
       <thead>
         <tr className="text-left text-muted">
-          <th className="w-26 border-b border-line px-3 py-2 font-medium">Case</th>
+          <th className="w-px border-b border-line px-3 py-2 font-medium">Case</th>
           <th className="border-b border-line px-3 py-2 font-medium">Question</th>
           <th className="w-32 border-b border-line px-3 py-2 font-medium">Type</th>
           <th className="w-14 border-b border-line px-3 py-2 font-medium">
@@ -37,7 +37,9 @@ export default function CaseTable({ cases }: { cases: EvalCaseSummary[] }) {
             <Fragment key={c.id}>
               <tr className={cx(open && 'bg-ground')}>
                 <td className={cx(CELL, open && 'border-b-0')}>
-                  <span className={cx('font-mono text-xs', partial && 'text-danger')}>
+                  <span
+                    className={cx('font-mono text-xs whitespace-nowrap', partial && 'text-danger')}
+                  >
                     {c.externalId}
                   </span>
                   {partial && (
@@ -106,7 +108,9 @@ function CaseDetail({ caseId }: { caseId: string }) {
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {evalCase.documents.map((piece) => (
             <li key={piece.evidenceId} className="flex gap-2.5">
-              <span className="w-12 shrink-0 font-mono text-xs leading-5">{piece.evidenceId}</span>
+              <span className="min-w-12 shrink-0 font-mono text-xs leading-5 whitespace-nowrap">
+                {piece.evidenceId}
+              </span>
               <span className="min-w-0">
                 {piece.section}{' '}
                 {piece.reason !== null ? (

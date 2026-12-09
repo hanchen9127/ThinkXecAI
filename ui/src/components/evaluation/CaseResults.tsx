@@ -56,7 +56,7 @@ export default function CaseResults({
         <table className="w-full border-separate border-spacing-0 overflow-hidden rounded-ui border border-line bg-surface text-sm">
           <thead>
             <tr className="text-left text-muted">
-              <th className={cx(HEAD, 'w-24')}>Case</th>
+              <th className={cx(HEAD, 'w-px')}>Case</th>
               <th className={HEAD}>Question</th>
               <th className={cx(HEAD, 'w-32')}>Type</th>
               {METRICS.map((metric) => (
@@ -73,7 +73,9 @@ export default function CaseResults({
               return (
                 <Fragment key={c.caseId}>
                   <tr className={cx(open && 'bg-ground')}>
-                    <td className={cx(CELL, 'font-mono text-xs', edge)}>{c.externalId}</td>
+                    <td className={cx(CELL, 'font-mono text-xs whitespace-nowrap', edge)}>
+                      {c.externalId}
+                    </td>
                     <td className={cx(CELL, edge)}>
                       <button
                         type="button"
@@ -180,7 +182,7 @@ function Ranking({ result, k }: { result: EvalCaseResult; k: number }) {
                 –
               </span>
               <SectionName chunk={section.chunk} />
-              <span className="ml-auto rounded-xs border border-danger/30 px-1.5 text-xs text-danger">
+              <span className="ml-auto shrink-0 rounded-xs border border-danger/30 px-1.5 text-xs whitespace-nowrap text-danger">
                 Relevant, not in the top {k}
               </span>
             </li>

@@ -100,7 +100,7 @@ function DatasetPage({ dataset }: { dataset: EvalDataset }) {
           <p className="m-0 text-muted">Loading the cases…</p>
         ) : (
           <div className="flex items-start gap-5">
-            <div className="w-45 shrink-0">
+            <div className="sticky top-4 w-45 shrink-0">
               <CaseFilters allCases={all.data} choice={choice} onChange={setChoice} />
             </div>
             <div className="min-w-0 flex-1">
