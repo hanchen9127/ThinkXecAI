@@ -1,5 +1,6 @@
 package com.thinkxecai.mapper;
 
+import com.thinkxecai.model.entity.EvalCaseSummaryEntity;
 import com.thinkxecai.model.entity.EvalCaseEntity;
 import com.thinkxecai.model.entity.EvalDatasetEntity;
 import org.junit.jupiter.api.Test;
@@ -180,5 +181,40 @@ class EvalCaseMapperTest extends MapperTestSupport {
                 .requiredTools("[]").expectedHops("[]").forbiddenShortcuts("[]")
                 .conversation("{\"mode\": \"progressive_disclosure\"}").alignmentStatus("ALIGNED")
                 .source("BENCHMARK").sourceRecord("{\"question_id\": \"" + externalId + "\"}");
+    }
+
+
+    // Scenario: Filtering by split and type (the case list reuses a run's filters)
+    @Test
+    void theCaseListFiltersAsARunDoesAndCountsTheEvidence() {
+        UUID dataset = filterCases();
+        jdbcTemplate.update("""
+                UPDATE eval_case SET expected_evidence = '{"documents": [
+                    {"evidenceId": "E-1", "docId": "D-1", "section": "A", "chunkId": "%s", "reason": null},
+                    {"evidenceId": "E-2", "docId": "D-1", "section": "B", "chunkId": null,
+                     "reason": "NO_CHUNK_WITH_HEADING"}], "records": ["sql:x"]}'::jsonb
+                WHERE dataset_id = ? AND external_id = 'Q-2'""".formatted(UUID.randomUUID()), dataset);
+
+        assertThat(mapper.listSummaries(dataset, List.of("MULTI_HOP"), List.of("DEV"), null))
+                .singleElement().satisfies(row -> {
+                    assertThat(row.getExternalId()).isEqualTo("Q-2");
+                    assertThat(row.getDocumentEvidence()).isEqualTo(2);
+                    assertThat(row.getAlignedEvidence()).isEqualTo(1);
+                    assertThat(row.getSource()).isEqualTo("BENCHMARK");
+                });
+        assertThat(mapper.listSummaries(dataset, null, null, null)).extracting(EvalCaseSummaryEntity::getExternalId)
+                .containsExactly("Q-1", "Q-2", "Q-3", "Q-4");
+        assertThat(mapper.listSummaries(dataset, null, List.of("TEST"), List.of(4)))
+                .extracting(EvalCaseSummaryEntity::getExternalId).containsExactly("Q-4");
+        assertThat(mapper.listSummaries(dataset, null, null, null).get(0).getDocumentEvidence()).isZero();
+    }
+
+    @Test
+    void aCaseIsReadByItsId() {
+        UUID dataset = filterCases();
+        UUID id = mapper.listByDatasetId(dataset).get(0).getId();
+
+        assertThat(mapper.selectById(id).getExternalId()).isEqualTo("Q-1");
+        assertThat(mapper.selectById(UUID.randomUUID())).isNull();
     }
 }

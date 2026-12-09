@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 
@@ -104,6 +105,11 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
             throw new BizException(404, "Benchmark import not found: " + importId);
         }
         return toVO(entity);
+    }
+
+    @Override
+    public List<BenchmarkImportVO> listImports() {
+        return importMapper.listAll().stream().map(BenchmarkImportFacadeServiceImpl::toVO).toList();
     }
 
     /** True while the import is still RUNNING; a finished row counts as not running, even before its worker ends. */

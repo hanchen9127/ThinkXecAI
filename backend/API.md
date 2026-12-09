@@ -177,6 +177,7 @@ Lists a chat's retrievals, oldest first. Each entry has:
 ## Benchmark import
 
 ```
+GET    /benchmark/import
 POST   /benchmark/import
 GET    /benchmark/import/{importId}
 ```
@@ -186,7 +187,8 @@ ADR 077). `POST` takes no body. It checks the release, records an import, and an
 import and `status` `RUNNING`; the import runs in the background, and `GET` reads it until `status` is
 `COMPLETED` or `FAILED`. An import has `id`, `releaseId`, `datasetId` (null until its dataset exists),
 `status`, `reason` (why it failed, else null), `report` (when completed, else null), `startedAt`, and
-`finishedAt` (null while it runs).
+`finishedAt` (null while it runs). `GET /benchmark/import` lists every import, the latest started first, each
+as `GET …/{importId}` gives it.
 
 - **The release check.** The release's `release_manifest.json` must match the SHA-256 in its
   `release_manifest.sha256`, and each file the import reads (the documents, the chunk index, and the case
@@ -218,9 +220,42 @@ import and `status` `RUNNING`; the import runs in the background, and `GET` read
 | `404`  | `GET` of an unknown import id                                                                |
 | `409`  | An import is already running, an evaluation run is running, or the release id is already imported from a different manifest |
 
+## Evaluation datasets and cases
+
+```
+GET    /eval/datasets
+GET    /eval/datasets/{datasetId}
+GET    /eval/datasets/{datasetId}/cases
+GET    /eval/cases/{caseId}
+GET    /eval/strategies
+```
+
+Reads what is stored; nothing here changes it.
+
+- **A dataset.** `id`, `name`, `source` (`BENCHMARK` or `MANUAL`), `releaseId` and `manifestSha256` (null for
+  a dataset not imported), `createdAt`, `knowledgeBases` (`kbId`, `kbName`: what its runs search), and
+  `cases`, `alignedCases`, `partialCases`. `GET /eval/datasets` lists them newest first.
+- **The case list.** `GET …/cases` gives the dataset's cases by external id: `id`, `externalId`, `question`,
+  `questionType`, `difficulty`, `split`, `source`, `alignmentStatus`, `documentEvidence` (its pieces of
+  document evidence), and `alignedEvidence` (those that aligned). The filters `questionTypes`, `splits`, and
+  `difficulties` work as a run's: repeat a parameter for several values
+  (`?questionTypes=MULTI_HOP&questionTypes=SIMPLE_RETRIEVAL`); one left out does not restrict.
+- **A case.** `GET /eval/cases/{caseId}` adds `datasetId`, `asOf` (UTC, or null), `apiVersionContext`,
+  `referenceAnswer`, and `documents`: each piece of document evidence with `evidenceId`, `docId`, `section`,
+  and either `chunk` (the chunk it aligned to: `chunkId`, and its `title`, `documentName`, and `kbName`, each
+  null when the chunk is no longer stored) or `reason` (why it did not align; see Benchmark import).
+- **Strategies.** `GET /eval/strategies` lists the registered retrieval strategies' names, in name order
+  (today `naive`); a run takes any of them.
+
+| `code` | When                                                                                         |
+|--------|----------------------------------------------------------------------------------------------|
+| `400`  | A filter's value is not one of its values, a difficulty is outside 1 to 5, or a filter is given empty |
+| `404`  | An unknown dataset or case                                                                   |
+
 ## Evaluation runs
 
 ```
+GET    /eval/runs?datasetId=
 POST   /eval/runs
 GET    /eval/runs/{runId}
 POST   /eval/runs/{runId}/stop
@@ -235,6 +270,8 @@ optional filters. A filter left out does not restrict; given, it lists at least 
 `MULTI_SOURCE`; `DEV`, `TEST`; and 1 to 5. It answers at once with the run and `status` `RUNNING`; the run
 goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FAILED`, or `STOPPED`.
 
+- **Listing runs.** `GET /eval/runs` lists every run, the latest started first, each as `GET …/{runId}` gives
+  it; with `datasetId`, only that dataset's (`404` for an unknown dataset).
 - **What a run does.** It takes the dataset's cases that match the filters, in order of their external id.
   For each case and each strategy it retrieves the question once, with the largest k, over every knowledge
   base of the dataset and with no metadata filter, and scores every k from that one ranking. It creates no

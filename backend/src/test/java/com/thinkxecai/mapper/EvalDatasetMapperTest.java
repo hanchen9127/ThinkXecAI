@@ -1,5 +1,8 @@
 package com.thinkxecai.mapper;
 
+import java.util.List;
+import com.thinkxecai.model.entity.EvalDatasetSummaryEntity;
+import com.thinkxecai.model.entity.EvalDatasetKbNameEntity;
 import com.thinkxecai.model.entity.EvalDatasetEntity;
 import com.thinkxecai.model.entity.EvalDatasetKbEntity;
 import org.junit.jupiter.api.Test;
@@ -86,5 +89,46 @@ class EvalDatasetMapperTest extends MapperTestSupport {
     static EvalDatasetEntity benchmark(String releaseId) {
         return EvalDatasetEntity.builder().name(releaseId).source("BENCHMARK").releaseId(releaseId)
                 .manifestSha256("abc123").build();
+    }
+
+
+    // Scenario: The imported fixture is listed (its counts by alignment and its knowledge bases)
+    @Test
+    void datasetsAreListedNewestFirstWithTheirCaseCountsAndKnowledgeBases() {
+        EvalDatasetEntity older = benchmark("release-a");
+        mapper.insert(older);
+        EvalDatasetEntity newer = benchmark("release-b");
+        mapper.insert(newer);
+        jdbcTemplate.update("UPDATE eval_dataset SET created_at = now() - interval '1 day' WHERE id = ?", older.getId());
+        insertCase(newer.getId(), "Q-1", "ALIGNED");
+        insertCase(newer.getId(), "Q-2", "PARTIAL");
+        insertCase(newer.getId(), "Q-3", "ALIGNED");
+        UUID policies = insertKnowledgeBase("policies kb");
+        UUID guides = insertKnowledgeBase("guides kb");
+        mapper.insertKb(new EvalDatasetKbEntity(newer.getId(), "policies", policies, "search_policies"));
+        mapper.insertKb(new EvalDatasetKbEntity(newer.getId(), "guides", guides, "search_guides"));
+
+        List<EvalDatasetSummaryEntity> mine = mapper.listSummaries().stream()
+                .filter(d -> d.getId().equals(older.getId()) || d.getId().equals(newer.getId())).toList();
+        assertThat(mine).extracting(EvalDatasetSummaryEntity::getId).containsExactly(newer.getId(), older.getId());
+        assertThat(mine.get(0)).extracting(EvalDatasetSummaryEntity::getCases, EvalDatasetSummaryEntity::getAlignedCases,
+                EvalDatasetSummaryEntity::getPartialCases).containsExactly(3, 2, 1);
+        assertThat(mine.get(1)).extracting(EvalDatasetSummaryEntity::getCases, EvalDatasetSummaryEntity::getAlignedCases,
+                EvalDatasetSummaryEntity::getPartialCases).containsExactly(0, 0, 0);
+        assertThat(mapper.selectSummary(newer.getId()).getReleaseId()).isEqualTo("release-b");
+        assertThat(mapper.selectSummary(UUID.randomUUID())).isNull();
+
+        assertThat(mapper.listKbNames(newer.getId()))
+                .extracting(EvalDatasetKbNameEntity::getKbId, EvalDatasetKbNameEntity::getKbName)
+                .containsExactly(tuple(guides, "guides kb"), tuple(policies, "policies kb"));
+        assertThat(mapper.listKbNames(null)).extracting(EvalDatasetKbNameEntity::getDatasetId)
+                .contains(newer.getId()).doesNotContain(older.getId());
+    }
+
+    private void insertCase(UUID dataset, String externalId, String alignment) {
+        jdbcTemplate.update("""
+                INSERT INTO eval_case (dataset_id, external_id, question, question_type, difficulty, split,
+                                       alignment_status, source)
+                VALUES (?, ?, 'q', 'SIMPLE_RETRIEVAL', 1, 'DEV', ?, 'BENCHMARK')""", dataset, externalId, alignment);
     }
 }

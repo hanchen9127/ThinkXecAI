@@ -23,6 +23,9 @@ public interface EvalRunMapper {
     /** Runs recorded as RUNNING: at most one. */
     List<EvalRunEntity> listRunning();
 
+    /** The runs of one dataset, or every run when {@code datasetId} is null, the latest started first. */
+    List<EvalRunEntity> list(@Param("datasetId") UUID datasetId);
+
     /** Stores the embedding identity and the knowledge bases' chunk counts a RUNNING run searches with. */
     int recordInputs(@Param("id") UUID id, @Param("embeddingIdentity") String embeddingIdentity,
                      @Param("kbChunkCounts") String kbChunkCounts);

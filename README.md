@@ -116,8 +116,9 @@ endpoint, and the SSE events, are in [backend/API.md](backend/API.md).
 | Tools           | `GET /tools` |
 | RAG modes       | `GET /rag-modes` |
 | Retrieval log   | `GET /retrieval-log/session/{sessionId}` |
-| Benchmark import | `POST /benchmark/import`<br>`GET /benchmark/import/{importId}` |
-| Evaluation runs | `POST /eval/runs`<br>`GET /eval/runs/{runId}`<br>`POST /eval/runs/{runId}/stop`<br>`GET /eval/runs/{runId}/report` |
+| Benchmark import | `GET /benchmark/import`<br>`POST /benchmark/import`<br>`GET /benchmark/import/{importId}` |
+| Evaluation datasets | `GET /eval/datasets`<br>`GET /eval/datasets/{datasetId}`<br>`GET /eval/datasets/{datasetId}/cases`<br>`GET /eval/cases/{caseId}`<br>`GET /eval/strategies` |
+| Evaluation runs | `GET /eval/runs?datasetId=`<br>`POST /eval/runs`<br>`GET /eval/runs/{runId}`<br>`POST /eval/runs/{runId}/stop`<br>`GET /eval/runs/{runId}/report` |
 | Live updates    | `GET /sse/connect/{chatSessionId}` (outside `/api`) |
 
 ## Project Status

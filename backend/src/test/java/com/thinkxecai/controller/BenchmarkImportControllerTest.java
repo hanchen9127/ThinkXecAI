@@ -98,4 +98,19 @@ class BenchmarkImportControllerTest {
     void anIdThatIsNotAUuidIsRefused() throws Exception {
         mockMvc.perform(get("/api/benchmark/import/not-a-uuid")).andExpect(jsonPath("$.code").value(400));
     }
+
+
+    // Scenario: A completed import is listed with its report
+    @Test
+    void importsAreListed() throws Exception {
+        when(service.listImports()).thenReturn(List.of(BenchmarkImportVO.builder()
+                .id(ID).releaseId("fixture-bench-v1").status(BenchmarkImportVO.Status.COMPLETED)
+                .startedAt(LocalDateTime.of(2026, 12, 9, 3, 15)).finishedAt(LocalDateTime.of(2026, 12, 9, 3, 16))
+                .build()));
+
+        mockMvc.perform(get("/api/benchmark/import"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data[0].id").value(ID))
+                .andExpect(jsonPath("$.data[0].status").value("COMPLETED"));
+    }
 }

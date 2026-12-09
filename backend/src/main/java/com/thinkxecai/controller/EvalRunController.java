@@ -13,8 +13,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -32,6 +34,12 @@ public class EvalRunController {
     @PostMapping
     public ApiResponse<EvalRunVO> startEvalRun(@Valid @RequestBody StartEvalRunRequest request) {
         return ApiResponse.success(evalRunFacadeService.startRun(request));
+    }
+
+    /** The runs of a dataset, or every run without {@code datasetId}, latest first. */
+    @GetMapping
+    public ApiResponse<List<EvalRunVO>> listEvalRuns(@RequestParam(required = false) UUID datasetId) {
+        return ApiResponse.success(evalRunFacadeService.listRuns(datasetId));
     }
 
     /** A run's status, its counts, and what it measured. */

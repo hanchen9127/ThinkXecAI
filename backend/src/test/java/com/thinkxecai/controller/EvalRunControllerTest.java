@@ -181,4 +181,19 @@ class EvalRunControllerTest {
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("datasetId:")));
     }
+
+
+    // Scenario: Two runs of one dataset (the filter as bound)
+    @Test
+    void runsAreListedByDataset() throws Exception {
+        when(service.listRuns(UUID.fromString(DATASET))).thenReturn(List.of(EvalRunVO.builder()
+                .id(ID).datasetId(DATASET).status(EvalRunVO.Status.STOPPED).build()));
+        when(service.listRuns(null)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/eval/runs").param("datasetId", DATASET))
+                .andExpect(jsonPath("$.data[0].id").value(ID))
+                .andExpect(jsonPath("$.data[0].status").value("STOPPED"));
+        mockMvc.perform(get("/api/eval/runs"))
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
 }

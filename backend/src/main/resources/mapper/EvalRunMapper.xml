@@ -21,6 +21,13 @@
         WHERE id = #{id}
     </select>
 
+    <select id="list" resultType="com.thinkxecai.model.entity.EvalRunEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_run
+        <if test="datasetId != null">WHERE dataset_id = #{datasetId}</if>
+        ORDER BY started_at DESC, id DESC
+    </select>
+
     <select id="listRunning" resultType="com.thinkxecai.model.entity.EvalRunEntity">
         SELECT <include refid="columns"/>
         FROM eval_run

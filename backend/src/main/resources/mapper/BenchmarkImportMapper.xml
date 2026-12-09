@@ -15,6 +15,12 @@
         WHERE id = #{id}
     </select>
 
+    <select id="listAll" resultType="com.thinkxecai.model.entity.BenchmarkImportEntity">
+        SELECT <include refid="columns"/>
+        FROM benchmark_import
+        ORDER BY started_at DESC, id DESC
+    </select>
+
     <select id="listRunning" resultType="com.thinkxecai.model.entity.BenchmarkImportEntity">
         SELECT <include refid="columns"/>
         FROM benchmark_import

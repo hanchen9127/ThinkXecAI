@@ -167,4 +167,20 @@ class EvalRunMapperTest extends MapperTestSupport {
                 INSERT INTO eval_dataset (name, source, release_id, manifest_sha256)
                 VALUES (?, 'BENCHMARK', ?, ?) RETURNING id""", UUID.class, releaseId, releaseId, "sha-" + releaseId);
     }
+
+
+    // Scenario: Two runs of one dataset (latest first, and only that dataset's)
+    @Test
+    void runsAreListedLatestFirstByDataset() {
+        EvalRunEntity first = running();
+        mapper.stop(first.getId());
+        EvalRunEntity second = running();
+        jdbcTemplate.update("UPDATE eval_run SET started_at = now() - interval '1 hour' WHERE id = ?", first.getId());
+        UUID other = insertDataset(jdbcTemplate, "release-b");
+
+        assertThat(mapper.list(dataset)).extracting(EvalRunEntity::getId)
+                .containsExactly(second.getId(), first.getId());
+        assertThat(mapper.list(other)).isEmpty();
+        assertThat(mapper.list(null)).extracting(EvalRunEntity::getId).contains(first.getId(), second.getId());
+    }
 }

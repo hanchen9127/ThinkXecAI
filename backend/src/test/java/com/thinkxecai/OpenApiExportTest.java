@@ -52,9 +52,14 @@ class OpenApiExportTest {
             Map.entry("/api/tools", List.of("get")),
             Map.entry("/api/rag-modes", List.of("get")),
             Map.entry("/api/retrieval-log/session/{sessionId}", List.of("get")),
-            Map.entry("/api/benchmark/import", List.of("post")),
+            Map.entry("/api/benchmark/import", List.of("get", "post")),
             Map.entry("/api/benchmark/import/{importId}", List.of("get")),
-            Map.entry("/api/eval/runs", List.of("post")),
+            Map.entry("/api/eval/runs", List.of("get", "post")),
+            Map.entry("/api/eval/datasets", List.of("get")),
+            Map.entry("/api/eval/datasets/{datasetId}", List.of("get")),
+            Map.entry("/api/eval/datasets/{datasetId}/cases", List.of("get")),
+            Map.entry("/api/eval/cases/{caseId}", List.of("get")),
+            Map.entry("/api/eval/strategies", List.of("get")),
             Map.entry("/api/eval/runs/{runId}", List.of("get")),
             Map.entry("/api/eval/runs/{runId}/stop", List.of("post")),
             Map.entry("/api/eval/runs/{runId}/report", List.of("get"))));
@@ -178,6 +183,30 @@ class OpenApiExportTest {
         assertThat(names(schema("KReportVO").get("required"))).containsExactlyInAnyOrder("k", "overall",
                 "byQuestionType");
         assertThat(names(schema("QuestionTypeMeansVO").at("/properties/questionType/enum"))).contains("MULTI_HOP");
+
+        // Datasets and cases: only an imported dataset's release, a case's answer-level text, and the evidence's
+        // chunk or reason can be null; a chunk no longer stored keeps its id with null names.
+        JsonNode dataset = schema("EvalDatasetVO");
+        assertThat(names(dataset.get("required"))).containsExactlyInAnyOrder("id", "name", "source", "releaseId",
+                "manifestSha256", "createdAt", "knowledgeBases", "cases", "alignedCases", "partialCases");
+        assertThat(names(dataset.at("/properties/source/enum"))).containsExactly("BENCHMARK", "MANUAL");
+        assertThat(names(dataset.at("/properties/releaseId/type"))).containsExactly("string", "null");
+        assertThat(names(schema("EvalCaseSummaryVO").get("required"))).containsExactlyInAnyOrder("id", "externalId",
+                "question", "questionType", "difficulty", "split", "source", "alignmentStatus", "documentEvidence",
+                "alignedEvidence");
+        assertThat(names(schema("EvalCaseSummaryVO").at("/properties/alignmentStatus/enum")))
+                .containsExactly("ALIGNED", "PARTIAL");
+        JsonNode evalCase = schema("EvalCaseVO");
+        assertThat(names(evalCase.at("/properties/asOf/type"))).containsExactly("string", "null");
+        assertThat(names(evalCase.at("/properties/question/type"))).containsExactly("string");
+        JsonNode evidence = schema("EvidenceVO");
+        assertThat(evidence.at("/properties/chunk/oneOf/0/$ref").asText()).isEqualTo("#/components/schemas/ChunkRefVO");
+        assertThat(names(evidence.at("/properties/reason/type"))).containsExactly("string", "null");
+        JsonNode chunkRef = schema("ChunkRefVO");
+        assertThat(names(chunkRef.get("required"))).containsExactlyInAnyOrder("chunkId", "title", "documentName",
+                "kbName");
+        assertThat(names(chunkRef.at("/properties/chunkId/type"))).containsExactly("string");
+        assertThat(names(chunkRef.at("/properties/title/type"))).containsExactly("string", "null");
 
         JsonNode provenance = schema("ProvenanceVO");
         assertThat(names(provenance.get("required"))).containsExactlyInAnyOrder("denseRank", "keywordRank",

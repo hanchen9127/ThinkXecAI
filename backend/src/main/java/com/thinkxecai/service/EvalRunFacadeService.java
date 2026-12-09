@@ -3,6 +3,7 @@ package com.thinkxecai.service;
 import com.thinkxecai.model.request.StartEvalRunRequest;
 import com.thinkxecai.model.vo.EvalRunVO;
 
+import java.util.List;
 import java.util.UUID;
 
 public interface EvalRunFacadeService {
@@ -16,6 +17,12 @@ public interface EvalRunFacadeService {
 
     /** 404 for an unknown id. */
     EvalRunVO getRun(UUID runId);
+
+    /** The runs of a dataset, or every run when {@code datasetId} is null, latest first. 404 for an unknown dataset. */
+    List<EvalRunVO> listRuns(UUID datasetId);
+
+    /** The names of the registered retrieval strategies, in name order. */
+    List<String> listStrategies();
 
     /**
      * Asks the running run to stop before its next case and returns it as it is now; a run that is not running is
