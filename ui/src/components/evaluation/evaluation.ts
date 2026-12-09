@@ -1,4 +1,11 @@
-import type { UnalignedEvidence } from '../../api/api'
+import type {
+  EvalCaseFilters,
+  EvalDataset,
+  EvalRun,
+  QuestionType,
+  Split,
+  UnalignedEvidence,
+} from '../../api/api'
 
 /** Why a piece of evidence did not align, in words (ADR 077). */
 export const UNALIGNED_REASONS: Record<UnalignedEvidence['reason'], string> = {
@@ -6,4 +13,64 @@ export const UNALIGNED_REASONS: Record<UnalignedEvidence['reason'], string> = {
   DOCUMENT_NOT_IMPORTED: 'Document not imported',
   NO_CHUNK_WITH_HEADING: 'No chunk with that heading',
   SEVERAL_CHUNKS_WITH_HEADING: 'Several chunks with that heading',
+}
+
+/** Every question type, in the order filters offer them. */
+export const QUESTION_TYPES: Record<QuestionType, string> = {
+  SIMPLE_RETRIEVAL: 'Simple retrieval',
+  MULTI_DOCUMENT: 'Multi-document',
+  MULTI_HOP: 'Multi-hop',
+  TEMPORAL_VERSIONED: 'Temporal or versioned',
+  TOOL_USE_DIAGNOSTIC: 'Tool-use diagnostic',
+  MULTI_SOURCE: 'Multi-source',
+}
+
+export const SPLITS: Record<Split, string> = { DEV: 'Dev', TEST: 'Test' }
+
+export const DIFFICULTIES = [1, 2, 3, 4, 5] as const
+
+export const SOURCES: Record<EvalDataset['source'], string> = {
+  BENCHMARK: 'Benchmark',
+  MANUAL: 'Manual',
+}
+
+export const RUN_STATUSES: Record<EvalRun['status'], string> = {
+  RUNNING: 'Running',
+  COMPLETED: 'Completed',
+  STOPPED: 'Stopped',
+  FAILED: 'Failed',
+}
+
+/** The chosen values of each filter; an empty list does not restrict. */
+export interface CaseFilterChoice {
+  questionTypes: QuestionType[]
+  splits: Split[]
+  difficulties: number[]
+}
+
+export const NO_FILTERS: CaseFilterChoice = { questionTypes: [], splits: [], difficulties: [] }
+
+export function hasFilters(choice: CaseFilterChoice): boolean {
+  return (
+    choice.questionTypes.length > 0 || choice.splits.length > 0 || choice.difficulties.length > 0
+  )
+}
+
+/** The filters as the API takes them: a filter with no value is left out. */
+export function filtersForApi(choice: CaseFilterChoice): EvalCaseFilters {
+  return {
+    questionTypes: choice.questionTypes.length > 0 ? choice.questionTypes : undefined,
+    splits: choice.splits.length > 0 ? choice.splits : undefined,
+    difficulties: choice.difficulties.length > 0 ? choice.difficulties : undefined,
+  }
+}
+
+/** A run's filters in words: "Multi-hop; Test; difficulty 4, 5", or "None". */
+export function describeFilters(filters: EvalRun['filters']): string {
+  const parts = [
+    filters.questionTypes?.map((type) => QUESTION_TYPES[type]).join(', '),
+    filters.splits?.map((split) => SPLITS[split]).join(', '),
+    filters.difficulties ? `difficulty ${filters.difficulties.join(', ')}` : undefined,
+  ].filter((part): part is string => Boolean(part))
+  return parts.length > 0 ? parts.join('; ') : 'None'
 }

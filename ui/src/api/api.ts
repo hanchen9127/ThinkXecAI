@@ -275,7 +275,19 @@ export type BenchmarkImport = Schemas['BenchmarkImportVO']
 export type UnalignedEvidence = Schemas['UnalignedEvidenceVO']
 export type EvalDataset = Schemas['EvalDatasetVO']
 export type EvalCaseSummary = Schemas['EvalCaseSummaryVO']
+export type EvalCase = Schemas['EvalCaseVO']
+export type EvalEvidence = Schemas['EvidenceVO']
 export type EvalRun = Schemas['EvalRunVO']
+export type QuestionType = EvalCaseSummary['questionType']
+export type Split = EvalCaseSummary['split']
+export type StartEvalRunRequest = RequestBody<'/api/eval/runs', 'post'>
+
+/** A case filter; a filter left out does not restrict. */
+export interface EvalCaseFilters {
+  questionTypes?: QuestionType[]
+  splits?: Split[]
+  difficulties?: number[]
+}
 
 /** Every import, the latest started first. */
 export function listBenchmarkImports() {
@@ -304,11 +316,32 @@ export function getEvalDataset(datasetId: string) {
   )
 }
 
-/** A dataset's cases by external id. */
-export function listEvalCases(datasetId: string) {
+/** A dataset's cases by external id, those the filters allow. */
+export function listEvalCases(datasetId: string, filters: EvalCaseFilters = {}) {
   return http.get<ResponseData<'/api/eval/datasets/{datasetId}/cases', 'get'>>(
     path`/eval/datasets/${datasetId}/cases`,
+    { ...filters },
   )
+}
+
+/** One case with its reference answer and each piece of evidence. */
+export function getEvalCase(caseId: string) {
+  return http.get<ResponseData<'/api/eval/cases/{caseId}', 'get'>>(path`/eval/cases/${caseId}`)
+}
+
+/** The registered retrieval strategies' names. */
+export function listEvalStrategies() {
+  return http.get<ResponseData<'/api/eval/strategies', 'get'>>('/eval/strategies')
+}
+
+/** A dataset's runs, the latest started first. */
+export function listEvalRuns(datasetId: string) {
+  return http.get<ResponseData<'/api/eval/runs', 'get'>>('/eval/runs', { datasetId })
+}
+
+/** Starts a run; it answers at once, `RUNNING`, and goes on in the background. */
+export function startEvalRun(request: StartEvalRunRequest) {
+  return http.post<ResponseData<'/api/eval/runs', 'post'>>('/eval/runs', request)
 }
 
 export function getEvalRun(runId: string) {

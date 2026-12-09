@@ -16,13 +16,17 @@ export class ApiError extends Error {
   }
 }
 
-type QueryParams = Record<string, string | number | boolean | undefined>
+type QueryValue = string | number | boolean
+/** A list repeats its parameter (`?splits=DEV&splits=TEST`), as Spring binds a list. */
+type QueryParams = Record<string, QueryValue | readonly QueryValue[] | undefined>
 
 function buildUrl(path: string, params?: QueryParams): string {
   const url = new URL(`${BASE_URL}${path}`)
   if (params) {
     for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined) url.searchParams.set(key, String(value))
+      if (value === undefined) continue
+      const values: readonly QueryValue[] = Array.isArray(value) ? value : [value as QueryValue]
+      for (const one of values) url.searchParams.append(key, String(one))
     }
   }
   return url.toString()

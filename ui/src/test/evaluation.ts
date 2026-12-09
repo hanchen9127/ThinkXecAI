@@ -1,4 +1,4 @@
-import type { BenchmarkImport, EvalCaseSummary, EvalDataset, EvalRun } from '../api/api'
+import type { BenchmarkImport, EvalCase, EvalCaseSummary, EvalDataset, EvalRun } from '../api/api'
 
 /** A dataset like the one the backend's fixture release imports: 8 cases, one knowledge base. */
 export const fixtureDataset: EvalDataset = {
@@ -52,7 +52,11 @@ export const completedImport: BenchmarkImport = {
   },
 }
 
-export function caseSummary(id: string, externalId: string): EvalCaseSummary {
+export function caseSummary(
+  id: string,
+  externalId: string,
+  overrides: Partial<EvalCaseSummary> = {},
+): EvalCaseSummary {
   return {
     id,
     externalId,
@@ -64,6 +68,7 @@ export function caseSummary(id: string, externalId: string): EvalCaseSummary {
     alignmentStatus: 'ALIGNED',
     documentEvidence: 1,
     alignedEvidence: 1,
+    ...overrides,
   }
 }
 
@@ -83,4 +88,54 @@ export const completedRun: EvalRun = {
   casesDone: 8,
   startedAt: '2026-12-09T04:00:00',
   finishedAt: '2026-12-09T04:02:00',
+}
+
+/** The fixture dataset's cases: two splits, three types, one partial. */
+export const fixtureCases: EvalCaseSummary[] = [
+  caseSummary('c1', 'q-0001', { split: 'DEV' }),
+  caseSummary('c2', 'q-0002', { questionType: 'MULTI_HOP', difficulty: 4 }),
+  caseSummary('c3', 'q-0003', {
+    questionType: 'MULTI_HOP',
+    difficulty: 3,
+    alignmentStatus: 'PARTIAL',
+    documentEvidence: 2,
+  }),
+  caseSummary('c4', 'q-0004', { questionType: 'MULTI_DOCUMENT', split: 'DEV' }),
+]
+
+/** Case q-0003 read in full: one piece aligned, one not. */
+export const partialCase: EvalCase = {
+  id: 'c3',
+  datasetId: 'd1',
+  externalId: 'q-0003',
+  question: 'Question q-0003',
+  questionType: 'MULTI_HOP',
+  difficulty: 3,
+  split: 'TEST',
+  source: 'BENCHMARK',
+  alignmentStatus: 'PARTIAL',
+  asOf: null,
+  apiVersionContext: null,
+  referenceAnswer: 'Events carry an envelope with a version field.',
+  documents: [
+    {
+      evidenceId: 'e-1',
+      docId: 'webhooks',
+      section: 'Webhooks > Payload',
+      chunk: {
+        chunkId: 'ch1',
+        title: 'Payload',
+        documentName: 'Webhook guide',
+        kbName: 'handbook',
+      },
+      reason: null,
+    },
+    {
+      evidenceId: 'e-2',
+      docId: 'webhooks',
+      section: 'Webhooks > Migration',
+      chunk: null,
+      reason: 'NO_CHUNK_WITH_HEADING',
+    },
+  ],
 }

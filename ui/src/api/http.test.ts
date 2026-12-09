@@ -145,6 +145,16 @@ describe('http', () => {
     })
   })
 
+  it('repeats a parameter for each value of a list, and sends nothing for an empty one', async () => {
+    const fetchMock = stubFetch(json({ code: 200, message: 'success', data: [] }))
+
+    await http.get('/cases', { splits: ['DEV', 'TEST'], difficulties: [], k: 3 })
+
+    expect(fetchMock).toHaveBeenCalledWith(`${BASE_URL}/cases?splits=DEV&splits=TEST&k=3`, {
+      method: 'GET',
+    })
+  })
+
   it('sends a JSON body with its content type', async () => {
     const fetchMock = stubFetch(json({ code: 200, message: 'success', data: { id: '1' } }))
 
