@@ -10,7 +10,7 @@ import {
   olderDataset,
   runningImport,
 } from '../test/evaluation'
-import { type Route, fakeApi } from '../test/fakeApi'
+import { type Route, deferred, fakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
 
 function backend(routes: Record<string, Route> = {}) {
@@ -31,6 +31,17 @@ afterEach(() => {
 })
 
 describe('the dataset list', () => {
+  it('says the datasets are loading until they arrive', async () => {
+    const list = deferred<(typeof fixtureDataset)[]>()
+    backend({ 'GET /eval/datasets': () => list.promise })
+    renderApp('/evaluation')
+
+    expect(await within(datasetList()).findByText('Loading datasets…')).toBeInTheDocument()
+    list.resolve([fixtureDataset])
+    await within(datasetList()).findByRole('link', { name: 'fixture-2026.1' })
+    expect(within(datasetList()).queryByText('Loading datasets…')).toBeNull()
+  })
+
   it('links each dataset to its page with its number of cases, newest first', async () => {
     backend()
     renderApp('/evaluation')

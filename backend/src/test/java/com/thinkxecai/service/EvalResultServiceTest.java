@@ -82,6 +82,28 @@ class EvalResultServiceTest extends ServiceTestSupport {
                 Map.entry("mrr", 0.5), Map.entry("ndcg", 0.6309));
     }
 
+    // Scenario: A hit is marked in the ranking (each strategy reads only its own results)
+    @Test
+    void eachStrategyReadsOnlyItsOwnResults() {
+        jdbcTemplate.update("UPDATE eval_run SET strategies = '[\"naive\", \"hybrid\"]' WHERE id = ?", run);
+        UUID q1 = jdbcTemplate.queryForObject("SELECT id FROM eval_case WHERE external_id = 'Q-1'", UUID.class);
+        jdbcTemplate.update("""
+                INSERT INTO eval_result (run_id, case_id, strategy, retrieved, relevant, metrics)
+                VALUES (?, ?, 'hybrid', ?::jsonb, ?::jsonb, ?::jsonb)""", run, q1, json(List.of(refunds, hours, fees)),
+                json(List.of(refunds)), """
+                {"1": {"recall": 1.0, "precision": 1.0, "mrr": 1.0, "ndcg": 1.0},
+                 "3": {"recall": 1.0, "precision": 0.3333, "mrr": 1.0, "ndcg": 1.0}}""");
+
+        EvalCaseResultsVO naive = results.getCaseResults(run, "naive", 3, false);
+        assertThat(naive.cases()).extracting(CaseResultVO::externalId).containsExactly("Q-1", "Q-2", "Q-3");
+        assertThat(naive.cases().get(0).ranked().get(0).chunk()).isEqualTo(ref(fees, "Station fees"));
+        EvalCaseResultsVO hybrid = results.getCaseResults(run, "hybrid", 3, false);
+        assertThat(hybrid.strategy()).isEqualTo("hybrid");
+        assertThat(hybrid.cases()).extracting(CaseResultVO::externalId).containsExactly("Q-1");
+        assertThat(hybrid.cases().get(0).ranked().get(0).chunk()).isEqualTo(ref(refunds, "Deposit refunds"));
+        assertThat(hybrid.cases().get(0).metrics()).containsEntry("mrr", 1.0);
+    }
+
     // Scenario: A section found only beyond k
     @Test
     void aRelevantSectionBeyondKHasNoRank() {

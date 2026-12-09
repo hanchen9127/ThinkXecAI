@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router'
 import { type EvalRun, getEvalRun, getEvalRunReport, stopEvalRun } from '../../api/api'
 import { ApiError, path } from '../../api/http'
 import { useEvalDatasets } from '../../hooks/useEvalDatasets'
-import { usePolling } from '../../hooks/usePolling'
+import { laterState, usePolling } from '../../hooks/usePolling'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { COLUMN } from '../../layout/column'
 import { cx } from '../../utils/cx'
@@ -52,9 +52,11 @@ function RunPage({ first }: { first: EvalRun }) {
   const running = run.status === 'RUNNING'
 
   usePolling(
-    () => {
-      getEvalRun(run.id).then(setRun, () => {}) // the next poll tries again
-    },
+    () =>
+      getEvalRun(run.id).then(
+        (next) => setRun((current) => laterState(current, next)),
+        () => {}, // the next poll tries again
+      ),
     running,
     2000,
   )
@@ -63,7 +65,10 @@ function RunPage({ first }: { first: EvalRun }) {
     setStopping(true)
     setStopError(undefined)
     stopEvalRun(run.id)
-      .then(setRun, (error: unknown) => setStopError(errorMessage(error)))
+      .then(
+        (next) => setRun((current) => laterState(current, next)),
+        (error: unknown) => setStopError(errorMessage(error)),
+      )
       .finally(() => setStopping(false))
   }
 

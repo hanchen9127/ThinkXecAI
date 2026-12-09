@@ -6,6 +6,7 @@ import {
   QUESTION_TYPES,
   SPLITS,
   hasFilters,
+  toggleValue,
 } from './evaluation'
 
 /**
@@ -24,8 +25,6 @@ export default function CaseFilters({
 }) {
   const count = <K extends keyof EvalCaseSummary>(key: K, value: EvalCaseSummary[K]) =>
     allCases.filter((c) => c[key] === value).length
-  const toggle = <T,>(values: T[], value: T) =>
-    values.includes(value) ? values.filter((v) => v !== value) : [...values, value]
 
   const types = (Object.keys(QUESTION_TYPES) as QuestionType[]).flatMap((type) => {
     const n = count('questionType', type)
@@ -47,21 +46,21 @@ export default function CaseFilters({
         options={types}
         chosen={choice.questionTypes}
         onToggle={(type) =>
-          onChange({ ...choice, questionTypes: toggle(choice.questionTypes, type) })
+          onChange({ ...choice, questionTypes: toggleValue(choice.questionTypes, type) })
         }
       />
       <FilterGroup
         legend="Split"
         options={splits}
         chosen={choice.splits}
-        onToggle={(split) => onChange({ ...choice, splits: toggle(choice.splits, split) })}
+        onToggle={(split) => onChange({ ...choice, splits: toggleValue(choice.splits, split) })}
       />
       <FilterGroup
         legend="Difficulty"
         options={difficulties}
         chosen={choice.difficulties}
         onToggle={(difficulty) =>
-          onChange({ ...choice, difficulties: toggle(choice.difficulties, difficulty) })
+          onChange({ ...choice, difficulties: toggleValue(choice.difficulties, difficulty) })
         }
       />
       {hasFilters(choice) && (

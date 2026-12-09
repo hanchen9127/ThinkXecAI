@@ -28,6 +28,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -110,9 +111,13 @@ public class EvalDatasetFacadeServiceImpl implements EvalDatasetFacadeService {
                 evalCase.getApiVersionContext(), evalCase.getReferenceAnswer(), evidence);
     }
 
+    /** A given filter lists at least one value, and none empty: {@code ?splits=} binds an empty value as null. */
     private static void requireNotEmpty(String field, List<?> values) {
         if (values != null && values.isEmpty()) {
             throw new BizException(400, field + ": must list at least one value when given");
+        }
+        if (values != null && values.stream().anyMatch(Objects::isNull)) {
+            throw new BizException(400, field + ": must not contain an empty value");
         }
     }
 

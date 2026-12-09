@@ -72,7 +72,8 @@ function DatasetPage({ dataset }: { dataset: EvalDataset }) {
             datasetId={dataset.id}
             strategies={strategies.data ?? []}
             totalCases={dataset.cases}
-            filteredCases={filtered ? someCases.data?.length : undefined}
+            filtered={filtered}
+            filteredCases={someCases.data?.length}
             filters={filters}
           />
         )}

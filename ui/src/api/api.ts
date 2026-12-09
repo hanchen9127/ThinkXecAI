@@ -276,7 +276,6 @@ export type UnalignedEvidence = Schemas['UnalignedEvidenceVO']
 export type EvalDataset = Schemas['EvalDatasetVO']
 export type EvalCaseSummary = Schemas['EvalCaseSummaryVO']
 export type EvalCase = Schemas['EvalCaseVO']
-export type EvalEvidence = Schemas['EvidenceVO']
 export type EvalRun = Schemas['EvalRunVO']
 export type EvalRunReport = Schemas['EvalRunReportVO']
 export type EvalMeans = Schemas['MeansVO']
@@ -312,12 +311,6 @@ export function getBenchmarkImport(importId: string) {
 /** The datasets, newest first, with their case counts. */
 export function listEvalDatasets() {
   return http.get<ResponseData<'/api/eval/datasets', 'get'>>('/eval/datasets')
-}
-
-export function getEvalDataset(datasetId: string) {
-  return http.get<ResponseData<'/api/eval/datasets/{datasetId}', 'get'>>(
-    path`/eval/datasets/${datasetId}`,
-  )
 }
 
 /** A dataset's cases by external id, those the filters allow. */

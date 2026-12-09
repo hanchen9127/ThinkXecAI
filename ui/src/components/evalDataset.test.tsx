@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { completedRun, fixtureCases, fixtureDataset, partialCase } from '../test/evaluation'
-import { type Route, fakeApi } from '../test/fakeApi'
+import { type Route, deferred, fakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
 
 function backend(routes: Record<string, Route> = {}) {
@@ -86,6 +86,29 @@ describe("a dataset's page", () => {
     expect(within(cases()).getByRole('checkbox', { name: 'Dev 2' })).toBeInTheDocument()
   })
 
+  it('asks for the chosen question type and difficulty together', async () => {
+    const { calls } = backend({
+      'GET /eval/datasets/d1/cases?questionTypes=MULTI_HOP': fixtureCases.filter(
+        (c) => c.questionType === 'MULTI_HOP',
+      ),
+      'GET /eval/datasets/d1/cases?questionTypes=MULTI_HOP&difficulties=4': fixtureCases.filter(
+        (c) => c.questionType === 'MULTI_HOP' && c.difficulty === 4,
+      ),
+    })
+    await openDataset()
+    await waitFor(() => expect(caseIds()).toHaveLength(4))
+
+    await userEvent.click(within(cases()).getByRole('checkbox', { name: 'Multi-hop 2' }))
+    await waitFor(() => expect(caseIds()).toEqual(['q-0002', 'q-0003Partial']))
+    await userEvent.click(within(cases()).getByRole('checkbox', { name: '4 1' }))
+
+    await waitFor(() => expect(caseIds()).toEqual(['q-0002']))
+    expect(within(cases()).getByText('1 of 8 cases')).toBeInTheDocument()
+    expect(calls.map((call) => call.path)).toContain(
+      '/eval/datasets/d1/cases?questionTypes=MULTI_HOP&difficulties=4',
+    )
+  })
+
   it('shows a piece of evidence that did not align, with its section and reason', async () => {
     backend({ 'GET /eval/cases/c3': partialCase })
     await openDataset()
@@ -155,6 +178,32 @@ describe('starting a run', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Run of fixture-2026.1' })
     expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ splits: ['TEST'] })
+  })
+
+  it('keeps the filtered scope, and waits to start, while the filtered cases are counted again', async () => {
+    const recount = deferred<typeof fixtureCases>()
+    backend({
+      'GET /eval/datasets/d1/cases?splits=TEST': fixtureCases.filter((c) => c.split === 'TEST'),
+      'GET /eval/datasets/d1/cases?splits=TEST&splits=DEV': () => recount.promise,
+    })
+    await openDataset()
+    await userEvent.click(await within(cases()).findByRole('checkbox', { name: 'Test 2' }))
+    await userEvent.click(
+      await within(form()).findByRole('radio', { name: 'The 2 the case filters show' }),
+    )
+
+    await userEvent.click(within(cases()).getByRole('checkbox', { name: 'Dev 2' }))
+
+    const counting = within(form()).getByRole('radio', {
+      name: 'The cases the filters show (counting…)',
+    })
+    expect(counting).toBeChecked()
+    expect(within(form()).getByRole('button', { name: 'Start run' })).toBeDisabled()
+    recount.resolve(fixtureCases)
+    expect(
+      await within(form()).findByRole('radio', { name: 'The 4 the case filters show' }),
+    ).toBeChecked()
+    expect(within(form()).getByRole('button', { name: 'Start run' })).toBeEnabled()
   })
 
   it("shows the backend's reason and keeps the choices when a run is refused", async () => {

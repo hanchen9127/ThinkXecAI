@@ -56,6 +56,11 @@ export function hasFilters(choice: CaseFilterChoice): boolean {
   )
 }
 
+/** `values` with `value` added, or removed when it is already there. */
+export function toggleValue<T>(values: T[], value: T): T[] {
+  return values.includes(value) ? values.filter((v) => v !== value) : [...values, value]
+}
+
 /** The filters as the API takes them: a filter with no value is left out. */
 export function filtersForApi(choice: CaseFilterChoice): EvalCaseFilters {
   return {

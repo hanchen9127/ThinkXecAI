@@ -239,7 +239,8 @@ Reads what is stored; nothing here changes it.
   `questionType`, `difficulty`, `split`, `source`, `alignmentStatus`, `documentEvidence` (its pieces of
   document evidence), and `alignedEvidence` (those that aligned). The filters `questionTypes`, `splits`, and
   `difficulties` work as a run's: repeat a parameter for several values
-  (`?questionTypes=MULTI_HOP&questionTypes=SIMPLE_RETRIEVAL`); one left out does not restrict.
+  (`?questionTypes=MULTI_HOP&questionTypes=SIMPLE_RETRIEVAL`); one left out does not restrict, and an empty
+  value (`?splits=`) is refused with 400 naming the filter.
 - **A case.** `GET /eval/cases/{caseId}` adds `datasetId`, `asOf` (UTC, or null), `apiVersionContext`,
   `referenceAnswer`, and `documents`: each piece of document evidence with `evidenceId`, `docId`, `section`,
   and either `chunk` (the chunk it aligned to: `chunkId`, and its `title`, `documentName`, and `kbName`, each

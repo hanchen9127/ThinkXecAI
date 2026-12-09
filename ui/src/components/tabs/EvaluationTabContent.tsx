@@ -6,6 +6,7 @@ import { useEvalDatasets } from '../../hooks/useEvalDatasets'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { cx } from '../../utils/cx'
 import { countLabel } from '../../utils/text'
+import { SOURCES } from '../evaluation/evaluation'
 import LoadError from '../LoadError'
 import TabHeading from './TabHeading'
 
@@ -44,8 +45,6 @@ function useOpenDatasetId(): string | undefined {
   const { data: run } = useRemoteData(runId ? loadRun : null)
   return datasetId ?? run?.datasetId
 }
-
-const SOURCES: Record<EvalDataset['source'], string> = { BENCHMARK: 'Benchmark', MANUAL: 'Manual' }
 
 function DatasetItem({ dataset, open }: { dataset: EvalDataset; open: boolean }) {
   return (

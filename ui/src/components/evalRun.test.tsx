@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EvalCaseResult, EvalRun, EvalRunReport } from '../api/api'
 import { completedRun, fixtureDataset } from '../test/evaluation'
-import { type Route, fakeApi } from '../test/fakeApi'
+import { type Route, deferred, fakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
 
 const runningRun: EvalRun = {
@@ -200,6 +200,61 @@ describe("a run's page", () => {
     expect(reads).toBe(readsWhenDone)
   })
 
+  it('does not read the run again while a read is unanswered', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const held = deferred<EvalRun>()
+    let hold = false
+    let reads = 0
+    backend({
+      'GET /eval/runs/r1': () => {
+        if (!hold) return runningRun
+        reads++
+        return held.promise
+      },
+    })
+    await openRun()
+    hold = true
+
+    await act(() => vi.advanceTimersByTimeAsync(6000))
+    expect(reads).toBe(1)
+
+    held.resolve({ ...runningRun, casesDone: 6 })
+    expect(await screen.findByText('6 of 8 cases')).toBeInTheDocument()
+    hold = false
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    expect(screen.getByText('3 of 8 cases')).toBeInTheDocument()
+  })
+
+  it('keeps a stopped run stopped when an older read answers after the stop', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const held = deferred<EvalRun>()
+    let hold = false
+    let reads = 0
+    backend({
+      'GET /eval/runs/r1': () => {
+        if (!hold) return runningRun
+        reads++
+        return held.promise
+      },
+      'POST /eval/runs/r1/stop': {
+        ...runningRun,
+        status: 'STOPPED',
+        finishedAt: '2026-12-09T04:01:00',
+      },
+    })
+    await openRun()
+    hold = true
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    expect(reads).toBe(1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(await screen.findByText(/^Stopped, started/)).toBeInTheDocument()
+    await act(async () => held.resolve(runningRun))
+
+    expect(screen.getByText(/^Stopped, started/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+  })
+
   it('shows why a run failed', async () => {
     backend({
       'GET /eval/runs/r1': {
@@ -247,6 +302,44 @@ describe("a run's report", () => {
     ])
     expect(rowCells(reportTable(), 'Simple retrieval')[2]).toBe('0.2500')
     await waitFor(() => expect(caseTable().getAllByRole('row')).toHaveLength(2))
+  })
+
+  it("shows the chosen strategy's means and asks for its cases", async () => {
+    const twoStrategies: EvalRunReport = {
+      ...report,
+      strategies: [
+        ...report.strategies,
+        {
+          strategy: 'hybrid',
+          byK: [3, 5, 10].map((k) => ({ k, overall: means(0.9, 8), byQuestionType: [] })),
+        },
+      ],
+    }
+    const { calls } = backend({
+      'GET /eval/runs/r1': { ...completedRun, strategies: ['naive', 'hybrid'] },
+      'GET /eval/runs/r1/report': twoStrategies,
+      'GET /eval/runs/r1/results?strategy=hybrid&k=3&missesOnly=false': {
+        ...results(3, false, [found]),
+        strategy: 'hybrid',
+      },
+    })
+    await openRun()
+    await waitFor(reportTable)
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Strategy' }), 'hybrid')
+
+    expect(rowCells(reportTable(), 'All cases')).toEqual([
+      '8',
+      '0',
+      '0.9000',
+      '0.2250',
+      '0.4500',
+      '0.3000',
+    ])
+    await waitFor(() => expect(caseTable().getAllByRole('row')).toHaveLength(2))
+    expect(calls.map((call) => call.path)).toContain(
+      '/eval/runs/r1/results?strategy=hybrid&k=3&missesOnly=false',
+    )
   })
 
   it('moves the bars to the metric whose heading is chosen', async () => {

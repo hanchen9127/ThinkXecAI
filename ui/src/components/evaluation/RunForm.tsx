@@ -5,6 +5,7 @@ import { type EvalCaseFilters, startEvalRun } from '../../api/api'
 import { path } from '../../api/http'
 import { cx } from '../../utils/cx'
 import { errorMessage } from '../../utils/text'
+import { toggleValue } from './evaluation'
 
 const K_VALUES = Array.from({ length: 20 }, (_, i) => i + 1)
 const FIRST_K = [3, 5, 10]
@@ -18,13 +19,16 @@ export default function RunForm({
   datasetId,
   strategies,
   totalCases,
+  filtered,
   filteredCases,
   filters,
 }: {
   datasetId: string
   strategies: string[]
   totalCases: number
-  /** How many cases the case filters show; undefined while no filter is chosen. */
+  /** Whether a case filter is chosen. */
+  filtered: boolean
+  /** How many cases the case filters show; undefined while they are read. */
   filteredCases: number | undefined
   filters: EvalCaseFilters
 }) {
@@ -37,9 +41,10 @@ export default function RunForm({
   const [refusal, setRefusal] = useState<string>()
 
   const picked = chosenStrategies ?? strategies
-  const useFilters = scope === 'filtered' && filteredCases !== undefined
-  const toggle = <T,>(values: T[], value: T) =>
-    values.includes(value) ? values.filter((v) => v !== value) : [...values, value]
+  // The chosen filters decide the scope, not their count: a run started while the count is read again
+  // would otherwise go over every case.
+  const useFilters = scope === 'filtered' && filtered
+  const counting = useFilters && filteredCases === undefined
 
   const start = () => {
     setStarting(true)
@@ -78,7 +83,7 @@ export default function RunForm({
             <input
               type="checkbox"
               checked={picked.includes(strategy)}
-              onChange={() => setChosenStrategies(toggle(picked, strategy))}
+              onChange={() => setChosenStrategies(toggleValue(picked, strategy))}
             />
             {strategy}
           </label>
@@ -96,7 +101,7 @@ export default function RunForm({
                 key={k}
                 type="button"
                 aria-pressed={on}
-                onClick={() => setKValues(toggle(kValues, k))}
+                onClick={() => setKValues(toggleValue(kValues, k))}
                 className={cx(
                   'h-7 min-w-7 cursor-pointer rounded-xs border font-mono text-xs',
                   on ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-ink',
@@ -120,21 +125,20 @@ export default function RunForm({
           All {totalCases}
         </label>
         <label
-          className={cx(
-            'flex items-center gap-1.5',
-            filteredCases === undefined ? 'text-muted' : 'cursor-pointer',
-          )}
+          className={cx('flex items-center gap-1.5', filtered ? 'cursor-pointer' : 'text-muted')}
         >
           <input
             type="radio"
             name="run-scope"
             checked={useFilters}
-            disabled={filteredCases === undefined}
+            disabled={!filtered}
             onChange={() => setScope('filtered')}
           />
-          {filteredCases === undefined
+          {!filtered
             ? 'The cases the filters show (choose a filter below)'
-            : `The ${filteredCases} the case filters show`}
+            : filteredCases === undefined
+              ? 'The cases the filters show (counting…)'
+              : `The ${filteredCases} the case filters show`}
         </label>
       </fieldset>
       {refusal !== undefined && (
@@ -147,7 +151,7 @@ export default function RunForm({
           type="primary"
           htmlType="submit"
           loading={starting}
-          disabled={picked.length === 0 || kValues.length === 0}
+          disabled={picked.length === 0 || kValues.length === 0 || counting}
         >
           Start run
         </Button>

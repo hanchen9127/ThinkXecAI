@@ -3,15 +3,39 @@ import { useEffect, useRef } from 'react'
 /**
  * Calls `poll` every `intervalMs` while `active`, and stops as soon as it is not: an import or a run
  * that ends turns `active` off. The latest `poll` is always the one called, so it may change freely.
+ * A poll that returns a promise is not called again until that promise settles, so a slow backend
+ * never has two reads of the same thing in flight.
  */
-export function usePolling(poll: () => void, active: boolean, intervalMs: number) {
+export function usePolling(
+  poll: () => Promise<unknown> | void,
+  active: boolean,
+  intervalMs: number,
+) {
   const latest = useRef(poll)
   useEffect(() => {
     latest.current = poll
   })
   useEffect(() => {
     if (!active) return
-    const timer = setInterval(() => latest.current(), intervalMs)
+    let waiting = false
+    const timer = setInterval(() => {
+      if (waiting) return
+      const pending = latest.current()
+      if (!pending) return
+      waiting = true
+      pending.finally(() => {
+        waiting = false
+      })
+    }, intervalMs)
     return () => clearInterval(timer)
   }, [active, intervalMs])
+}
+
+/**
+ * The state to keep when a read of an import or a run answers: `next`, unless `current` has already
+ * ended and `next` still says RUNNING, an answer older than the one that ended it (a slow poll that
+ * lands after the stop's answer, say).
+ */
+export function laterState<T extends { status: string }>(current: T | undefined, next: T): T {
+  return current && current.status !== 'RUNNING' && next.status === 'RUNNING' ? current : next
 }

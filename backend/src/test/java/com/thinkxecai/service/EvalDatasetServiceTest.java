@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -118,6 +119,12 @@ class EvalDatasetServiceTest extends ServiceTestSupport {
         assertThatThrownBy(() -> datasets.listCases(dataset, List.of(), null, null))
                 .isInstanceOf(BizException.class).hasFieldOrPropertyWithValue("code", 400)
                 .hasMessageStartingWith("questionTypes:");
+        assertThatThrownBy(() -> datasets.listCases(dataset, null, Arrays.asList(CaseSplit.DEV, null), null))
+                .isInstanceOf(BizException.class).hasFieldOrPropertyWithValue("code", 400)
+                .hasMessage("splits: must not contain an empty value");
+        assertThatThrownBy(() -> datasets.listCases(dataset, Arrays.asList(QuestionType.MULTI_HOP, null), null, null))
+                .isInstanceOf(BizException.class).hasFieldOrPropertyWithValue("code", 400)
+                .hasMessage("questionTypes: must not contain an empty value");
     }
 
     // Scenario: A partial case shows why
