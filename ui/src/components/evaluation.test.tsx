@@ -171,6 +171,28 @@ describe('the evaluation home', () => {
     expect(calls.filter((call) => call.path === '/eval/datasets')).toHaveLength(2)
   })
 
+  it('does not read the import again while a read is unanswered', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const held = deferred<BenchmarkImport>()
+    let reads = 0
+    backend({
+      'GET /benchmark/import': [runningImport],
+      'GET /benchmark/import/i1': () => {
+        reads++
+        return reads === 1 ? held.promise : runningImport
+      },
+    })
+    renderApp('/evaluation')
+    await screen.findByRole('heading', { name: 'Importing fixture-2026.1' })
+
+    await act(() => vi.advanceTimersByTimeAsync(6000))
+    expect(reads).toBe(1)
+
+    held.resolve(runningImport)
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    expect(reads).toBe(2)
+  })
+
   it('lists each piece of evidence that did not align with its case, evidence id, and reason', async () => {
     backend({
       'GET /benchmark/import': [completedImport],

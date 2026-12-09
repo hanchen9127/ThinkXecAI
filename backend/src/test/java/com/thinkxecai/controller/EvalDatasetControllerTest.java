@@ -19,6 +19,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -98,6 +99,15 @@ class EvalDatasetControllerTest {
                 .andExpect(jsonPath("$.data[0].alignmentStatus").value("PARTIAL"))
                 .andExpect(jsonPath("$.data[0].documentEvidence").value(2))
                 .andExpect(jsonPath("$.data[0].alignedEvidence").value(1));
+    }
+
+    // An empty value reaches the service as null, which refuses it naming the filter (EvalDatasetServiceTest).
+    @Test
+    void anEmptyFilterValueBindsAsNull() throws Exception {
+        mockMvc.perform(get("/api/eval/datasets/" + DATASET + "/cases").param("splits", "DEV", ""))
+                .andExpect(jsonPath("$.code").value(200));
+        verify(service).listCases(eq(UUID.fromString(DATASET)), isNull(), eq(Arrays.asList(CaseSplit.DEV, null)),
+                isNull());
     }
 
     @Test

@@ -23,18 +23,21 @@ export function usePolling(
       const pending = latest.current()
       if (!pending) return
       waiting = true
-      pending.finally(() => {
+      const release = () => {
         waiting = false
-      })
+      }
+      // Both ways, so a failed poll leaves no unhandled rejection behind.
+      pending.then(release, release)
     }, intervalMs)
     return () => clearInterval(timer)
   }, [active, intervalMs])
 }
 
 /**
- * The state to keep when a read of an import or a run answers: `next`, unless `current` has already
- * ended and `next` still says RUNNING, an answer older than the one that ended it (a slow poll that
- * lands after the stop's answer, say).
+ * The state to keep when a read of a run answers: `next`, unless `current` has already ended and
+ * `next` still says RUNNING, an answer older than the one that ended it (a poll that lands after the
+ * stop's answer). An import has no Stop, and one read at a time cannot answer out of order, so its
+ * page needs no such guard.
  */
 export function laterState<T extends { status: string }>(current: T | undefined, next: T): T {
   return current && current.status !== 'RUNNING' && next.status === 'RUNNING' ? current : next

@@ -7,7 +7,7 @@ import {
   startBenchmarkImport,
 } from '../../api/api'
 import { useEvalDatasets } from '../../hooks/useEvalDatasets'
-import { laterState, usePolling } from '../../hooks/usePolling'
+import { usePolling } from '../../hooks/usePolling'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { COLUMN } from '../../layout/column'
 import { cx } from '../../utils/cx'
@@ -37,7 +37,7 @@ export default function EvaluationHomeView() {
       if (!latest) return
       return getBenchmarkImport(latest.id).then(
         (next) => {
-          setLatest((current) => laterState(current, next))
+          setLatest(next)
           if (next.status !== 'RUNNING') reloadDatasets()
         },
         () => {}, // the next poll tries again
