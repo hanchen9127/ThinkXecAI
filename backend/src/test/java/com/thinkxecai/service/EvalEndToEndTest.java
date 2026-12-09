@@ -6,6 +6,8 @@ import com.thinkxecai.model.CaseSplit;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.request.StartEvalRunRequest;
 import com.thinkxecai.model.vo.BenchmarkImportVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO;
+import com.thinkxecai.model.vo.EvalCaseSummaryVO;
 import com.thinkxecai.model.vo.EvalRunReportVO;
 import com.thinkxecai.model.vo.EvalRunReportVO.KReportVO;
 import com.thinkxecai.model.vo.EvalRunReportVO.MeansVO;
@@ -62,6 +64,12 @@ class EvalEndToEndTest extends ServiceTestSupport {
     @Autowired
     private EvalReportService reports;
 
+    @Autowired
+    private EvalDatasetFacadeService datasets;
+
+    @Autowired
+    private EvalResultService results;
+
     @MockitoBean
     private EmbeddingModel embeddingModel;
 
@@ -107,6 +115,20 @@ class EvalEndToEndTest extends ServiceTestSupport {
         int measurable = count("eval_case", "dataset_id = ? AND jsonb_path_exists(expected_evidence, "
                 + "'$.documents[*] ? (@.chunkId != null)')", dataset);
 
+        // Scenarios: The imported fixture is listed; A completed import is listed with its report
+        assertThat(datasets.listDatasets()).filteredOn(d -> d.id().equals(dataset.toString())).singleElement()
+                .satisfies(listed -> {
+                    assertThat(listed.releaseId()).isEqualTo(BenchmarkFixture.RELEASE_ID);
+                    assertThat(listed.knowledgeBases()).hasSize(5);
+                    assertThat(listed.cases()).isEqualTo(8);
+                    assertThat(listed.alignedCases() + listed.partialCases()).isEqualTo(8);
+                });
+        assertThat(imports.listImports().get(0)).satisfies(latest -> {
+            assertThat(latest.getId()).isEqualTo(imported.getId());
+            assertThat(latest.getStatus()).isEqualTo(BenchmarkImportVO.Status.COMPLETED);
+            assertThat(latest.getReport()).isNotNull();
+        });
+
         EvalRunVO started = runs.startRun(StartEvalRunRequest.builder()
                 .datasetId(dataset).strategies(List.of("naive")).kValues(List.of(5, 3)).build());
         assertThat(started.getStatus()).isEqualTo(EvalRunVO.Status.RUNNING);
@@ -144,6 +166,15 @@ class EvalEndToEndTest extends ServiceTestSupport {
             }
         });
 
+        // Per-case results of the fixture run, at each k: one row per case, as many measured as the report says,
+        // and at most k ranked sections each.
+        for (int k : List.of(3, 5)) {
+            EvalCaseResultsVO perCase = results.getCaseResults(runId, "naive", k, false);
+            assertThat(perCase.cases()).hasSize(cases);
+            assertThat(perCase.cases()).filteredOn(EvalCaseResultsVO.CaseResultVO::measured).hasSize(measurable);
+            assertThat(perCase.cases()).allSatisfy(row -> assertThat(row.ranked()).hasSizeLessThanOrEqualTo(k));
+        }
+
         // Scenario: Filters by split and type, on the fixture
         EvalRunVO filtered = runs.startRun(StartEvalRunRequest.builder()
                 .datasetId(dataset).strategies(List.of("naive")).kValues(List.of(3))
@@ -157,6 +188,12 @@ class EvalEndToEndTest extends ServiceTestSupport {
         assertThat(jdbcTemplate.queryForList("SELECT c.external_id FROM eval_result r JOIN eval_case c "
                 + "ON c.id = r.case_id WHERE r.run_id = ? ORDER BY c.external_id", String.class, filteredId))
                 .isEqualTo(devMultiHop);
+
+        // Scenarios: Filtering by split and type, on the fixture's case list; Two runs of one dataset
+        assertThat(datasets.listCases(dataset, List.of(QuestionType.MULTI_HOP), List.of(CaseSplit.DEV), null))
+                .extracting(EvalCaseSummaryVO::externalId).isEqualTo(devMultiHop);
+        assertThat(runs.listRuns(dataset)).extracting(EvalRunVO::getId)
+                .containsExactly(filtered.getId(), started.getId());
     }
 
     private List<QuestionType> questionTypesWithCases(UUID dataset) {

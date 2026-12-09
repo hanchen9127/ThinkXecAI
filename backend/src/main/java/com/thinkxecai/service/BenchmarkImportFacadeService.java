@@ -2,6 +2,7 @@ package com.thinkxecai.service;
 
 import com.thinkxecai.model.vo.BenchmarkImportVO;
 
+import java.util.List;
 import java.util.UUID;
 
 public interface BenchmarkImportFacadeService {
@@ -15,5 +16,8 @@ public interface BenchmarkImportFacadeService {
 
     /** 404 for an unknown id. */
     BenchmarkImportVO getImport(UUID importId);
+
+    /** Every import, the latest started first, each with its report when completed. */
+    List<BenchmarkImportVO> listImports();
 
 }

@@ -268,6 +268,109 @@ export function listRetrievalLog(sessionId: string) {
 }
 
 // ---------------------------------------------------------------------------
+// Evaluation (ADR 076, 077, 079, 080)
+// ---------------------------------------------------------------------------
+
+export type BenchmarkImport = Schemas['BenchmarkImportVO']
+export type UnalignedEvidence = Schemas['UnalignedEvidenceVO']
+export type EvalDataset = Schemas['EvalDatasetVO']
+export type EvalCaseSummary = Schemas['EvalCaseSummaryVO']
+export type EvalCase = Schemas['EvalCaseVO']
+export type EvalRun = Schemas['EvalRunVO']
+export type EvalRunReport = Schemas['EvalRunReportVO']
+export type EvalMeans = Schemas['MeansVO']
+export type EvalCaseResult = Schemas['CaseResultVO']
+export type ChunkRef = Schemas['ChunkRefVO']
+export type QuestionType = EvalCaseSummary['questionType']
+export type Split = EvalCaseSummary['split']
+export type StartEvalRunRequest = RequestBody<'/api/eval/runs', 'post'>
+
+/** A case filter; a filter left out does not restrict. */
+export interface EvalCaseFilters {
+  questionTypes?: QuestionType[]
+  splits?: Split[]
+  difficulties?: number[]
+}
+
+/** Every import, the latest started first. */
+export function listBenchmarkImports() {
+  return http.get<ResponseData<'/api/benchmark/import', 'get'>>('/benchmark/import')
+}
+
+/** Starts importing the release in the backend's dataset folder; answers at once, `RUNNING`. */
+export function startBenchmarkImport() {
+  return http.post<ResponseData<'/api/benchmark/import', 'post'>>('/benchmark/import')
+}
+
+export function getBenchmarkImport(importId: string) {
+  return http.get<ResponseData<'/api/benchmark/import/{importId}', 'get'>>(
+    path`/benchmark/import/${importId}`,
+  )
+}
+
+/** The datasets, newest first, with their case counts. */
+export function listEvalDatasets() {
+  return http.get<ResponseData<'/api/eval/datasets', 'get'>>('/eval/datasets')
+}
+
+/** A dataset's cases by external id, those the filters allow. */
+export function listEvalCases(datasetId: string, filters: EvalCaseFilters = {}) {
+  return http.get<ResponseData<'/api/eval/datasets/{datasetId}/cases', 'get'>>(
+    path`/eval/datasets/${datasetId}/cases`,
+    { ...filters },
+  )
+}
+
+/** One case with its reference answer and each piece of evidence. */
+export function getEvalCase(caseId: string) {
+  return http.get<ResponseData<'/api/eval/cases/{caseId}', 'get'>>(path`/eval/cases/${caseId}`)
+}
+
+/** The registered retrieval strategies' names. */
+export function listEvalStrategies() {
+  return http.get<ResponseData<'/api/eval/strategies', 'get'>>('/eval/strategies')
+}
+
+/** A dataset's runs, the latest started first. */
+export function listEvalRuns(datasetId: string) {
+  return http.get<ResponseData<'/api/eval/runs', 'get'>>('/eval/runs', { datasetId })
+}
+
+/** Stops a running run before its next case; answers with the run as it is then. */
+export function stopEvalRun(runId: string) {
+  return http.post<ResponseData<'/api/eval/runs/{runId}/stop', 'post'>>(
+    path`/eval/runs/${runId}/stop`,
+  )
+}
+
+/** The means of a completed or stopped run, by strategy, k, and question type. */
+export function getEvalRunReport(runId: string) {
+  return http.get<ResponseData<'/api/eval/runs/{runId}/report', 'get'>>(
+    path`/eval/runs/${runId}/report`,
+  )
+}
+
+/** Each case's result at one strategy and k; `missesOnly` keeps the measured cases with recall 0. */
+export function getEvalRunResults(
+  runId: string,
+  query: { strategy: string; k: number; missesOnly: boolean },
+) {
+  return http.get<ResponseData<'/api/eval/runs/{runId}/results', 'get'>>(
+    path`/eval/runs/${runId}/results`,
+    query,
+  )
+}
+
+/** Starts a run; it answers at once, `RUNNING`, and goes on in the background. */
+export function startEvalRun(request: StartEvalRunRequest) {
+  return http.post<ResponseData<'/api/eval/runs', 'post'>>('/eval/runs', request)
+}
+
+export function getEvalRun(runId: string) {
+  return http.get<ResponseData<'/api/eval/runs/{runId}', 'get'>>(path`/eval/runs/${runId}`)
+}
+
+// ---------------------------------------------------------------------------
 // SSE (not described by OpenAPI, so typed by hand)
 // ---------------------------------------------------------------------------
 

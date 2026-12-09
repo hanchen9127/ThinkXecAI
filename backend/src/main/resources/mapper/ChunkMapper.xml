@@ -65,4 +65,12 @@
         ORDER BY c.id
     </select>
 
+    <select id="listNames" resultType="com.thinkxecai.model.entity.ChunkNameEntity">
+        SELECT c.id AS chunk_id, c.title, d.name AS document_name, kb.name AS kb_name
+        FROM chunk_bge_m3 c
+        JOIN document d ON d.id = c.doc_id
+        JOIN knowledge_base kb ON kb.id = c.kb_id
+        WHERE c.id = ANY(#{ids})
+    </select>
+
 </mapper>

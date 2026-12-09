@@ -1,10 +1,11 @@
-export type Section = 'agents' | 'chats' | 'knowledgeBases'
+export type Section = 'agents' | 'chats' | 'knowledgeBases' | 'evaluation'
 
 /** Each section's list route and its name in "Back to …". */
 export const LISTS: Record<Section, { to: string; name: string }> = {
   agents: { to: '/agent', name: 'agents' },
   chats: { to: '/chat', name: 'chats' },
   knowledgeBases: { to: '/knowledge-base', name: 'knowledge bases' },
+  evaluation: { to: '/evaluation', name: 'datasets' },
 }
 
 function trimmed(pathname: string) {
@@ -17,6 +18,7 @@ export function sectionOf(pathname: string): Section | null {
   if (path === '/agent' || /^\/agent\/[^/]+$/.test(path)) return 'agents'
   if (path === '/' || path === '/chat' || /^\/chat\/[^/]+$/.test(path)) return 'chats'
   if (path === '/knowledge-base' || /^\/knowledge-base\/[^/]+$/.test(path)) return 'knowledgeBases'
+  if (path === '/evaluation' || /^\/evaluation\/(run\/)?[^/]+$/.test(path)) return 'evaluation'
   return null
 }
 

@@ -1,6 +1,7 @@
 package com.thinkxecai.mapper;
 
 import com.thinkxecai.model.entity.ChunkEntity;
+import com.thinkxecai.model.entity.ChunkNameEntity;
 import com.thinkxecai.model.entity.ChunkMatchEntity;
 import org.apache.ibatis.annotations.Param;
 
@@ -52,5 +53,11 @@ public interface ChunkMapper {
      */
     List<UUID> selectIdsByDocIdAndTitle(@Param("kbId") UUID kbId, @Param("docId") String docId,
                                         @Param("title") String title);
+
+    /**
+     * The title, document name, and knowledge-base name of each of the given chunks that is still stored, in no
+     * particular order; an id not returned is a chunk no longer stored. Bound as one uuid[] parameter.
+     */
+    List<ChunkNameEntity> listNames(@Param("ids") UUID[] ids);
 
 }

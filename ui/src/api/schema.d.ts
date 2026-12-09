@@ -43,7 +43,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["listBenchmarkImports"];
         put?: never;
         post: operations["startBenchmarkImport"];
         delete?: never;
@@ -244,6 +244,70 @@ export interface paths {
         patch: operations["updateDocument"];
         trace?: never;
     };
+    "/api/eval/cases/{caseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEvalCase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEvalDatasets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/datasets/{datasetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEvalDataset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/datasets/{datasetId}/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEvalCases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/eval/runs": {
         parameters: {
             query?: never;
@@ -251,7 +315,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["listEvalRuns"];
         put?: never;
         post: operations["startEvalRun"];
         delete?: never;
@@ -292,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/eval/runs/{runId}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEvalRunResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/eval/runs/{runId}/stop": {
         parameters: {
             query?: never;
@@ -302,6 +382,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["stopEvalRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEvalStrategies"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -444,6 +540,24 @@ export interface components {
             data: components["schemas"]["DocumentVO"];
             message: string;
         };
+        ApiResponseEvalCaseResultsVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalCaseResultsVO"];
+            message: string;
+        };
+        ApiResponseEvalCaseVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalCaseVO"];
+            message: string;
+        };
+        ApiResponseEvalDatasetVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalDatasetVO"];
+            message: string;
+        };
         ApiResponseEvalRunReportVO: {
             /** Format: int32 */
             code: number;
@@ -468,6 +582,12 @@ export interface components {
             data: components["schemas"]["AgentVO"][];
             message: string;
         };
+        ApiResponseListBenchmarkImportVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["BenchmarkImportVO"][];
+            message: string;
+        };
         ApiResponseListChatMessageVO: {
             /** Format: int32 */
             code: number;
@@ -486,6 +606,24 @@ export interface components {
             data: components["schemas"]["DocumentVO"][];
             message: string;
         };
+        ApiResponseListEvalCaseSummaryVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalCaseSummaryVO"][];
+            message: string;
+        };
+        ApiResponseListEvalDatasetVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalDatasetVO"][];
+            message: string;
+        };
+        ApiResponseListEvalRunVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalRunVO"][];
+            message: string;
+        };
         ApiResponseListKnowledgeBaseVO: {
             /** Format: int32 */
             code: number;
@@ -502,6 +640,12 @@ export interface components {
             /** Format: int32 */
             code: number;
             data: components["schemas"]["RetrievalLogVO"][];
+            message: string;
+        };
+        ApiResponseListString: {
+            /** Format: int32 */
+            code: number;
+            data: string[];
             message: string;
         };
         ApiResponseListToolVO: {
@@ -541,6 +685,23 @@ export interface components {
             startedAt: string;
             /** @enum {string} */
             status: "RUNNING" | "COMPLETED" | "FAILED";
+        };
+        CaseResultVO: {
+            caseId: string;
+            /** Format: int32 */
+            difficulty: number;
+            externalId: string;
+            measured: boolean;
+            metrics: {
+                [key: string]: number;
+            } | null;
+            question: string;
+            /** @enum {string} */
+            questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
+            ranked: components["schemas"]["RankedSectionVO"][];
+            relevant: components["schemas"]["RelevantSectionVO"][];
+            /** @enum {string} */
+            split: "DEV" | "TEST";
         };
         ChatMessageMetadata: {
             toolCalls?: components["schemas"]["ToolCallMetadata"][];
@@ -584,6 +745,12 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        ChunkRefVO: {
+            chunkId: string;
+            documentName: string | null;
+            kbName: string | null;
+            title: string | null;
+        };
         CreateAgentRequest: {
             allowedKbs?: string[];
             allowedTools?: string[];
@@ -614,6 +781,10 @@ export interface components {
             description?: string;
             name: string;
         };
+        DatasetKbVO: {
+            kbId: string;
+            kbName: string;
+        };
         DocumentVO: {
             /** Format: date-time */
             createdAt: string;
@@ -633,6 +804,71 @@ export interface components {
             input?: string;
             model?: string;
             provider?: string;
+        };
+        EvalCaseResultsVO: {
+            cases: components["schemas"]["CaseResultVO"][];
+            /** Format: int32 */
+            k: number;
+            missesOnly: boolean;
+            runId: string;
+            strategy: string;
+        };
+        EvalCaseSummaryVO: {
+            /** Format: int32 */
+            alignedEvidence: number;
+            /** @enum {string} */
+            alignmentStatus: "ALIGNED" | "PARTIAL";
+            /** Format: int32 */
+            difficulty: number;
+            /** Format: int32 */
+            documentEvidence: number;
+            externalId: string;
+            id: string;
+            question: string;
+            /** @enum {string} */
+            questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
+            /** @enum {string} */
+            source: "BENCHMARK" | "MANUAL";
+            /** @enum {string} */
+            split: "DEV" | "TEST";
+        };
+        EvalCaseVO: {
+            /** @enum {string} */
+            alignmentStatus: "ALIGNED" | "PARTIAL";
+            apiVersionContext: string | null;
+            /** Format: date-time */
+            asOf: string | null;
+            datasetId: string;
+            /** Format: int32 */
+            difficulty: number;
+            documents: components["schemas"]["EvidenceVO"][];
+            externalId: string;
+            id: string;
+            question: string;
+            /** @enum {string} */
+            questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
+            referenceAnswer: string | null;
+            /** @enum {string} */
+            source: "BENCHMARK" | "MANUAL";
+            /** @enum {string} */
+            split: "DEV" | "TEST";
+        };
+        EvalDatasetVO: {
+            /** Format: int32 */
+            alignedCases: number;
+            /** Format: int32 */
+            cases: number;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            knowledgeBases: components["schemas"]["DatasetKbVO"][];
+            manifestSha256: string | null;
+            name: string;
+            /** Format: int32 */
+            partialCases: number;
+            releaseId: string | null;
+            /** @enum {string} */
+            source: "BENCHMARK" | "MANUAL";
         };
         EvalRunFiltersVO: {
             difficulties: number[] | null;
@@ -666,6 +902,13 @@ export interface components {
             /** @enum {string} */
             status: "RUNNING" | "COMPLETED" | "FAILED" | "STOPPED";
             strategies: string[];
+        };
+        EvidenceVO: {
+            chunk: components["schemas"]["ChunkRefVO"] | null;
+            docId: string;
+            evidenceId: string;
+            reason: string | null;
+            section: string;
         };
         KReportVO: {
             byQuestionType: components["schemas"]["QuestionTypeMeansVO"][];
@@ -730,6 +973,17 @@ export interface components {
             isDefault: boolean;
             label: string;
             name: string;
+        };
+        RankedSectionVO: {
+            chunk: components["schemas"]["ChunkRefVO"];
+            /** Format: int32 */
+            rank: number;
+            relevant: boolean;
+        };
+        RelevantSectionVO: {
+            chunk: components["schemas"]["ChunkRefVO"];
+            /** Format: int32 */
+            rank: number | null;
         };
         RetrievalLogVO: {
             chunks: components["schemas"]["RetrievedChunkVO"][];
@@ -935,6 +1189,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseAgentVO"];
+                };
+            };
+        };
+    };
+    listBenchmarkImports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListBenchmarkImportVO"];
                 };
             };
         };
@@ -1345,6 +1619,118 @@ export interface operations {
             };
         };
     };
+    getEvalCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalCaseVO"];
+                };
+            };
+        };
+    };
+    listEvalDatasets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListEvalDatasetVO"];
+                };
+            };
+        };
+    };
+    getEvalDataset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                datasetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalDatasetVO"];
+                };
+            };
+        };
+    };
+    listEvalCases: {
+        parameters: {
+            query?: {
+                questionTypes?: ("SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE")[];
+                splits?: ("DEV" | "TEST")[];
+                difficulties?: number[];
+            };
+            header?: never;
+            path: {
+                datasetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListEvalCaseSummaryVO"];
+                };
+            };
+        };
+    };
+    listEvalRuns: {
+        parameters: {
+            query?: {
+                datasetId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListEvalRunVO"];
+                };
+            };
+        };
+    };
     startEvalRun: {
         parameters: {
             query?: never;
@@ -1413,6 +1799,32 @@ export interface operations {
             };
         };
     };
+    getEvalRunResults: {
+        parameters: {
+            query?: {
+                strategy?: string;
+                k?: number;
+                missesOnly?: boolean;
+            };
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalCaseResultsVO"];
+                };
+            };
+        };
+    };
     stopEvalRun: {
         parameters: {
             query?: never;
@@ -1431,6 +1843,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseEvalRunVO"];
+                };
+            };
+        };
+    };
+    listEvalStrategies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListString"];
                 };
             };
         };

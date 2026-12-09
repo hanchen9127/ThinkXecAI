@@ -33,6 +33,36 @@
         ORDER BY corpus
     </select>
 
+    <!-- A dataset with its case counts by alignment. -->
+    <sql id="summary">
+        SELECT d.id, d.name, d.source, d.release_id, d.manifest_sha256, d.created_at,
+               count(c.id)::int AS cases,
+               (count(c.id) FILTER (WHERE c.alignment_status = 'ALIGNED'))::int AS aligned_cases,
+               (count(c.id) FILTER (WHERE c.alignment_status = 'PARTIAL'))::int AS partial_cases
+        FROM eval_dataset d
+        LEFT JOIN eval_case c ON c.dataset_id = d.id
+    </sql>
+
+    <select id="listSummaries" resultType="com.thinkxecai.model.entity.EvalDatasetSummaryEntity">
+        <include refid="summary"/>
+        GROUP BY d.id
+        ORDER BY d.created_at DESC, d.id DESC
+    </select>
+
+    <select id="selectSummary" resultType="com.thinkxecai.model.entity.EvalDatasetSummaryEntity">
+        <include refid="summary"/>
+        WHERE d.id = #{id}
+        GROUP BY d.id
+    </select>
+
+    <select id="listKbNames" resultType="com.thinkxecai.model.entity.EvalDatasetKbNameEntity">
+        SELECT k.dataset_id, k.kb_id, kb.name AS kb_name
+        FROM eval_dataset_kb k
+        JOIN knowledge_base kb ON kb.id = k.kb_id
+        <if test="datasetId != null">WHERE k.dataset_id = #{datasetId}</if>
+        ORDER BY k.dataset_id, k.corpus
+    </select>
+
     <select id="listKbChunkCounts" resultType="com.thinkxecai.model.entity.KbChunkCountEntity">
         SELECT k.kb_id, kb.name AS kb_name,
                (SELECT count(*) FROM chunk_bge_m3 c WHERE c.kb_id = k.kb_id)::int AS chunks

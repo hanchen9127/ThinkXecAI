@@ -80,4 +80,19 @@ class BenchmarkImportMapperTest extends MapperTestSupport {
         mapper.insertRunning(entity);
         return entity;
     }
+
+
+    // Scenario: A completed import is listed with its report (latest first)
+    @Test
+    void importsAreListedLatestFirst() {
+        BenchmarkImportEntity first = running("release-a");
+        mapper.complete(first.getId(), "{}");
+        BenchmarkImportEntity second = running("release-b");
+        jdbcTemplate.update("UPDATE benchmark_import SET started_at = now() - interval '1 hour' WHERE id = ?",
+                first.getId());
+
+        assertThat(mapper.listAll()).extracting(BenchmarkImportEntity::getId)
+                .filteredOn(id -> id.equals(first.getId()) || id.equals(second.getId()))
+                .containsExactly(second.getId(), first.getId());
+    }
 }

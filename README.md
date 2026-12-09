@@ -32,7 +32,9 @@ progress ([status](#project-status)).
   its documents become knowledge bases and its questions evaluation cases, each pointing at the chunks
   that answer it. A retrieval-only run scores each strategy's ranking against those chunks (recall,
   precision, MRR, and nDCG at several k), overall and by question type, in a report computed only from its stored results.
-  Scoring answers and agent trajectories is planned.
+  The Evaluation section of the UI imports a release and shows its alignment report, lists each dataset's
+  cases with their evidence, starts and stops runs, and shows a run's report with each case's ranking and
+  only the misses on request (ADR 080). Scoring answers and agent trajectories is planned.
 - **Observability.** Every retrieval is stored with the sections the model saw and how each was ranked,
   and every model reply stores the prompt, completion, and total tokens its provider reported.
 - **Guarded tools.** The database tool runs one SELECT in a read-only transaction with a 5-second limit
@@ -41,7 +43,7 @@ progress ([status](#project-status)).
 - **Live trace UI.** A React chat view shows each run as a trace of its steps and tool results as they
   arrive over SSE, with a timer, a Stop button, Try again, and the sections each answer was based on.
 - **Engineered to last.** Schema changes are Flyway migrations, the frontend's API types are generated
-  from OpenAPI and checked in CI, over 1,200 automated tests run on every pull request, and each decision is
+  from OpenAPI and checked in CI, over 1,500 automated tests run on every pull request, and each decision is
   recorded as an [ADR](docs/adr/README.md).
 
 Out of scope by design: authentication, multi-tenancy, WebSocket transport, token-by-token streaming,
@@ -116,8 +118,9 @@ endpoint, and the SSE events, are in [backend/API.md](backend/API.md).
 | Tools           | `GET /tools` |
 | RAG modes       | `GET /rag-modes` |
 | Retrieval log   | `GET /retrieval-log/session/{sessionId}` |
-| Benchmark import | `POST /benchmark/import`<br>`GET /benchmark/import/{importId}` |
-| Evaluation runs | `POST /eval/runs`<br>`GET /eval/runs/{runId}`<br>`POST /eval/runs/{runId}/stop`<br>`GET /eval/runs/{runId}/report` |
+| Benchmark import | `GET /benchmark/import`<br>`POST /benchmark/import`<br>`GET /benchmark/import/{importId}` |
+| Evaluation datasets | `GET /eval/datasets`<br>`GET /eval/datasets/{datasetId}`<br>`GET /eval/datasets/{datasetId}/cases`<br>`GET /eval/cases/{caseId}`<br>`GET /eval/strategies` |
+| Evaluation runs | `GET /eval/runs?datasetId=`<br>`POST /eval/runs`<br>`GET /eval/runs/{runId}`<br>`POST /eval/runs/{runId}/stop`<br>`GET /eval/runs/{runId}/report`<br>`GET /eval/runs/{runId}/results` |
 | Live updates    | `GET /sse/connect/{chatSessionId}` (outside `/api`) |
 
 ## Project Status
@@ -187,8 +190,8 @@ ThinkXecAI/
 │   └── src/
 │       ├── api/                 Typed API client, types generated from OpenAPI
 │       ├── components/          Chat trace, agent forms, views, dialogs
-│       ├── contexts/            Shared agents, chats, knowledge bases, tools, RAG modes
-│       ├── hooks/               Data loading, chat stream, undoable delete
+│       ├── contexts/            Shared agents, chats, knowledge bases, tools, RAG modes, datasets
+│       ├── hooks/               Data loading, polling, chat stream, undoable delete
 │       └── layout/              Icon rail, sidebar, content area
 ├── docs/adr/                    Architecture decision records (v1, v2)
 ├── .github/workflows/           Backend tests, frontend tests, build and API contract check

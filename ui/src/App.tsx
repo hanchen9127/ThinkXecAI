@@ -4,9 +4,11 @@ import { type ReactNode, Suspense, lazy } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router'
 import AgentTabContent from './components/tabs/AgentTabContent'
 import ChatTabContent from './components/tabs/ChatTabContent'
+import EvaluationTabContent from './components/tabs/EvaluationTabContent'
 import KnowledgeBaseTabContent from './components/tabs/KnowledgeBaseTabContent'
 import AgentsProvider from './contexts/AgentsProvider'
 import ChatSessionsProvider from './contexts/ChatSessionsProvider'
+import EvalDatasetsProvider from './contexts/EvalDatasetsProvider'
 import KnowledgeBasesProvider from './contexts/KnowledgeBasesProvider'
 import RagModesProvider from './contexts/RagModesProvider'
 import ToolsProvider from './contexts/ToolsProvider'
@@ -25,6 +27,9 @@ import { cx } from './utils/cx'
 const AgentChatView = lazy(() => import('./components/views/AgentChatView'))
 const AgentHomeView = lazy(() => import('./components/views/AgentHomeView'))
 const AgentProfileView = lazy(() => import('./components/views/AgentProfileView'))
+const EvalDatasetView = lazy(() => import('./components/views/EvalDatasetView'))
+const EvalRunView = lazy(() => import('./components/views/EvalRunView'))
+const EvaluationHomeView = lazy(() => import('./components/views/EvaluationHomeView'))
 const KnowledgeBaseView = lazy(() => import('./components/views/KnowledgeBaseView'))
 const NotFoundView = lazy(() => import('./components/views/NotFoundView'))
 
@@ -32,6 +37,7 @@ const TABS = {
   agents: <AgentTabContent />,
   chats: <ChatTabContent />,
   knowledgeBases: <KnowledgeBaseTabContent />,
+  evaluation: <EvaluationTabContent />,
 }
 
 /** The layout and the routes from tech-stack.md → Frontend Architecture; rendered inside a router. */
@@ -42,33 +48,38 @@ export function AppRoutes() {
   const listScreen = section !== null && isListRoute(pathname)
   const page = usePageCount()
   return (
-    <Layout>
-      <SkipLink />
-      <Sidebar active={section} hiddenWhenNarrow={!listScreen}>
-        {section && TABS[section]}
-      </Sidebar>
-      <Content page={page} hiddenWhenNarrow={listScreen}>
-        <Suspense fallback={<p className={cx(COLUMN, 'm-0 py-9 text-muted')}>Loading…</p>}>
-          <div
-            key={page}
-            className="flex min-w-0 flex-1 flex-col"
-            data-entering={page > 0 || undefined}
-          >
-            <Routes>
-              <Route path="/" element={<AgentChatView />} />
-              <Route path="/agent" element={<AgentHomeView />} />
-              <Route path="/agent/:agentId" element={<AgentProfileView />} />
-              <Route path="/chat" element={<AgentChatView />} />
-              <Route path="/chat/new" element={<AgentChatView />} />
-              <Route path="/chat/:chatSessionId" element={<AgentChatView />} />
-              <Route path="/knowledge-base" element={<KnowledgeBaseView />} />
-              <Route path="/knowledge-base/:knowledgeBaseId" element={<KnowledgeBaseView />} />
-              <Route path="*" element={<NotFoundView />} />
-            </Routes>
-          </div>
-        </Suspense>
-      </Content>
-    </Layout>
+    <EvalDatasetsProvider active={section === 'evaluation'}>
+      <Layout>
+        <SkipLink />
+        <Sidebar active={section} hiddenWhenNarrow={!listScreen}>
+          {section && TABS[section]}
+        </Sidebar>
+        <Content page={page} hiddenWhenNarrow={listScreen}>
+          <Suspense fallback={<p className={cx(COLUMN, 'm-0 py-9 text-muted')}>Loading…</p>}>
+            <div
+              key={page}
+              className="flex min-w-0 flex-1 flex-col"
+              data-entering={page > 0 || undefined}
+            >
+              <Routes>
+                <Route path="/" element={<AgentChatView />} />
+                <Route path="/agent" element={<AgentHomeView />} />
+                <Route path="/agent/:agentId" element={<AgentProfileView />} />
+                <Route path="/chat" element={<AgentChatView />} />
+                <Route path="/chat/new" element={<AgentChatView />} />
+                <Route path="/chat/:chatSessionId" element={<AgentChatView />} />
+                <Route path="/knowledge-base" element={<KnowledgeBaseView />} />
+                <Route path="/knowledge-base/:knowledgeBaseId" element={<KnowledgeBaseView />} />
+                <Route path="/evaluation" element={<EvaluationHomeView />} />
+                <Route path="/evaluation/:datasetId" element={<EvalDatasetView />} />
+                <Route path="/evaluation/run/:runId" element={<EvalRunView />} />
+                <Route path="*" element={<NotFoundView />} />
+              </Routes>
+            </div>
+          </Suspense>
+        </Content>
+      </Layout>
+    </EvalDatasetsProvider>
   )
 }
 

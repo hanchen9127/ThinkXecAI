@@ -5,7 +5,7 @@ README for running the whole system.
 
 ## Using the app
 
-The icon rail on the left switches between three lists:
+The icon rail on the left switches between four lists:
 
 - **Agents** — New agent opens a dialog with sections (basics, model, tools, knowledge, chat
   options). Knowledge starts with the RAG mode, one card per mode the backend has, the default
@@ -20,6 +20,18 @@ The icon rail on the left switches between three lists:
   opens the arguments and the full result). A timer counts while it works. Once it answers, the
   steps fold into one line ("6 steps in 7.0 s" and the tools used) above the answer; Show steps
   opens them again.
+- **Evaluation** — the datasets, newest first. With none chosen, the page imports the benchmark
+  release from the backend's dataset folder (Import benchmark) and shows the latest import: a banner
+  while it runs, read every 2 seconds, then its report (knowledge bases, documents, cases, aligned and
+  partial, and each piece of evidence that did not align, with its reason). A dataset's page shows
+  where it comes from and its counts, its runs with a form to start one (strategies, k from 1 to 20,
+  all cases or those the case filters show), and its cases with a filter column (question type,
+  split, difficulty, each value with its count); a question opens its reference answer and evidence
+  under its row. A run's page shows what it measured and its progress with Stop, read every 2
+  seconds; once it completes or is stopped, a strategy and k switch, the means by question type with
+  bars in the chosen metric's column, and each case's metrics with Misses only. A case opens to its
+  top k sections, the relevant ones marked, and the relevant sections not in the top k. These pages
+  are laid out for a wide screen.
 
 While the agent works, a **Stop** button sits beside Send, and stays there while you type a
 correction. Stopping takes effect between steps, so a model call or tool already running finishes
@@ -58,15 +70,15 @@ knowledge bases, fail while Ollama is not running.
 
 ## Layout of `src/`
 
-| Folder                                                      | What is in it                                                                                                                 |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `api/`                                                      | The typed API client (below)                                                                                                  |
-| `layout/`                                                   | The icon rail, list panel, and content area; which section a path belongs to                                                  |
-| `components/tabs/`                                          | The list panel of each section: agents, chats, knowledge bases                                                                |
-| `components/views/`                                         | One page per route, each loaded when first opened                                                                             |
-| `components/chat/`, `agents/`, `knowledgeBases/`, `modals/` | Their parts; the pure rules (grouping messages, forms, file checks) sit in `.ts` files with their own tests                   |
-| `contexts/`, `hooks/`                                       | The shared agent, knowledge-base, chat, and tool lists; loading data; the SSE stream; delete with Undo; the working indicator |
-| `test/`                                                     | The fake backend (`fakeApi`), the fake `EventSource`, and `renderApp` for whole-app tests                                     |
+| Folder                                                                     | What is in it                                                                                                                                   |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api/`                                                                     | The typed API client (below)                                                                                                                    |
+| `layout/`                                                                  | The icon rail, list panel, and content area; which section a path belongs to                                                                    |
+| `components/tabs/`                                                         | The list panel of each section: agents, chats, knowledge bases, evaluation datasets                                                             |
+| `components/views/`                                                        | One page per route, each loaded when first opened                                                                                               |
+| `components/chat/`, `agents/`, `knowledgeBases/`, `evaluation/`, `modals/` | Their parts; the pure rules (grouping messages, forms, file checks, labels and filters) sit in `.ts` files                                      |
+| `contexts/`, `hooks/`                                                      | The shared agent, knowledge-base, chat, tool, and dataset lists; loading data; polling; the SSE stream; delete with Undo; the working indicator |
+| `test/`                                                                    | The fake backend (`fakeApi`), the fake `EventSource`, and `renderApp` for whole-app tests                                                       |
 
 Colours, radii, and sizes are named once in `index.css` (`@theme`) and `theme.ts` (Ant Design), kept
 equal by a test; components use those names, and lint refuses bracketed Tailwind values.

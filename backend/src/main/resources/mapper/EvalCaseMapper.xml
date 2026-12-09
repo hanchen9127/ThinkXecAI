@@ -34,12 +34,10 @@
     </select>
 
     <!--
-        The cases a run takes: every case of the dataset whose question type, split and difficulty are among those
-        given. A null list does not restrict; callers never pass an empty one (the request refuses it).
+        The cases of a dataset whose question type, split and difficulty are among those given. A null list does not
+        restrict; callers never pass an empty one.
     -->
-    <select id="listForRun" resultType="com.thinkxecai.model.entity.EvalCaseEntity">
-        SELECT <include refid="columns"/>
-        FROM eval_case
+    <sql id="filters">
         WHERE dataset_id = #{datasetId}
         <if test="questionTypes != null">
             AND question_type IN
@@ -53,7 +51,34 @@
             AND difficulty IN
             <foreach collection="difficulties" item="difficulty" open="(" separator="," close=")">#{difficulty}</foreach>
         </if>
+    </sql>
+
+    <!--
+        The cases a run takes: every case of the dataset whose question type, split and difficulty are among those
+        given. A null list does not restrict; callers never pass an empty one (the request refuses it).
+    -->
+    <select id="listForRun" resultType="com.thinkxecai.model.entity.EvalCaseEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_case
+        <include refid="filters"/>
         ORDER BY external_id
+    </select>
+
+    <!-- The case list's rows: no evidence, only how many document evidence pieces a case has and how many aligned. -->
+    <select id="listSummaries" resultType="com.thinkxecai.model.entity.EvalCaseSummaryEntity">
+        SELECT id, external_id, question, question_type, difficulty, split, source, alignment_status,
+               jsonb_array_length(expected_evidence -> 'documents') AS document_evidence,
+               jsonb_array_length(jsonb_path_query_array(expected_evidence,
+                                  '$.documents[*] ? (@.chunkId != null)')) AS aligned_evidence
+        FROM eval_case
+        <include refid="filters"/>
+        ORDER BY external_id
+    </select>
+
+    <select id="selectById" resultType="com.thinkxecai.model.entity.EvalCaseEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_case
+        WHERE id = #{id}
     </select>
 
     <update id="updateAlignment">

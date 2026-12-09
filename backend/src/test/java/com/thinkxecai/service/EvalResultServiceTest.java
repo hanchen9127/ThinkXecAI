@@ -1,0 +1,213 @@
+package com.thinkxecai.service;
+
+import com.thinkxecai.exception.BizException;
+import com.thinkxecai.model.CaseSplit;
+import com.thinkxecai.model.QuestionType;
+import com.thinkxecai.model.vo.ChunkRefVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO.CaseResultVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO.RankedSectionVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO.RelevantSectionVO;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * A run's results per case (spec evaluation, ADR 080), read from results this test stores itself, so every rank and
+ * metric is chosen: the run used strategy {@code naive} with k 1 and 3, and stored rankings of 3 sections.
+ */
+class EvalResultServiceTest extends ServiceTestSupport {
+
+    @Autowired
+    private EvalResultService results;
+
+    private UUID dataset;
+    private UUID run;
+    private UUID fees;
+    private UUID refunds;
+    private UUID hours;
+    private UUID photos;
+
+    /**
+     * Q-1: ranked fees, refunds, hours; relevant refunds (rank 2): recall 0 at k 1, 1 at k 3. Q-2: no aligned evidence,
+     * not measured. Q-3: ranked photos, fees, hours; relevant photos (rank 1): recall 1 at both.
+     */
+    @BeforeEach
+    void storedResults() {
+        dataset = jdbcTemplate.queryForObject("""
+                INSERT INTO eval_dataset (name, source, release_id, manifest_sha256)
+                VALUES ('release-a', 'BENCHMARK', 'release-a', 'sha-a') RETURNING id""", UUID.class);
+        UUID kb = insertKnowledgeBase("release-a · policies");
+        UUID document = insertDocument(kb, "deposits.md");
+        fees = insertChunk(kb, document, "Station fees");
+        refunds = insertChunk(kb, document, "Deposit refunds");
+        hours = insertChunk(kb, document, "Opening hours");
+        photos = insertChunk(kb, document, "Damage photos");
+        run = insertRun("COMPLETED");
+
+        storeResult(insertCase("Q-1", "MULTI_HOP"), List.of(fees, refunds, hours), List.of(refunds), """
+                {"1": {"recall": 0.0, "precision": 0.0, "mrr": 0.0, "ndcg": 0.0},
+                 "3": {"recall": 1.0, "precision": 0.3333, "mrr": 0.5, "ndcg": 0.6309}}""");
+        storeResult(insertCase("Q-2", "SIMPLE_RETRIEVAL"), List.of(hours, fees, refunds), List.of(), null);
+        storeResult(insertCase("Q-3", "SIMPLE_RETRIEVAL"), List.of(photos, fees, hours), List.of(photos), """
+                {"1": {"recall": 1.0, "precision": 1.0, "mrr": 1.0, "ndcg": 1.0},
+                 "3": {"recall": 1.0, "precision": 0.3333, "mrr": 1.0, "ndcg": 1.0}}""");
+    }
+
+    // Scenario: A hit is marked in the ranking
+    @Test
+    void aHitIsMarkedAndItsRankGiven() {
+        EvalCaseResultsVO read = results.getCaseResults(run, "naive", 3, false);
+
+        assertThat(read.k()).isEqualTo(3);
+        assertThat(read.cases()).extracting(CaseResultVO::externalId).containsExactly("Q-1", "Q-2", "Q-3");
+        CaseResultVO q1 = read.cases().get(0);
+        assertThat(q1.question()).isEqualTo("q Q-1");
+        assertThat(q1.questionType()).isEqualTo(QuestionType.MULTI_HOP);
+        assertThat(q1.split()).isEqualTo(CaseSplit.DEV);
+        assertThat(q1.measured()).isTrue();
+        assertThat(q1.ranked()).containsExactly(
+                new RankedSectionVO(1, ref(fees, "Station fees"), false),
+                new RankedSectionVO(2, ref(refunds, "Deposit refunds"), true),
+                new RankedSectionVO(3, ref(hours, "Opening hours"), false));
+        assertThat(q1.relevant()).containsExactly(new RelevantSectionVO(ref(refunds, "Deposit refunds"), 2));
+        assertThat(q1.metrics()).containsExactly(Map.entry("recall", 1.0), Map.entry("precision", 0.3333),
+                Map.entry("mrr", 0.5), Map.entry("ndcg", 0.6309));
+    }
+
+    // Scenario: A hit is marked in the ranking (each strategy reads only its own results)
+    @Test
+    void eachStrategyReadsOnlyItsOwnResults() {
+        jdbcTemplate.update("UPDATE eval_run SET strategies = '[\"naive\", \"hybrid\"]' WHERE id = ?", run);
+        UUID q1 = jdbcTemplate.queryForObject("SELECT id FROM eval_case WHERE external_id = 'Q-1'", UUID.class);
+        jdbcTemplate.update("""
+                INSERT INTO eval_result (run_id, case_id, strategy, retrieved, relevant, metrics)
+                VALUES (?, ?, 'hybrid', ?::jsonb, ?::jsonb, ?::jsonb)""", run, q1, json(List.of(refunds, hours, fees)),
+                json(List.of(refunds)), """
+                {"1": {"recall": 1.0, "precision": 1.0, "mrr": 1.0, "ndcg": 1.0},
+                 "3": {"recall": 1.0, "precision": 0.3333, "mrr": 1.0, "ndcg": 1.0}}""");
+
+        EvalCaseResultsVO naive = results.getCaseResults(run, "naive", 3, false);
+        assertThat(naive.cases()).extracting(CaseResultVO::externalId).containsExactly("Q-1", "Q-2", "Q-3");
+        assertThat(naive.cases().get(0).ranked().get(0).chunk()).isEqualTo(ref(fees, "Station fees"));
+        EvalCaseResultsVO hybrid = results.getCaseResults(run, "hybrid", 3, false);
+        assertThat(hybrid.strategy()).isEqualTo("hybrid");
+        assertThat(hybrid.cases()).extracting(CaseResultVO::externalId).containsExactly("Q-1");
+        assertThat(hybrid.cases().get(0).ranked().get(0).chunk()).isEqualTo(ref(refunds, "Deposit refunds"));
+        assertThat(hybrid.cases().get(0).metrics()).containsEntry("mrr", 1.0);
+    }
+
+    // Scenario: A section found only beyond k
+    @Test
+    void aRelevantSectionBeyondKHasNoRank() {
+        CaseResultVO q1 = results.getCaseResults(run, "naive", 1, false).cases().get(0);
+
+        assertThat(q1.ranked()).containsExactly(new RankedSectionVO(1, ref(fees, "Station fees"), false));
+        assertThat(q1.relevant()).containsExactly(new RelevantSectionVO(ref(refunds, "Deposit refunds"), null));
+        assertThat(q1.metrics()).containsEntry("recall", 0.0);
+    }
+
+    @Test
+    void aCaseNotMeasuredHasNoMetricsAndNoRelevantSections() {
+        CaseResultVO q2 = results.getCaseResults(run, "naive", 3, false).cases().get(1);
+
+        assertThat(q2.measured()).isFalse();
+        assertThat(q2.metrics()).isNull();
+        assertThat(q2.relevant()).isEmpty();
+        assertThat(q2.ranked()).hasSize(3).noneMatch(RankedSectionVO::relevant);
+    }
+
+    // Scenario: A ranked section that was deleted since
+    @Test
+    void aSectionNoLongerStoredKeepsItsRankWithoutNames() {
+        jdbcTemplate.update("DELETE FROM chunk_bge_m3 WHERE id = ?", fees);
+
+        CaseResultVO q1 = results.getCaseResults(run, "naive", 3, false).cases().get(0);
+
+        assertThat(q1.ranked().get(0)).isEqualTo(new RankedSectionVO(1,
+                new ChunkRefVO(fees.toString(), null, null, null), false));
+        assertThat(q1.metrics()).containsEntry("recall", 1.0);
+    }
+
+    // Scenario: Only the misses
+    @Test
+    void missesOnlyKeepsTheMeasuredCasesWithRecallZeroAtK() {
+        assertThat(results.getCaseResults(run, "naive", 1, true).cases()).extracting(CaseResultVO::externalId)
+                .containsExactly("Q-1");
+        EvalCaseResultsVO atThree = results.getCaseResults(run, "naive", 3, true);
+        assertThat(atThree.missesOnly()).isTrue();
+        assertThat(atThree.cases()).isEmpty();
+    }
+
+    // Scenario: A k the run did not measure (and a strategy it did not use, or either left out)
+    @Test
+    void aStrategyOrKTheRunDidNotUseIsRefusedNamingTheField() {
+        assertThatThrownBy(() -> results.getCaseResults(run, "naive", 4, false)).isInstanceOf(BizException.class)
+                .hasFieldOrPropertyWithValue("code", 400).hasMessageStartingWith("k:");
+        assertThatThrownBy(() -> results.getCaseResults(run, "hybrid", 3, false)).isInstanceOf(BizException.class)
+                .hasFieldOrPropertyWithValue("code", 400).hasMessageStartingWith("strategy:");
+        assertThatThrownBy(() -> results.getCaseResults(run, null, 3, false)).isInstanceOf(BizException.class)
+                .hasFieldOrPropertyWithValue("code", 400).hasMessageStartingWith("strategy:");
+        assertThatThrownBy(() -> results.getCaseResults(run, "naive", null, false)).isInstanceOf(BizException.class)
+                .hasFieldOrPropertyWithValue("code", 400).hasMessageStartingWith("k:");
+    }
+
+    // Scenario: A running run (and a failed or unknown one)
+    @Test
+    void aRunningFailedOrUnknownRunHasNoResults() {
+        jdbcTemplate.update("DELETE FROM eval_run WHERE status = 'RUNNING'");
+        UUID running = insertRun("RUNNING");
+        UUID failed = insertRun("FAILED");
+
+        assertThatThrownBy(() -> results.getCaseResults(running, "naive", 3, false)).isInstanceOf(BizException.class)
+                .hasFieldOrPropertyWithValue("code", 409);
+        assertThatThrownBy(() -> results.getCaseResults(failed, "naive", 3, false)).isInstanceOf(BizException.class)
+                .hasFieldOrPropertyWithValue("code", 409);
+        assertThatThrownBy(() -> results.getCaseResults(UUID.randomUUID(), "naive", 3, false))
+                .isInstanceOf(BizException.class).hasFieldOrPropertyWithValue("code", 404);
+    }
+
+    private static ChunkRefVO ref(UUID chunk, String title) {
+        return new ChunkRefVO(chunk.toString(), title, "deposits.md", "release-a · policies");
+    }
+
+    private UUID insertChunk(UUID kb, UUID document, String title) {
+        return jdbcTemplate.queryForObject("INSERT INTO chunk_bge_m3 (kb_id, doc_id, title, content) "
+                + "VALUES (?, ?, ?, 'text') RETURNING id", UUID.class, kb, document, title);
+    }
+
+    private UUID insertRun(String status) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO eval_run (dataset_id, strategies, k_values, filters, status, reason, cases_total,
+                                      cases_done, finished_at)
+                VALUES (?, '["naive"]', '[1, 3]', '{}', ?, ?, 3, 3, CASE WHEN ? = 'RUNNING' THEN NULL ELSE now() END)
+                RETURNING id""", UUID.class, dataset, status, "FAILED".equals(status) ? "Case Q-1: down" : null,
+                status);
+    }
+
+    private UUID insertCase(String externalId, String type) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO eval_case (dataset_id, external_id, question, question_type, difficulty, split,
+                                       alignment_status, source)
+                VALUES (?, ?, ?, ?, 2, 'DEV', 'ALIGNED', 'BENCHMARK') RETURNING id""", UUID.class,
+                dataset, externalId, "q " + externalId, type);
+    }
+
+    private void storeResult(UUID evalCase, List<UUID> ranked, List<UUID> relevant, String metrics) {
+        jdbcTemplate.update("""
+                INSERT INTO eval_result (run_id, case_id, strategy, retrieved, relevant, metrics)
+                VALUES (?, ?, 'naive', ?::jsonb, ?::jsonb, ?::jsonb)""", run, evalCase, json(ranked), json(relevant),
+                metrics);
+    }
+
+    private static String json(List<UUID> ids) {
+        return ids.stream().map(id -> "\"" + id + "\"").toList().toString();
+    }
+}

@@ -4,11 +4,17 @@ import com.thinkxecai.config.FixedEmbeddingIdentityConfig;
 import com.thinkxecai.model.CaseSplit;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.request.StartEvalRunRequest;
+import com.thinkxecai.model.vo.ChunkRefVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO.CaseResultVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO.RankedSectionVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO.RelevantSectionVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO;
 import com.thinkxecai.model.vo.EvalRunFiltersVO;
 import com.thinkxecai.model.vo.EvalRunReportVO;
 import com.thinkxecai.model.vo.EvalRunVO;
 import com.thinkxecai.model.vo.KbChunkCountVO;
 import com.thinkxecai.service.EvalReportService;
+import com.thinkxecai.service.EvalResultService;
 import com.thinkxecai.service.EvalRunFacadeService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -51,6 +57,9 @@ class EvalRunControllerTest {
 
     @MockitoBean
     private EvalReportService reports;
+
+    @MockitoBean
+    private EvalResultService results;
 
     // Scenario: A run starts in the background (the request as read, and the started run's body)
     @Test
@@ -180,5 +189,60 @@ class EvalRunControllerTest {
                         .content("{\"strategies\": [\"naive\"], \"kValues\": [3]}"))
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("datasetId:")));
+    }
+
+
+    // Scenario: Two runs of one dataset (the filter as bound)
+    @Test
+    void runsAreListedByDataset() throws Exception {
+        when(service.listRuns(UUID.fromString(DATASET))).thenReturn(List.of(EvalRunVO.builder()
+                .id(ID).datasetId(DATASET).status(EvalRunVO.Status.STOPPED).build()));
+        when(service.listRuns(null)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/eval/runs").param("datasetId", DATASET))
+                .andExpect(jsonPath("$.data[0].id").value(ID))
+                .andExpect(jsonPath("$.data[0].status").value("STOPPED"));
+        mockMvc.perform(get("/api/eval/runs"))
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    // Scenario: A hit is marked in the ranking (the parameters as bound, and the body's shape)
+    @Test
+    void perCaseResultsBindTheirParametersAndKeepTheirShape() throws Exception {
+        String chunk = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+        Map<String, Double> metrics = new LinkedHashMap<>();
+        metrics.put("recall", 1.0);
+        metrics.put("precision", 0.3333);
+        when(results.getCaseResults(UUID.fromString(ID), "naive", 3, true)).thenReturn(new EvalCaseResultsVO(ID,
+                "naive", 3, true, List.of(new CaseResultVO("c-1", "Q-1", "Which station?", QuestionType.MULTI_HOP, 2,
+                CaseSplit.DEV, true, metrics,
+                List.of(new RelevantSectionVO(new ChunkRefVO(chunk, "Deposit refunds", "deposits.md", "policies"), 2)),
+                List.of(new RankedSectionVO(1, new ChunkRefVO("c-x", null, null, null), false))))));
+
+        mockMvc.perform(get("/api/eval/runs/" + ID + "/results")
+                        .param("strategy", "naive").param("k", "3").param("missesOnly", "true"))
+                .andExpect(jsonPath("$.data.strategy").value("naive"))
+                .andExpect(jsonPath("$.data.k").value(3))
+                .andExpect(jsonPath("$.data.missesOnly").value(true))
+                .andExpect(jsonPath("$.data.cases[0].externalId").value("Q-1"))
+                .andExpect(jsonPath("$.data.cases[0].measured").value(true))
+                .andExpect(jsonPath("$.data.cases[0].metrics.recall").value(1.0))
+                .andExpect(jsonPath("$.data.cases[0].relevant[0].chunk.chunkId").value(chunk))
+                .andExpect(jsonPath("$.data.cases[0].relevant[0].rank").value(2))
+                .andExpect(jsonPath("$.data.cases[0].ranked[0].rank").value(1))
+                .andExpect(jsonPath("$.data.cases[0].ranked[0].chunk.title").value(nullValue()))
+                .andExpect(jsonPath("$.data.cases[0].ranked[0].relevant").value(false));
+    }
+
+    @Test
+    void perCaseResultsDefaultToAllCasesAndRefuseAKThatIsNotANumber() throws Exception {
+        when(results.getCaseResults(UUID.fromString(ID), "naive", 3, false))
+                .thenReturn(new EvalCaseResultsVO(ID, "naive", 3, false, List.of()));
+
+        mockMvc.perform(get("/api/eval/runs/" + ID + "/results").param("strategy", "naive").param("k", "3"))
+                .andExpect(jsonPath("$.data.missesOnly").value(false));
+        mockMvc.perform(get("/api/eval/runs/" + ID + "/results").param("strategy", "naive").param("k", "three"))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("k: invalid value"));
     }
 }

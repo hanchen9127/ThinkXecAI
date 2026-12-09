@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -26,6 +27,12 @@ public class BenchmarkImportController {
     @PostMapping
     public ApiResponse<BenchmarkImportVO> startBenchmarkImport() {
         return ApiResponse.success(benchmarkImportFacadeService.startImport());
+    }
+
+    /** Every import, the latest started first. */
+    @GetMapping
+    public ApiResponse<List<BenchmarkImportVO>> listBenchmarkImports() {
+        return ApiResponse.success(benchmarkImportFacadeService.listImports());
     }
 
     /** An import's status, the reason it failed, and its report once completed. */

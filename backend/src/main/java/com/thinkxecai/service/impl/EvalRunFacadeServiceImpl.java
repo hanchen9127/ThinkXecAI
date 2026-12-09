@@ -132,6 +132,19 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
     }
 
     @Override
+    public List<EvalRunVO> listRuns(UUID datasetId) {
+        if (datasetId != null && datasetMapper.selectById(datasetId) == null) {
+            throw new BizException(404, "Evaluation dataset not found: " + datasetId);
+        }
+        return runMapper.list(datasetId).stream().map(EvalRunFacadeServiceImpl::toVO).toList();
+    }
+
+    @Override
+    public List<String> listStrategies() {
+        return List.copyOf(strategyRegistry.names());
+    }
+
+    @Override
     public EvalRunVO stopRun(UUID runId) {
         EvalRunEntity run = find(runId);
         work.requestStop(runId);

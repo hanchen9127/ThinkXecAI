@@ -16,4 +16,13 @@
         ORDER BY r.strategy, c.external_id
     </select>
 
+    <select id="listCaseResults" resultType="com.thinkxecai.model.entity.EvalCaseResultRowEntity">
+        SELECT r.case_id, c.external_id, c.question, c.question_type, c.difficulty, c.split,
+               r.retrieved, r.relevant, r.metrics
+        FROM eval_result r
+        JOIN eval_case c ON c.id = r.case_id
+        WHERE r.run_id = #{runId} AND r.strategy = #{strategy}
+        ORDER BY c.external_id
+    </select>
+
 </mapper>

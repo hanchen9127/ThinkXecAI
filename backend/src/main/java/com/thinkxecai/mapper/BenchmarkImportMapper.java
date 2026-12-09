@@ -20,6 +20,9 @@ public interface BenchmarkImportMapper {
     /** Imports recorded as RUNNING: at most one. */
     List<BenchmarkImportEntity> listRunning();
 
+    /** Every import, the latest started first. */
+    List<BenchmarkImportEntity> listAll();
+
     int updateDataset(@Param("id") UUID id, @Param("datasetId") UUID datasetId);
 
     /** Marks a RUNNING import COMPLETED with its report; 0 when it is not running. */

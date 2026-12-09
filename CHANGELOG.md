@@ -8,8 +8,9 @@ each agent stores its mode, each run has one clock, every retrieval is logged an
 question, a document's front matter is read as metadata a search can filter on, each model reply
 records the tokens it used, an agent's temperature and top-p are applied, a benchmark release is
 imported as knowledge bases and evaluation cases, each knowledge base records which embedding made
-its vectors, so a search never compares vectors of two models, and retrieval-only runs score the
-strategies against the benchmark's evidence. The decisions are ADR 068–079 in
+its vectors, so a search never compares vectors of two models, retrieval-only runs score the
+strategies against the benchmark's evidence, and an Evaluation section in the UI imports, runs, and
+shows the results case by case. The decisions are ADR 068–080 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -121,6 +122,20 @@ strategies against the benchmark's evidence. The decisions are ADR 068–079 in
 - `GET /api/eval/runs/{id}/report` gives the mean of each metric per strategy and k, overall and by
   question type, with the measured and not-measured counts, computed from the stored results only.
 - One evaluation run or benchmark import runs at a time: each refuses the other with `409`.
+- Reads for the screens (ADR 080): `GET /api/benchmark/import` lists the imports, latest first;
+  `GET /api/eval/datasets` and `/{id}` give each dataset with its knowledge bases and case counts;
+  `GET /api/eval/datasets/{id}/cases` lists its cases, filtered by question type, split, and difficulty
+  (a filter repeats its parameter for several values); `GET /api/eval/cases/{id}` gives a case with its
+  reference answer and each piece of evidence with its section, or why it did not align;
+  `GET /api/eval/strategies` lists the strategies; `GET /api/eval/runs?datasetId=` lists a dataset's runs.
+- `GET /api/eval/runs/{id}/results?strategy=&k=` gives each case's metrics at that k, its relevant
+  sections with the rank each was found at, and its top k sections; `missesOnly=true` keeps the measured
+  cases with recall 0. Like the report, it is refused with `409` while the run runs or when it failed.
+- The UI gains an Evaluation section, the rail's fourth: the datasets in its list; on its home, Import
+  benchmark and the latest import's report, read every 2 seconds while it runs; on a dataset's page,
+  its runs with a form to start one and its cases with filters and evidence; on a run's page, its
+  progress with Stop, then the means by question type and each case's ranking, with only the misses on
+  request. The pages are laid out for a wide screen only.
 
 ### Chat
 
@@ -164,7 +179,7 @@ strategies against the benchmark's evidence. The decisions are ADR 068–079 in
 
 ### Quality
 
-- 1091 backend tests and 398 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1122 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
