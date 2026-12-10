@@ -8,7 +8,8 @@ import java.util.List;
 
 /**
  * Reads the configured model's digest from Ollama's model list ({@code GET /api/tags}) on every call, so a model
- * pulled again while the backend runs is seen at the next embedding (ADR 078). The request goes through the
+ * pulled again while the backend runs is seen at the next embedding (ADR 078); the input is the configured one
+ * (ADR 081). The request goes through the
  * {@link OllamaApi} that {@code OllamaConfig} gives its timeouts.
  */
 @Component
@@ -19,11 +20,14 @@ public class OllamaEmbeddingIdentitySource implements EmbeddingIdentitySource {
 
     private final OllamaApi ollamaApi;
     private final String model;
+    private final EmbeddingInput input;
 
     public OllamaEmbeddingIdentitySource(OllamaApi ollamaApi,
-                                         @Value("${spring.ai.ollama.embedding.options.model}") String model) {
+                                         @Value("${spring.ai.ollama.embedding.options.model}") String model,
+                                         EmbeddingProperties properties) {
         this.ollamaApi = ollamaApi;
         this.model = model;
+        this.input = properties.embeddingInput();
     }
 
     @Override
@@ -37,7 +41,7 @@ public class OllamaEmbeddingIdentitySource implements EmbeddingIdentitySource {
             throw new IllegalStateException("Ollama does not list the embedding model " + model + " with a digest");
         }
         return new EmbeddingIdentity(PROVIDER, model, listed.digest(), EmbeddingIdentity.DIMENSIONS,
-                EmbeddingIdentity.TITLE);
+                input.configName());
     }
 
     /**

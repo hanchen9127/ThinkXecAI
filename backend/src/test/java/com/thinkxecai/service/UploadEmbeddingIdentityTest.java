@@ -59,7 +59,8 @@ class UploadEmbeddingIdentityTest extends ServiceTestSupport {
     private static final EmbeddingIdentity EARLIER =
             new EmbeddingIdentity("ollama", "bge-m3", "sha256:old", 1024, "title");
     private static final String REFUSAL = "kbId: this knowledge base holds sections embedded with a different "
-            + "embedding model; delete its documents and upload them again, or use a new knowledge base";
+            + "embedding model or input; re-embed the knowledge base, delete its documents and upload them again, or "
+            + "use a new knowledge base";
 
     @Autowired
     private DocumentFacadeService documentFacadeService;
@@ -93,6 +94,47 @@ class UploadEmbeddingIdentityTest extends ServiceTestSupport {
 
         assertThat(recorded(kb)).isEqualTo(CURRENT);
         assertThat(countRows("chunk_bge_m3", "kb_id = ?", kb)).isEqualTo(2);
+    }
+
+    /** Scenario "The first upload records the identity", with another input: its text is embedded and recorded. */
+    @Test
+    void anUploadEmbedsTheConfiguredInputAndRecordsIt() {
+        EmbeddingIdentity titleContent = withInput("title-content");
+        when(identitySource.current()).thenReturn(titleContent);
+        when(embeddingModel.embed(List.of("Install\n\nRun it.", "Usage\n\nUse it.")))
+                .thenReturn(List.of(vector(0), vector(1)));
+        UUID kb = insertKnowledgeBase("kb");
+
+        documentFacadeService.uploadDocument(kb, "guide.md", bytes(MARKDOWN));
+
+        assertThat(recorded(kb)).isEqualTo(titleContent);
+        assertThat(countRows("chunk_bge_m3", "kb_id = ?", kb)).isEqualTo(2);
+    }
+
+    @Test
+    void anUploadWithPathContentEmbedsEachSectionsHeadingPath() {
+        when(identitySource.current()).thenReturn(withInput("path-content"));
+        when(embeddingModel.embed(List.of("Guide\n\nRead me.", "Guide > Linux\n\nUse the package.")))
+                .thenReturn(List.of(vector(0), vector(1)));
+        UUID kb = insertKnowledgeBase("kb");
+
+        documentFacadeService.uploadDocument(kb, "guide.md", bytes("# Guide\nRead me.\n\n## Linux\nUse the package.\n"));
+
+        assertThat(countRows("chunk_bge_m3", "kb_id = ?", kb)).isEqualTo(2);
+    }
+
+    // Scenario: An upload after the input changed is refused
+    @Test
+    void anUploadAfterTheInputChangedIsRefusedWithoutEmbedding() {
+        UUID kb = insertKnowledgeBase("kb");
+        insertChunk(kb);
+        recordIdentity(kb, CURRENT);
+        when(identitySource.current()).thenReturn(withInput("path-content"));
+
+        assertRefused(kb);
+
+        verify(embeddingModel, never()).embed(anyList());
+        assertThat(recorded(kb)).isEqualTo(CURRENT);
     }
 
     @Test
@@ -237,6 +279,10 @@ class UploadEmbeddingIdentityTest extends ServiceTestSupport {
         }, threadName);
         thread.start();
         return outcome;
+    }
+
+    private static EmbeddingIdentity withInput(String input) {
+        return new EmbeddingIdentity(CURRENT.provider(), CURRENT.model(), CURRENT.digest(), CURRENT.dimensions(), input);
     }
 
     private void assertRefused(UUID kb) {

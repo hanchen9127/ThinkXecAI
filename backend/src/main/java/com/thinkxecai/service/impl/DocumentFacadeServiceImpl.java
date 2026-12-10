@@ -21,6 +21,7 @@ import com.thinkxecai.model.request.UpdateDocumentRequest;
 import com.thinkxecai.model.vo.DocumentVO;
 import com.thinkxecai.rag.embedding.EmbeddingIdentity;
 import com.thinkxecai.rag.embedding.EmbeddingIdentitySource;
+import com.thinkxecai.rag.embedding.EmbeddingInput;
 import com.thinkxecai.service.DocumentFacadeService;
 import com.thinkxecai.service.DocumentStorageService;
 import com.thinkxecai.service.MarkdownParserService;
@@ -49,7 +50,7 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
 
     /** The stored file's extension always comes from this list, never from the client's file name. */
     private static final Set<String> MARKDOWN_EXTENSIONS = Set.of("md", "markdown");
-    /** Sections per upload (ADR 036): one embedding request carries every title. */
+    /** Sections per upload (ADR 036): one embedding request carries every section. */
     private static final int MAX_SECTIONS = 500;
 
     private final DocumentMapper documentMapper;
@@ -121,7 +122,7 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
             throw new BizException(400, "file: has no heading with text; at least one is needed to create searchable sections");
         }
         if (sections.size() > MAX_SECTIONS) {
-            // All titles go to Ollama in one request and every section becomes a row (ADR 036).
+            // All sections go to Ollama in one request and every section becomes a row (ADR 036).
             throw new BizException(400, "file: has more than " + MAX_SECTIONS + " sections (headings with text)");
         }
         FrontMatter frontMatter = parsed.frontMatter();
@@ -134,7 +135,11 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
         // Read before the embedding call, so a knowledge base of another identity is refused without embedding.
         EmbeddingIdentity identity = embeddingIdentitySource.current();
         checkIdentity(kbId, identity);
-        List<float[]> embeddings = embeddingService.embed(sections.stream().map(MarkdownSection::title).toList());
+        // Embedded from the identity's input, so the recorded identity always says what was embedded (ADR 081).
+        EmbeddingInput input = EmbeddingInput.fromConfigName(identity.input());
+        List<float[]> embeddings = embeddingService.embed(sections.stream()
+                .map(section -> input.text(section.title(), section.headingPath(), section.content()))
+                .toList());
         if (embeddings.size() != sections.size()) {
             throw new IllegalStateException("Expected " + sections.size() + " embeddings but got " + embeddings.size());
         }
@@ -251,7 +256,8 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
             log.warn("Upload refused: knowledge base {} holds chunks of another embedding identity: {}",
                     knowledgeBase.label(), String.join("; ", mismatches));
             throw new BizException(409, "kbId: this knowledge base holds sections embedded with a different embedding "
-                    + "model; delete its documents and upload them again, or use a new knowledge base");
+                    + "model or input; re-embed the knowledge base, delete its documents and upload them again, "
+                    + "or use a new knowledge base");
         }
         return knowledgeBase.isHasChunks() ? knowledgeBase.recorded() : null;
     }

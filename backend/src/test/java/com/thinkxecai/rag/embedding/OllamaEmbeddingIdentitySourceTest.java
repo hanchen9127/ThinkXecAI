@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** The current identity from Ollama's model list, read on every call (ADR 078). */
+/** The current identity from Ollama's model list, read on every call (ADR 078), with the configured input (ADR 081). */
 class OllamaEmbeddingIdentitySourceTest {
 
     private final OllamaApi ollamaApi = mock(OllamaApi.class);
@@ -21,6 +21,15 @@ class OllamaEmbeddingIdentitySourceTest {
 
         assertThat(source("bge-m3").current())
                 .isEqualTo(new EmbeddingIdentity("ollama", "bge-m3", "sha256:one", 1024, "title"));
+    }
+
+    // Scenario: The input comes from the configuration
+    @Test
+    void theIdentityNamesTheConfiguredInput() {
+        listed(model("bge-m3:latest", "sha256:one"));
+
+        assertThat(source("bge-m3", "path-content").current().input()).isEqualTo("path-content");
+        assertThat(source("bge-m3", "title-content").current().input()).isEqualTo("title-content");
     }
 
     @Test
@@ -89,7 +98,11 @@ class OllamaEmbeddingIdentitySourceTest {
     }
 
     private OllamaEmbeddingIdentitySource source(String model) {
-        return new OllamaEmbeddingIdentitySource(ollamaApi, model);
+        return source(model, "title");
+    }
+
+    private OllamaEmbeddingIdentitySource source(String model, String input) {
+        return new OllamaEmbeddingIdentitySource(ollamaApi, model, new EmbeddingProperties(input));
     }
 
     private void listed(OllamaApi.Model... models) {

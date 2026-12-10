@@ -119,6 +119,10 @@ thinkxecai:
   rag:
     naive:
       k: 3
+  # What is embedded for each chunk (ADR 081): title, title-content, or path-content; another value stops startup.
+  # Switching it leaves every knowledge base unsearchable until it is re-embedded.
+  embedding:
+    input: ${THINKXECAI_EMBEDDING_INPUT:title}
   # The run clock (ADR 073): each run reads the time once, when it starts, in this zone (a zone id such as
   # Australia/Sydney). Empty means the backend machine's zone; an invalid id stops startup.
   run-clock:
