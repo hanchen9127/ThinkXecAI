@@ -51,7 +51,7 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
     /** The stored file's extension always comes from this list, never from the client's file name. */
     private static final Set<String> MARKDOWN_EXTENSIONS = Set.of("md", "markdown");
     /** Sections per upload (ADR 036): one embedding request carries every section. */
-    private static final int MAX_SECTIONS = 500;
+    private static final int MAX_SECTIONS = EmbeddingService.MAX_TEXTS;
 
     private final DocumentMapper documentMapper;
     private final KnowledgeBaseMapper knowledgeBaseMapper;
@@ -140,9 +140,6 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
         List<float[]> embeddings = embeddingService.embed(sections.stream()
                 .map(section -> input.text(section.title(), section.headingPath(), section.content()))
                 .toList());
-        if (embeddings.size() != sections.size()) {
-            throw new IllegalStateException("Expected " + sections.size() + " embeddings but got " + embeddings.size());
-        }
 
         DocumentEntity stored;
         try {
@@ -201,6 +198,9 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
     @Transactional
     public void deleteDocument(UUID documentId) {
         UUID kbId = findExisting(documentId).getKbId();
+        // Waits for an upload or a re-embed of its knowledge base to commit, and they for it (ADR 081); without it the
+        // cascade and a re-embed could lock the same chunks in opposite orders.
+        knowledgeBaseMapper.selectByIdForUpdate(kbId);
         documentMapper.deleteById(documentId);
         FileCleanup.afterCommit("document " + documentId, () -> documentStorageService.deleteDocumentFiles(kbId, documentId));
     }

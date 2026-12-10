@@ -22,6 +22,11 @@ public class EmbeddingServiceImpl implements EmbeddingService {
             return List.of();
         }
         List<float[]> vectors = embeddingModel.embed(texts);
+        if (vectors.size() != texts.size()) {
+            // Fewer would fail mid-write; more would put vectors on the wrong sections.
+            throw new IllegalStateException("The embedding model returned " + vectors.size() + " vectors for "
+                    + texts.size() + " texts");
+        }
         vectors.forEach(EmbeddingServiceImpl::checkSize);
         return vectors;
     }

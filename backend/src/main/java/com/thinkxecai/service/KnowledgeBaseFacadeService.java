@@ -28,8 +28,8 @@ public interface KnowledgeBaseFacadeService {
      * Embeds every chunk of the knowledge base again with the current embedding identity, keeping each chunk's id,
      * and records that identity (ADR 081). All or nothing: the embedding calls come first, holding no database
      * connection, then every vector and the identity are written in one transaction under the knowledge base's row
-     * lock. A chunk deleted meanwhile is not counted. With no chunks nothing is embedded or changed. Unknown id, or
-     * deleted meanwhile, → BizException 404.
+     * lock. A chunk deleted meanwhile is not counted; a chunk added meanwhile → BizException 409, nothing changed. With
+     * no chunks nothing is embedded or changed. Unknown id, or deleted meanwhile, → BizException 404.
      */
     ReEmbedVO reEmbed(UUID knowledgeBaseId);
 

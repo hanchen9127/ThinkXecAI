@@ -75,8 +75,9 @@ base can be embedded again in place. The decisions are ADR 068–082 in
   section's id, records the identity, and answers when done with `{ kbId, chunks }` (ADR 081). It is all or
   nothing: the embedding calls come first, holding no database connection, then every vector and the
   identity are written in one transaction under the knowledge base's lock, so uploads and deletions wait
-  for it, and a section deleted meanwhile is not counted. A knowledge base without sections answers `0`
-  unchanged; an unknown one, or one deleted meanwhile, gets `404`.
+  for it (a document deletion now takes the knowledge base's lock too), and a section deleted meanwhile is
+  not counted; a section added meanwhile refuses the re-embed with `409`, changing nothing. A knowledge base
+  without sections answers `0` unchanged; an unknown one, or one deleted meanwhile, gets `404`.
 - Each section is numbered in document order and records its heading path, the titles of the headings
   that enclose it; a heading without text is not counted, and a title over several lines becomes one
   line.
@@ -198,7 +199,7 @@ base can be embedded again in place. The decisions are ADR 068–082 in
 
 ### Quality
 
-- 1153 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1159 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

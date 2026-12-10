@@ -189,6 +189,26 @@ class KnowledgeBaseReEmbedTest extends ServiceTestSupport {
         assertThat(recorded(kb)).isEqualTo(TITLE);
     }
 
+    // Scenario: A chunk stored during a re-embed
+    @Test
+    void aChunkStoredDuringTheEmbeddingRefusesTheReEmbedAndChangesNothing() {
+        UUID kb = insertKnowledgeBase("kb");
+        recordIdentity(kb, TITLE);
+        UUID doc = insertDocument(kb, "guide.md");
+        ChunkEntity before = insertChunk(kb, doc, "Install", "Run it.", null);
+        AtomicReference<ChunkEntity> added = new AtomicReference<>();
+        duringEmbedding.set(() -> added.set(insertChunk(kb, doc, "Usage", "Use it.", null)));
+
+        assertThatThrownBy(() -> knowledgeBaseFacadeService.reEmbed(kb))
+                .isInstanceOf(BizException.class)
+                .hasMessage("kbId: sections were added to this knowledge base during the re-embed; re-embed it again")
+                .extracting("code").isEqualTo(409);
+
+        assertThat(chunkMapper.selectById(before.getId()).getEmbedding()).containsExactly(before.getEmbedding());
+        assertThat(chunkMapper.selectById(added.get().getId()).getEmbedding()).containsExactly(added.get().getEmbedding());
+        assertThat(recorded(kb)).isEqualTo(TITLE);
+    }
+
     // Scenario: A document deleted during a re-embed
     @Test
     void aDocumentDeletedDuringTheEmbeddingStaysDeletedAndIsNotCounted() {

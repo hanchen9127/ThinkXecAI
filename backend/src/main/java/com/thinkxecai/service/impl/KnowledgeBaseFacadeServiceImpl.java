@@ -25,14 +25,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class KnowledgeBaseFacadeServiceImpl implements KnowledgeBaseFacadeService {
-
-    /** Texts per embedding request in a re-embed: the upload's limit on sections (ADR 036). */
-    static final int EMBEDDING_BATCH = 500;
 
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final AgentMapper agentMapper;
@@ -94,21 +93,24 @@ public class KnowledgeBaseFacadeServiceImpl implements KnowledgeBaseFacadeServic
         EmbeddingInput input = EmbeddingInput.fromConfigName(identity.input());
         // Every vector before any write, so a failed call leaves the knowledge base as it was.
         List<float[]> embeddings = new ArrayList<>(chunks.size());
-        for (int from = 0; from < chunks.size(); from += EMBEDDING_BATCH) {
-            List<String> texts = chunks.subList(from, Math.min(from + EMBEDDING_BATCH, chunks.size())).stream()
+        for (int from = 0; from < chunks.size(); from += EmbeddingService.MAX_TEXTS) {
+            List<String> texts = chunks.subList(from, Math.min(from + EmbeddingService.MAX_TEXTS, chunks.size())).stream()
                     .map(chunk -> input.text(chunk.getTitle(), headingPath(chunk), chunk.getContent()))
                     .toList();
-            List<float[]> batch = embeddingService.embed(texts);
-            if (batch.size() != texts.size()) {
-                throw new IllegalStateException("Expected " + texts.size() + " embeddings but got " + batch.size());
-            }
-            embeddings.addAll(batch);
+            embeddings.addAll(embeddingService.embed(texts));
         }
         Integer stored = transactionTemplate.execute(status -> {
             // The upload's lock (ADR 037, 078): uploads and the knowledge base's deletion wait for this commit, and
             // a knowledge base deleted during the embedding calls is found gone here.
             if (knowledgeBaseMapper.selectByIdForUpdate(knowledgeBaseId) == null) {
                 throw notFound();
+            }
+            // Under the lock no chunk can be added; one added during the embedding calls was not embedded here, and
+            // recording the identity over it would mislabel its vector.
+            Set<UUID> embedded = chunks.stream().map(ChunkEntity::getId).collect(Collectors.toSet());
+            if (chunkMapper.listForEmbedding(knowledgeBaseId).stream().anyMatch(chunk -> !embedded.contains(chunk.getId()))) {
+                throw new BizException(409, "kbId: sections were added to this knowledge base during the re-embed; "
+                        + "re-embed it again");
             }
             int updated = 0;
             for (int i = 0; i < chunks.size(); i++) {

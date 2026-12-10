@@ -37,7 +37,9 @@ Set `THINKXECAI_RUN_CLOCK_ZONE` when running in Docker: the backend container ru
 
 Each knowledge base records the input its sections were embedded with. After `THINKXECAI_EMBEDDING_INPUT`
 changes, every knowledge base embedded with the earlier input fails its searches and refuses uploads until it
-is re-embedded, or its documents are deleted and uploaded again.
+is re-embedded, or its documents are deleted and uploaded again. Leave the variable out, or comment it out, to
+use the default: set but empty, it stops the backend at startup when run directly (Docker Compose treats an
+empty value as unset).
 
 Gemini is kept but no longer tested against the real API: on the free tier it took 56–109 seconds per
 answer.
@@ -168,7 +170,10 @@ Uploaded files are stored under `data/documents/` relative to the backend's work
 ## Timeouts and retries
 
 - **Ollama.** The backend starts without it. It is needed, and given 60 seconds per call, when a document
-  is uploaded and whenever an agent with knowledge bases answers, since its question is searched first.
+  is uploaded or a knowledge base re-embedded, and whenever an agent with knowledge bases answers, since its
+  question is searched first. One call embeds up to 500 sections; with the section text in the input (the
+  default), a slow machine (Ollama on the CPU) with long sections may need longer than 60 seconds for one
+  call, and the upload or re-embed then fails: raise `thinkxecai.ollama.read-timeout`.
 - **Chat models.** A call gets 120 seconds to answer (`thinkxecai.chat.read-timeout`), and a failing call
   is tried at most 3 times, 2 and then 6 seconds apart (`spring.ai.retry.*`). DeepSeek and Qwen also get
   10 seconds to connect (`thinkxecai.chat.connect-timeout`) and the 120 seconds per attempt. For Gemini,

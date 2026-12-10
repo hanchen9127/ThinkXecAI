@@ -102,9 +102,10 @@ POST   /knowledge-bases/{knowledgeBaseId}/re-embed
   done with `{ kbId, chunks }`, the number of sections embedded again. Documents, files, and anything that
   refers to a section, such as evaluation cases and runs, are kept. It is all or nothing: if the embedding
   service fails, nothing changes. Uploads into the knowledge base, and deleting it or its documents, wait
-  while it stores its vectors; a section deleted while it was embedding is not counted. A knowledge base
-  without sections answers `chunks: 0` and keeps its identity. An unknown knowledge base, or one deleted
-  meanwhile, gets `404`.
+  while it stores its vectors; a section deleted while it was embedding is not counted, and a section added
+  while it was embedding refuses it with `409` naming `kbId`, changing nothing (re-embed again). A knowledge
+  base without sections answers `chunks: 0` and keeps its identity. An unknown knowledge base, or one deleted
+  meanwhile, gets `404`. A document deletion now also takes its knowledge base's lock, as an upload does.
 
 ## Documents
 
