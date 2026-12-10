@@ -1,6 +1,8 @@
 package com.thinkxecai.service;
 
+import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.ChunkMapper;
+import com.thinkxecai.mapper.KnowledgeBaseMapper;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.vo.ReEmbedVO;
 import com.thinkxecai.rag.embedding.EmbeddingIdentity;
@@ -19,6 +21,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -44,7 +47,8 @@ import static org.mockito.Mockito.when;
 /**
  * A re-embed against other writes to its knowledge base on other threads, with committed rows (document-ingestion,
  * ADR 081): its embedding calls hold no transaction, and while it stores its vectors under the knowledge base's
- * lock, deleting a document, uploading, and deleting the knowledge base wait for it. The store is held open at its
+ * lock, deleting a document, uploading, and deleting the knowledge base wait for it. Also a document deletion whose
+ * knowledge base goes while it waits for that lock. The store is held open at its
  * first vector update, before it has locked any chunk, so only the knowledge base's lock can make the others wait.
  */
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -64,6 +68,12 @@ class KnowledgeBaseReEmbedConcurrencyTest extends ServiceTestSupport {
 
     @Autowired
     private ChunkMapper chunkMapper;
+
+    @Autowired
+    private KnowledgeBaseMapper knowledgeBaseMapper;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @MockitoBean
     private EmbeddingModel embeddingModel;
@@ -181,6 +191,36 @@ class KnowledgeBaseReEmbedConcurrencyTest extends ServiceTestSupport {
         assertThat(reEmbed.get(20, TimeUnit.SECONDS).chunks()).isEqualTo(2);
         delete.get(20, TimeUnit.SECONDS);
         assertThat(countRows("knowledge_base", "id = ?", seeded.kb())).isZero();
+    }
+
+    /** A document whose knowledge base is deleted while its deletion waits for the knowledge base's lock is not found. */
+    @Test
+    void aDocumentWhoseKnowledgeBaseIsDeletedWhileItsDeletionWaitsIsNotFound() throws Exception {
+        Seeded seeded = knowledgeBaseWithChunks(CURRENT, 1);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch deleteTheKnowledgeBase = new CountDownLatch(1);
+        CompletableFuture<Void> holder = CompletableFuture.runAsync(() -> transactionTemplate.executeWithoutResult(status -> {
+            knowledgeBaseMapper.selectByIdForUpdate(seeded.kb());
+            locked.countDown();
+            try {
+                assertThat(deleteTheKnowledgeBase.await(20, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+            jdbcTemplate.update("DELETE FROM knowledge_base WHERE id = ?", seeded.kb());
+        }));
+        assertThat(locked.await(20, TimeUnit.SECONDS)).isTrue();
+
+        CompletableFuture<Void> delete = CompletableFuture.runAsync(() -> documentService.deleteDocument(seeded.doc()));
+
+        assertWaiting(delete);
+        deleteTheKnowledgeBase.countDown();
+        holder.get(20, TimeUnit.SECONDS);
+        assertThatThrownBy(() -> delete.get(20, TimeUnit.SECONDS))
+                .cause().isInstanceOf(BizException.class)
+                .hasMessage("Document not found")
+                .extracting("code").isEqualTo(404);
     }
 
     /** The other write has not finished half a second after it started, while the store is held. */

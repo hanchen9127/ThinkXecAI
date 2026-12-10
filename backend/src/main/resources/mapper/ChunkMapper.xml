@@ -30,6 +30,10 @@
         ORDER BY id
     </select>
 
+    <select id="listIds" resultType="java.util.UUID">
+        SELECT id FROM chunk_bge_m3 WHERE kb_id = #{kbId}
+    </select>
+
     <update id="updateEmbedding">
         UPDATE chunk_bge_m3 SET embedding = #{embedding}::vector WHERE id = #{id}
     </update>

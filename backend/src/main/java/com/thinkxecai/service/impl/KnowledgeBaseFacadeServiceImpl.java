@@ -108,7 +108,7 @@ public class KnowledgeBaseFacadeServiceImpl implements KnowledgeBaseFacadeServic
             // Under the lock no chunk can be added; one added during the embedding calls was not embedded here, and
             // recording the identity over it would mislabel its vector.
             Set<UUID> embedded = chunks.stream().map(ChunkEntity::getId).collect(Collectors.toSet());
-            if (chunkMapper.listForEmbedding(knowledgeBaseId).stream().anyMatch(chunk -> !embedded.contains(chunk.getId()))) {
+            if (!embedded.containsAll(chunkMapper.listIds(knowledgeBaseId))) {
                 throw new BizException(409, "kbId: sections were added to this knowledge base during the re-embed; "
                         + "re-embed it again");
             }

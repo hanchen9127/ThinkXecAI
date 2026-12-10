@@ -199,8 +199,11 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
     public void deleteDocument(UUID documentId) {
         UUID kbId = findExisting(documentId).getKbId();
         // Waits for an upload or a re-embed of its knowledge base to commit, and they for it (ADR 081); without it the
-        // cascade and a re-embed could lock the same chunks in opposite orders.
-        knowledgeBaseMapper.selectByIdForUpdate(kbId);
+        // cascade and a re-embed could lock the same chunks in opposite orders. Gone by then: deleted with its
+        // knowledge base while this waited.
+        if (knowledgeBaseMapper.selectByIdForUpdate(kbId) == null) {
+            throw notFound();
+        }
         documentMapper.deleteById(documentId);
         FileCleanup.afterCommit("document " + documentId, () -> documentStorageService.deleteDocumentFiles(kbId, documentId));
     }

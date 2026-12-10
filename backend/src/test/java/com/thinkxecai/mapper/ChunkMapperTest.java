@@ -170,6 +170,19 @@ class ChunkMapperTest extends MapperTestSupport {
     }
 
     @Test
+    void listIdsGivesEveryChunkOfOneKnowledgeBaseOnly() {
+        UUID kb = insertKnowledgeBase("kb");
+        UUID doc = insertDocument(kb, "doc.md");
+        ChunkEntity first = insert(kb, doc, "Install", "Run it.", unit(0));
+        ChunkEntity second = insert(kb, doc, "Usage", "Use it.", unit(1));
+        UUID other = insertKnowledgeBase("other");
+        insert(other, insertDocument(other, "other.md"), "Elsewhere", "Not this one.", unit(2));
+
+        assertThat(mapper.listIds(kb)).containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(mapper.listIds(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
     void updateEmbeddingChangesOnlyThatChunksVector() {
         UUID kb = insertKnowledgeBase("kb");
         UUID doc = insertDocument(kb, "doc.md");

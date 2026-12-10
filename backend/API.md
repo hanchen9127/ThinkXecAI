@@ -105,7 +105,8 @@ POST   /knowledge-bases/{knowledgeBaseId}/re-embed
   while it stores its vectors; a section deleted while it was embedding is not counted, and a section added
   while it was embedding refuses it with `409` naming `kbId`, changing nothing (re-embed again). A knowledge
   base without sections answers `chunks: 0` and keeps its identity. An unknown knowledge base, or one deleted
-  meanwhile, gets `404`. A document deletion now also takes its knowledge base's lock, as an upload does.
+  meanwhile, gets `404`. A document deletion now also takes its knowledge base's lock, as an upload does, and
+  answers `404` if the knowledge base was deleted while it waited.
 
 ## Documents
 

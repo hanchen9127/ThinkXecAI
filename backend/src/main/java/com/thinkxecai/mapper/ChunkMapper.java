@@ -27,6 +27,9 @@ public interface ChunkMapper {
      */
     List<ChunkEntity> listForEmbedding(@Param("kbId") UUID kbId);
 
+    /** The ids of every chunk of the knowledge base, in no particular order. */
+    List<UUID> listIds(@Param("kbId") UUID kbId);
+
     /** Replaces one chunk's embedding, nothing else. Returns 0 when the chunk is no longer stored. */
     int updateEmbedding(@Param("id") UUID id, @Param("embedding") float[] embedding);
 

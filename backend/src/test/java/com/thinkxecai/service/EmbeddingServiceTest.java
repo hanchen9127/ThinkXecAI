@@ -40,6 +40,15 @@ class EmbeddingServiceTest extends ServiceTestSupport {
 
     /** Scenario "Vectors of another size fail the search", for every embedding (ADR 078). */
     @Test
+    void aVectorOfAnotherSizeFailsTheEmbedding() {
+        when(embeddingModel.embed(List.of("a", "b"))).thenReturn(List.of(new float[1024], new float[768]));
+
+        assertThatThrownBy(() -> embeddingService.embed(List.of("a", "b")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The embedding model returned a vector of 768 numbers; expected 1024");
+    }
+
+    @Test
     void anotherNumberOfVectorsThanTextsFailsTheEmbedding() {
         when(embeddingModel.embed(List.of("a", "b"))).thenReturn(List.of(new float[1024]));
         assertThatThrownBy(() -> embeddingService.embed(List.of("a", "b")))
@@ -49,15 +58,6 @@ class EmbeddingServiceTest extends ServiceTestSupport {
         when(embeddingModel.embed(List.of("a"))).thenReturn(List.of(new float[1024], new float[1024]));
         assertThatThrownBy(() -> embeddingService.embed(List.of("a")))
                 .hasMessage("The embedding model returned 2 vectors for 1 texts");
-    }
-
-    @Test
-    void aVectorOfAnotherSizeFailsTheEmbedding() {
-        when(embeddingModel.embed(List.of("a", "b"))).thenReturn(List.of(new float[1024], new float[768]));
-
-        assertThatThrownBy(() -> embeddingService.embed(List.of("a", "b")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("The embedding model returned a vector of 768 numbers; expected 1024");
     }
 
 }
