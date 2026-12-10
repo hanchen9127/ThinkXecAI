@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ClassPathResource;
 
 import java.io.IOException;
@@ -64,12 +65,12 @@ class EmbeddingInputTest {
 
     /** Read from the file itself: the environment of a local run may set THINKXECAI_EMBEDDING_INPUT. */
     @Test
-    void theDefaultIsTitleUnlessTheEnvironmentSetsIt() throws IOException {
+    void theDefaultIsPathContentUnlessTheEnvironmentSetsIt() throws IOException {
         PropertySource<?> yaml = new YamlPropertySourceLoader()
                 .load("application", new ClassPathResource("application.yaml")).get(0);
 
         assertThat(yaml.getProperty("thinkxecai.embedding.input").toString())
-                .isEqualTo("${THINKXECAI_EMBEDDING_INPUT:title}");
+                .isEqualTo("${THINKXECAI_EMBEDDING_INPUT:path-content}");
     }
 
     @Test
@@ -91,9 +92,12 @@ class EmbeddingInputTest {
                         .hasStackTraceContaining("thinkxecai.embedding.input: unknown embedding input content"));
     }
 
+    /** Without the machine's environment, which may set THINKXECAI_EMBEDDING_INPUT. */
     @Test
     void aMissingInputStopsStartup() {
         new ApplicationContextRunner()
+                .withInitializer(context -> context.getEnvironment().getPropertySources()
+                        .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
                 .withUserConfiguration(EmbeddingProperties.Binding.class)
                 .run(context -> assertThat(context).hasFailed().getFailure()
                         .hasStackTraceContaining("thinkxecai.embedding.input: unknown embedding input null"));

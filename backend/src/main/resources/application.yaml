@@ -119,10 +119,10 @@ thinkxecai:
   rag:
     naive:
       k: 3
-  # What is embedded for each chunk (ADR 081): title, title-content, or path-content; another value stops startup.
-  # Switching it leaves every knowledge base unsearchable until it is re-embedded.
+  # What is embedded for each chunk (ADR 081): title, title-content, or path-content (the default, ADR 082); another
+  # value stops startup. Switching it leaves every knowledge base unsearchable until it is re-embedded.
   embedding:
-    input: ${THINKXECAI_EMBEDDING_INPUT:title}
+    input: ${THINKXECAI_EMBEDDING_INPUT:path-content}
   # The run clock (ADR 073): each run reads the time once, when it starts, in this zone (a zone id such as
   # Australia/Sydney). Empty means the backend machine's zone; an invalid id stops startup.
   run-clock:
@@ -131,7 +131,7 @@ thinkxecai:
   # THINKXECAI_DATASET_PATH. Private but not secret: never committed with a value.
   benchmark:
     dataset-path: ${THINKXECAI_DATASET_PATH:}
-  # How long an Ollama call (embedding an upload's titles or a search query) may wait for an answer.
+  # How long an Ollama call (embedding an upload's sections or a search query) may wait for an answer.
   ollama:
     read-timeout: 60s
   # Chat model HTTP clients (ChatModelConfig); both timeouts must be positive. DeepSeek and Qwen: per attempt. Gemini:

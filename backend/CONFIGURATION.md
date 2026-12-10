@@ -30,7 +30,7 @@ endpoints.
 | `THINKXECAI_GEMINI_API_KEY` | Gemini API key (`gemini-3.8-flash`). Without it the backend still starts, and an agent set to Gemini answers that its model is not available. |
 | `THINKXECAI_RUN_CLOCK_ZONE` | The zone each run's time is read in, as a zone id such as `Australia/Sydney`. Empty means the backend machine's zone. An invalid zone stops the backend at startup. |
 | `THINKXECAI_DATASET_PATH`   | The folder of a benchmark release, the one holding `data/` and `benchmark/` (ADR 077). Read only when a benchmark import starts; empty means an import is refused by name. The backend only reads it. |
-| `THINKXECAI_EMBEDDING_INPUT` | What is embedded for each section (ADR 081): `title` (the default), `title-content` (the title, a blank line, the section text), or `path-content` (the heading path joined by ` > `, a blank line, the section text). Any other value stops the backend at startup. |
+| `THINKXECAI_EMBEDDING_INPUT` | What is embedded for each section (ADR 081): `title`, `title-content` (the title, a blank line, the section text), or `path-content` (the heading path joined by ` > `, a blank line, the section text; the default, ADR 082). Any other value stops the backend at startup. |
 
 Set `THINKXECAI_RUN_CLOCK_ZONE` when running in Docker: the backend container runs in UTC, so without it
 "today" can be a day off from yours.

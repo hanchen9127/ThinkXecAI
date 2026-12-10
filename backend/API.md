@@ -123,8 +123,8 @@ fully succeeds or leaves no document, chunk, or file behind.
 **The file.** A UTF-8 Markdown file (`.md` or `.markdown`, at most 1 MB, no NUL characters) with at least
 one and at most 500 headings with text.
 
-**Sections.** Each heading starts a section. Each section is embedded from the configured input (its title
-by default; see `THINKXECAI_EMBEDDING_INPUT` in CONFIGURATION.md), and the original Markdown
+**Sections.** Each heading starts a section. Each section is embedded from the configured input (its heading
+path and text by default; see `THINKXECAI_EMBEDDING_INPUT` in CONFIGURATION.md), and the original Markdown
 below each heading is stored as the chunk, with its section number and heading path (the titles of the
 headings that enclose it).
 

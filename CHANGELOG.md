@@ -11,7 +11,7 @@ imported as knowledge bases and evaluation cases, each knowledge base records wh
 its vectors, so a search never compares vectors of two models, retrieval-only runs score the
 strategies against the benchmark's evidence, an Evaluation section in the UI imports, runs, and
 shows the results case by case, a setting chooses what is embedded for each section, and a knowledge
-base can be embedded again in place. The decisions are ADR 068–081 in
+base can be embedded again in place. The decisions are ADR 068–082 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -60,11 +60,16 @@ base can be embedded again in place. The decisions are ADR 068–081 in
   is embedded when the difference is known, and when saving if two uploads race.
   A vector that is not 1,024 numbers fails the upload. The refusal's message says to re-embed the
   knowledge base, upload its documents again, or use a new one.
-- What is embedded for each section is a setting, `THINKXECAI_EMBEDDING_INPUT` (ADR 081): `title` (the
-  default, as in version 1), `title-content` (the title, a blank line, the section text), or `path-content`
-  (the heading path joined by ` > `, a blank line, the section text; a section stored without a path uses
-  its title). Any other value stops the backend at startup. The input is part of the embedding identity,
-  so after a change every knowledge base embedded with the earlier one is unsearchable until re-embedded.
+- What is embedded for each section is a setting, `THINKXECAI_EMBEDDING_INPUT` (ADR 081): `title` (as in
+  version 1), `title-content` (the title, a blank line, the section text), or `path-content` (the heading
+  path joined by ` > `, a blank line, the section text; a section stored without a path uses its title).
+  Any other value stops the backend at startup. The input is part of the embedding identity, so after a
+  change every knowledge base embedded with the earlier one is unsearchable until re-embedded.
+- `path-content` is the default (ADR 082). On the benchmark's dev split it raised Naive's recall at 10 from
+  0.136 with the title to 0.299, and MRR at 10 from 0.097 to 0.251; `title-content` reached 0.264 and 0.240.
+  **A behaviour change on upgrade:** every knowledge base holding sections was embedded from its title, so
+  its searches fail and uploads into it are refused until it is re-embedded, or the setting is put back to
+  `title`.
 - `POST /api/knowledge-bases/{id}/re-embed` embeds every section of a knowledge base again from its stored
   title, heading path, and text with the current identity, replaces each vector without changing the
   section's id, records the identity, and answers when done with `{ kbId, chunks }` (ADR 081). It is all or
