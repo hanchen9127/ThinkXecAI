@@ -436,6 +436,22 @@ export interface paths {
         patch: operations["updateKnowledgeBase"];
         trace?: never;
     };
+    "/api/knowledge-bases/{knowledgeBaseId}/re-embed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reEmbed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rag-modes": {
         parameters: {
             query?: never;
@@ -652,6 +668,12 @@ export interface components {
             /** Format: int32 */
             code: number;
             data: components["schemas"]["ToolVO"][];
+            message: string;
+        };
+        ApiResponseReEmbedVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["ReEmbedVO"];
             message: string;
         };
         ApiResponseVoid: {
@@ -979,6 +1001,11 @@ export interface components {
             /** Format: int32 */
             rank: number;
             relevant: boolean;
+        };
+        ReEmbedVO: {
+            /** Format: int32 */
+            chunks: number;
+            kbId: string;
         };
         RelevantSectionVO: {
             chunk: components["schemas"]["ChunkRefVO"];
@@ -1955,6 +1982,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseKnowledgeBaseVO"];
+                };
+            };
+        };
+    };
+    reEmbed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                knowledgeBaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReEmbedVO"];
                 };
             };
         };

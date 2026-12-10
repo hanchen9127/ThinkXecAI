@@ -83,18 +83,28 @@ GET    /knowledge-bases
 POST   /knowledge-bases
 PATCH  /knowledge-bases/{knowledgeBaseId}
 DELETE /knowledge-bases/{knowledgeBaseId}
+POST   /knowledge-bases/{knowledgeBaseId}/re-embed
 ```
 
 - Deleting a knowledge base removes it from every agent that used it.
 - **Embedding identity** (ADR 078). A knowledge base records what made its vectors: the provider (`ollama`),
   the model (`bge-m3`), the model's digest as Ollama lists it, the dimensions (1024), and what is embedded
-  (`title`). Its first upload records it; a knowledge base without chunks, new or emptied by deleting its
+  for each section (the configured input, ADR 081: `title`, `title-content`, or `path-content`). Its first upload records it; a knowledge base without chunks, new or emptied by deleting its
   documents, takes the current one at its next upload. The current identity is read from Ollama before
   every embedding, so a model pulled again is seen at once. Responses do not show it.
 - A search fails, returning no sections, when any knowledge base it covers holds chunks of another
   identity, or of none (chunks stored before identities were recorded). A run then ends with its usual
   notice, "The agent could not finish this request: knowledge search is not available."; the server log
   names each such knowledge base and every differing value. An upload into one is refused (below).
+- **Re-embed** (ADR 081). `POST /knowledge-bases/{knowledgeBaseId}/re-embed` takes no body. It embeds every
+  section of the knowledge base again from its stored title, heading path, and content with the current
+  identity, replaces each section's vector without changing its id, records that identity, and answers when
+  done with `{ kbId, chunks }`, the number of sections embedded again. Documents, files, and anything that
+  refers to a section, such as evaluation cases and runs, are kept. It is all or nothing: if the embedding
+  service fails, nothing changes. Uploads into the knowledge base, and deleting it or its documents, wait
+  while it stores its vectors; a section deleted while it was embedding is not counted. A knowledge base
+  without sections answers `chunks: 0` and keeps its identity. An unknown knowledge base, or one deleted
+  meanwhile, gets `404`.
 
 ## Documents
 
@@ -113,7 +123,8 @@ fully succeeds or leaves no document, chunk, or file behind.
 **The file.** A UTF-8 Markdown file (`.md` or `.markdown`, at most 1 MB, no NUL characters) with at least
 one and at most 500 headings with text.
 
-**Sections.** Each heading starts a section. The section titles are embedded, and the original Markdown
+**Sections.** Each heading starts a section. Each section is embedded from the configured input (its title
+by default; see `THINKXECAI_EMBEDDING_INPUT` in CONFIGURATION.md), and the original Markdown
 below each heading is stored as the chunk, with its section number and heading path (the titles of the
 headings that enclose it).
 
@@ -137,8 +148,8 @@ and does not appear in document responses.
   or a value JSON cannot hold. So a file cannot start with a thematic break.
 - With `409`: a `doc_id` already used in the knowledge base.
 - With `409` naming `kbId`: the knowledge base holds sections embedded with another, or no recorded,
-  embedding identity (see Knowledge bases). The message says to delete its documents and upload them again,
-  or use a new knowledge base; the server log gives the values. It is refused before anything is embedded,
+  embedding identity (see Knowledge bases). The message says to re-embed the knowledge base, delete its
+  documents and upload them again, or use a new knowledge base; the server log gives the values. It is refused before anything is embedded,
   and again when saving, so two uploads at once never leave two identities.
 
 ## Tools

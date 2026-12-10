@@ -4,6 +4,7 @@ import com.thinkxecai.exception.BizException;
 import com.thinkxecai.model.request.CreateKnowledgeBaseRequest;
 import com.thinkxecai.model.request.UpdateKnowledgeBaseRequest;
 import com.thinkxecai.model.vo.KnowledgeBaseVO;
+import com.thinkxecai.model.vo.ReEmbedVO;
 import com.thinkxecai.service.KnowledgeBaseFacadeService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -156,6 +157,34 @@ class KnowledgeBaseControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(404))
                 .andExpect(jsonPath("$.message").value("Knowledge base not found"));
+    }
+
+    @Test
+    void reEmbedReturnsTheKnowledgeBaseAndItsCount() throws Exception {
+        when(service.reEmbed(ID)).thenReturn(new ReEmbedVO(ID.toString(), 813));
+
+        mockMvc.perform(post("/api/knowledge-bases/" + ID + "/re-embed"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.kbId").value(ID.toString()))
+                .andExpect(jsonPath("$.data.chunks").value(813));
+    }
+
+    @Test
+    void reEmbedOfAnUnknownKnowledgeBaseReturns404() throws Exception {
+        when(service.reEmbed(ID)).thenThrow(new BizException(404, "Knowledge base not found"));
+
+        mockMvc.perform(post("/api/knowledge-bases/" + ID + "/re-embed"))
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.message").value("Knowledge base not found"));
+    }
+
+    @Test
+    void reEmbedWithNonUuidIdIsRejectedBeforeTheService() throws Exception {
+        mockMvc.perform(post("/api/knowledge-bases/not-a-uuid/re-embed"))
+                .andExpect(jsonPath("$.code").value(400));
+
+        verifyNoInteractions(service);
     }
 
     private static KnowledgeBaseVO vo(String name) {
