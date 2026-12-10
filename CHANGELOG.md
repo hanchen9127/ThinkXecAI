@@ -9,8 +9,9 @@ question, a document's front matter is read as metadata a search can filter on, 
 records the tokens it used, an agent's temperature and top-p are applied, a benchmark release is
 imported as knowledge bases and evaluation cases, each knowledge base records which embedding made
 its vectors, so a search never compares vectors of two models, retrieval-only runs score the
-strategies against the benchmark's evidence, and an Evaluation section in the UI imports, runs, and
-shows the results case by case. The decisions are ADR 068–080 in
+strategies against the benchmark's evidence, an Evaluation section in the UI imports, runs, and
+shows the results case by case, a setting chooses what is embedded for each section, and a knowledge
+base can be embedded again in place. The decisions are ADR 068–081 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -30,9 +31,9 @@ shows the results case by case. The decisions are ADR 068–080 in
   the knowledge base of each benchmark corpus, and benchmark imports (ADR 077).
 - `V9` adds each knowledge base's embedding identity (ADR 078) and fills in none. **A behaviour change on
   upgrade:** a knowledge base that already holds sections has no identity, so its searches fail and uploads
-  into it are refused until its documents are deleted and uploaded again (or it is replaced by a new
-  knowledge base). For a benchmark imported before, delete its knowledge bases and import the release
-  again: the import recreates them and uploads their documents. Until then the data is kept.
+  into it are refused until it is re-embedded (`POST /api/knowledge-bases/{id}/re-embed`, ADR 081), its
+  documents are deleted and uploaded again, or it is replaced by a new knowledge base. Re-embedding keeps
+  every section's id, so a benchmark's cases and runs stay valid. Until then the data is kept.
 - `V10` adds evaluation runs and their per-case results (ADR 079); an existing database gains them empty.
 
 ### Documents
@@ -57,7 +58,20 @@ shows the results case by case. The decisions are ADR 068–080 in
   upload, or the first after all its documents were deleted, records it; an upload into a knowledge base
   holding sections of another identity, or of none, is refused with `409` naming `kbId`: before anything
   is embedded when the difference is known, and when saving if two uploads race.
-  A vector that is not 1,024 numbers fails the upload.
+  A vector that is not 1,024 numbers fails the upload. The refusal's message says to re-embed the
+  knowledge base, upload its documents again, or use a new one.
+- What is embedded for each section is a setting, `THINKXECAI_EMBEDDING_INPUT` (ADR 081): `title` (the
+  default, as in version 1), `title-content` (the title, a blank line, the section text), or `path-content`
+  (the heading path joined by ` > `, a blank line, the section text; a section stored without a path uses
+  its title). Any other value stops the backend at startup. The input is part of the embedding identity,
+  so after a change every knowledge base embedded with the earlier one is unsearchable until re-embedded.
+- `POST /api/knowledge-bases/{id}/re-embed` embeds every section of a knowledge base again from its stored
+  title, heading path, and text with the current identity, replaces each vector without changing the
+  section's id, records the identity, and answers when done with `{ kbId, chunks }` (ADR 081). It is all or
+  nothing: the embedding calls come first, holding no database connection, then every vector and the
+  identity are written in one transaction under the knowledge base's lock, so uploads and deletions wait
+  for it, and a section deleted meanwhile is not counted. A knowledge base without sections answers `0`
+  unchanged; an unknown one, or one deleted meanwhile, gets `404`.
 - Each section is numbered in document order and records its heading path, the titles of the headings
   that enclose it; a heading without text is not counted, and a title over several lines becomes one
   line.
@@ -174,12 +188,12 @@ shows the results case by case. The decisions are ADR 068–080 in
 
 - `docker compose --profile app up -d` builds the backend and frontend images on every run, and the app
   containers no longer restart with Docker, so they never run older code than the working tree
-  (ADR 072); `--build` is no longer needed. The backend container gets `THINKXECAI_RUN_CLOCK_ZONE` from
-  `.env`, and the folder `THINKXECAI_DATASET_PATH` names mounted read-only at `/dataset`.
+  (ADR 072); `--build` is no longer needed. The backend container gets `THINKXECAI_RUN_CLOCK_ZONE` and
+  `THINKXECAI_EMBEDDING_INPUT` from `.env`, and the folder `THINKXECAI_DATASET_PATH` names mounted read-only at `/dataset`.
 
 ### Quality
 
-- 1122 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1153 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
