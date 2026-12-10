@@ -3,20 +3,31 @@ package com.thinkxecai.service.impl;
 import com.thinkxecai.converter.KnowledgeBaseConverter;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.AgentMapper;
+import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.mapper.KnowledgeBaseMapper;
 import com.thinkxecai.model.dto.KnowledgeBaseDTO;
+import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.entity.KnowledgeBaseEntity;
 import com.thinkxecai.model.request.CreateKnowledgeBaseRequest;
 import com.thinkxecai.model.request.UpdateKnowledgeBaseRequest;
 import com.thinkxecai.model.vo.KnowledgeBaseVO;
+import com.thinkxecai.model.vo.ReEmbedVO;
+import com.thinkxecai.rag.embedding.EmbeddingIdentity;
+import com.thinkxecai.rag.embedding.EmbeddingIdentitySource;
+import com.thinkxecai.rag.embedding.EmbeddingInput;
 import com.thinkxecai.service.DocumentStorageService;
+import com.thinkxecai.service.EmbeddingService;
 import com.thinkxecai.service.KnowledgeBaseFacadeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +37,10 @@ public class KnowledgeBaseFacadeServiceImpl implements KnowledgeBaseFacadeServic
     private final AgentMapper agentMapper;
     private final KnowledgeBaseConverter knowledgeBaseConverter;
     private final DocumentStorageService documentStorageService;
+    private final ChunkMapper chunkMapper;
+    private final EmbeddingService embeddingService;
+    private final EmbeddingIdentitySource embeddingIdentitySource;
+    private final TransactionTemplate transactionTemplate;
 
     @Override
     public List<KnowledgeBaseVO> listKnowledgeBases() {
@@ -65,6 +80,51 @@ public class KnowledgeBaseFacadeServiceImpl implements KnowledgeBaseFacadeServic
         agentMapper.removeAllowedKb(knowledgeBaseId);
         FileCleanup.afterCommit("knowledge base " + knowledgeBaseId,
                 () -> documentStorageService.deleteKnowledgeBaseFiles(knowledgeBaseId));
+    }
+
+    @Override
+    public ReEmbedVO reEmbed(UUID knowledgeBaseId) {
+        findExisting(knowledgeBaseId);
+        List<ChunkEntity> chunks = chunkMapper.listForEmbedding(knowledgeBaseId);
+        if (chunks.isEmpty()) {
+            return new ReEmbedVO(knowledgeBaseId.toString(), 0);
+        }
+        EmbeddingIdentity identity = embeddingIdentitySource.current();
+        EmbeddingInput input = EmbeddingInput.fromConfigName(identity.input());
+        // Every vector before any write, so a failed call leaves the knowledge base as it was.
+        List<float[]> embeddings = new ArrayList<>(chunks.size());
+        for (int from = 0; from < chunks.size(); from += EmbeddingService.MAX_TEXTS) {
+            List<String> texts = chunks.subList(from, Math.min(from + EmbeddingService.MAX_TEXTS, chunks.size())).stream()
+                    .map(chunk -> input.text(chunk.getTitle(), headingPath(chunk), chunk.getContent()))
+                    .toList();
+            embeddings.addAll(embeddingService.embed(texts));
+        }
+        Integer stored = transactionTemplate.execute(status -> {
+            // The upload's lock (ADR 037, 078): uploads and the knowledge base's deletion wait for this commit, and
+            // a knowledge base deleted during the embedding calls is found gone here.
+            if (knowledgeBaseMapper.selectByIdForUpdate(knowledgeBaseId) == null) {
+                throw notFound();
+            }
+            // Under the lock no chunk can be added; one added during the embedding calls was not embedded here, and
+            // recording the identity over it would mislabel its vector.
+            Set<UUID> embedded = chunks.stream().map(ChunkEntity::getId).collect(Collectors.toSet());
+            if (!embedded.containsAll(chunkMapper.listIds(knowledgeBaseId))) {
+                throw new BizException(409, "kbId: sections were added to this knowledge base during the re-embed; "
+                        + "re-embed it again");
+            }
+            int updated = 0;
+            for (int i = 0; i < chunks.size(); i++) {
+                // 0 for a chunk whose document was deleted during the embedding calls.
+                updated += chunkMapper.updateEmbedding(chunks.get(i).getId(), embeddings.get(i));
+            }
+            knowledgeBaseMapper.updateIdentity(knowledgeBaseId, identity);
+            return updated;
+        });
+        return new ReEmbedVO(knowledgeBaseId.toString(), stored == null ? 0 : stored);
+    }
+
+    private static List<String> headingPath(ChunkEntity chunk) {
+        return chunk.getHeadingPath() == null ? null : List.of(chunk.getHeadingPath());
     }
 
     private KnowledgeBaseEntity findExisting(UUID knowledgeBaseId) {

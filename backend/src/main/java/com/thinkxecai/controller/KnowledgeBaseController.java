@@ -4,6 +4,7 @@ import com.thinkxecai.common.ApiResponse;
 import com.thinkxecai.model.request.CreateKnowledgeBaseRequest;
 import com.thinkxecai.model.request.UpdateKnowledgeBaseRequest;
 import com.thinkxecai.model.vo.KnowledgeBaseVO;
+import com.thinkxecai.model.vo.ReEmbedVO;
 import com.thinkxecai.service.KnowledgeBaseFacadeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,12 @@ public class KnowledgeBaseController {
     public ApiResponse<KnowledgeBaseVO> updateKnowledgeBase(@PathVariable UUID knowledgeBaseId,
                                                             @Valid @RequestBody UpdateKnowledgeBaseRequest request) {
         return ApiResponse.success(knowledgeBaseFacadeService.updateKnowledgeBase(knowledgeBaseId, request));
+    }
+
+    /** Answers when every chunk is embedded again (ADR 081). */
+    @PostMapping("/{knowledgeBaseId}/re-embed")
+    public ApiResponse<ReEmbedVO> reEmbed(@PathVariable UUID knowledgeBaseId) {
+        return ApiResponse.success(knowledgeBaseFacadeService.reEmbed(knowledgeBaseId));
     }
 
     @DeleteMapping("/{knowledgeBaseId}")

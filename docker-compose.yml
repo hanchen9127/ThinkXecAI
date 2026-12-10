@@ -56,6 +56,8 @@ services:
       # The benchmark import (ADR 077) reads the release mounted below: /dataset when THINKXECAI_DATASET_PATH is
       # set, empty otherwise, so the import is refused by name as on the host.
       THINKXECAI_DATASET_PATH: ${THINKXECAI_DATASET_PATH:+/dataset}
+      # What is embedded for each section (ADR 081, 082); changing it needs a restart, not a rebuild.
+      THINKXECAI_EMBEDDING_INPUT: ${THINKXECAI_EMBEDDING_INPUT:-path-content}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

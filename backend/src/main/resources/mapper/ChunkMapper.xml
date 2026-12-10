@@ -23,6 +23,21 @@
         WHERE id = #{id}
     </select>
 
+    <select id="listForEmbedding" resultType="com.thinkxecai.model.entity.ChunkEntity">
+        SELECT id, title, content, heading_path
+        FROM chunk_bge_m3
+        WHERE kb_id = #{kbId}
+        ORDER BY id
+    </select>
+
+    <select id="listIds" resultType="java.util.UUID">
+        SELECT id FROM chunk_bge_m3 WHERE kb_id = #{kbId}
+    </select>
+
+    <update id="updateEmbedding">
+        UPDATE chunk_bge_m3 SET embedding = #{embedding}::vector WHERE id = #{id}
+    </update>
+
     <!-- Transaction-scoped; see ChunkMapper.enableStrictOrderScan. -->
     <update id="enableStrictOrderScan">
         SET LOCAL hnsw.iterative_scan = strict_order

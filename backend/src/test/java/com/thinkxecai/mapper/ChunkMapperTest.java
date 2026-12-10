@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
@@ -136,6 +137,71 @@ class ChunkMapperTest extends MapperTestSupport {
 
         assertThat(countRows("chunk_bge_m3", "doc_id = ?", doc)).isZero();
         assertThat(countRows("chunk_bge_m3", "doc_id = ?", otherDoc)).isEqualTo(1);
+    }
+
+    @Test
+    void listForEmbeddingReadsEachChunksTitlePathAndContentOfOneKnowledgeBaseOnly() {
+        UUID kb = insertKnowledgeBase("kb");
+        UUID doc = insertDocument(kb, "doc.md");
+        ChunkEntity withPath = ChunkEntity.builder()
+                .kbId(kb).docId(doc).title("Linux").content("Use the package.").embedding(unit(0))
+                .sectionNo(2).headingPath(new String[]{"Guide", "Linux"})
+                .build();
+        mapper.insert(withPath);
+        ChunkEntity withoutPath = insert(kb, doc, "Intro", "", unit(1));
+        UUID other = insertKnowledgeBase("other");
+        insert(other, insertDocument(other, "other.md"), "Elsewhere", "Not this one.", unit(2));
+
+        List<ChunkEntity> chunks = mapper.listForEmbedding(kb);
+
+        // PostgreSQL orders uuids by their bytes, as their text sorts; Java's compareTo uses signed longs.
+        assertThat(chunks).extracting(ChunkEntity::getId).containsExactlyElementsOf(
+                List.of(withPath.getId(), withoutPath.getId()).stream()
+                        .sorted(Comparator.comparing(UUID::toString)).toList());
+        assertThat(chunks).filteredOn(chunk -> chunk.getId().equals(withPath.getId())).singleElement()
+                .satisfies(chunk -> {
+                    assertThat(chunk.getTitle()).isEqualTo("Linux");
+                    assertThat(chunk.getContent()).isEqualTo("Use the package.");
+                    assertThat(chunk.getHeadingPath()).containsExactly("Guide", "Linux");
+                    assertThat(chunk.getEmbedding()).isNull();
+                });
+        assertThat(chunks).filteredOn(chunk -> chunk.getId().equals(withoutPath.getId())).singleElement()
+                .satisfies(chunk -> assertThat(chunk.getHeadingPath()).isNull());
+    }
+
+    @Test
+    void listIdsGivesEveryChunkOfOneKnowledgeBaseOnly() {
+        UUID kb = insertKnowledgeBase("kb");
+        UUID doc = insertDocument(kb, "doc.md");
+        ChunkEntity first = insert(kb, doc, "Install", "Run it.", unit(0));
+        ChunkEntity second = insert(kb, doc, "Usage", "Use it.", unit(1));
+        UUID other = insertKnowledgeBase("other");
+        insert(other, insertDocument(other, "other.md"), "Elsewhere", "Not this one.", unit(2));
+
+        assertThat(mapper.listIds(kb)).containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(mapper.listIds(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void updateEmbeddingChangesOnlyThatChunksVector() {
+        UUID kb = insertKnowledgeBase("kb");
+        UUID doc = insertDocument(kb, "doc.md");
+        ChunkEntity chunk = insert(kb, doc, "Refunds", "Refunds take 5 days.", unit(0));
+        ChunkEntity neighbour = insert(kb, doc, "Returns", "Within 30 days.", unit(1));
+
+        assertThat(mapper.updateEmbedding(chunk.getId(), unit(5))).isEqualTo(1);
+
+        ChunkEntity found = mapper.selectById(chunk.getId());
+        assertThat(found.getEmbedding()).containsExactly(unit(5));
+        assertThat(found.getTitle()).isEqualTo("Refunds");
+        assertThat(found.getContent()).isEqualTo("Refunds take 5 days.");
+        assertThat(found.getDocId()).isEqualTo(doc);
+        assertThat(mapper.selectById(neighbour.getId()).getEmbedding()).containsExactly(unit(1));
+    }
+
+    @Test
+    void updateEmbeddingOfAChunkNoLongerStoredUpdatesNothing() {
+        assertThat(mapper.updateEmbedding(UUID.randomUUID(), unit(0))).isZero();
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.thinkxecai.config;
 
 import com.thinkxecai.rag.embedding.EmbeddingIdentity;
+import com.thinkxecai.rag.embedding.EmbeddingProperties;
 import com.thinkxecai.rag.embedding.OllamaEmbeddingIdentitySource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -32,16 +33,19 @@ class OllamaEmbeddingExternalTest {
     @Value("${spring.ai.ollama.embedding.options.model}")
     private String model;
 
+    @Autowired
+    private EmbeddingProperties embeddingProperties;
+
     /** The real source, not the tests' fixed one: Ollama lists the configured model with a digest (ADR 078). */
     @Test
     void ollamaListsTheConfiguredModelWithADigest() {
-        EmbeddingIdentity identity = new OllamaEmbeddingIdentitySource(ollamaApi, model).current();
+        EmbeddingIdentity identity = new OllamaEmbeddingIdentitySource(ollamaApi, model, embeddingProperties).current();
 
         assertThat(identity.provider()).isEqualTo("ollama");
         assertThat(identity.model()).isEqualTo("bge-m3");
         assertThat(identity.digest()).isNotBlank();
         assertThat(identity.dimensions()).isEqualTo(1024);
-        assertThat(identity.input()).isEqualTo("title");
+        assertThat(identity.input()).isEqualTo(embeddingProperties.input());
     }
 
     @Test

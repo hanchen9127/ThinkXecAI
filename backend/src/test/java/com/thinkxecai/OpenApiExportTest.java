@@ -45,6 +45,7 @@ class OpenApiExportTest {
             Map.entry("/api/chat-messages/session/{sessionId}", List.of("get")),
             Map.entry("/api/knowledge-bases", List.of("get", "post")),
             Map.entry("/api/knowledge-bases/{knowledgeBaseId}", List.of("delete", "patch")),
+            Map.entry("/api/knowledge-bases/{knowledgeBaseId}/re-embed", List.of("post")),
             Map.entry("/api/documents", List.of("get", "post")),
             Map.entry("/api/documents/{documentId}", List.of("delete", "patch")),
             Map.entry("/api/documents/kb/{kbId}", List.of("get")),

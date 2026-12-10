@@ -16,6 +16,7 @@ import com.thinkxecai.model.vo.EvalRunVO;
 import com.thinkxecai.model.vo.EvalRunVO.Status;
 import com.thinkxecai.model.vo.KbChunkCountVO;
 import com.thinkxecai.rag.embedding.EmbeddingIdentity;
+import com.thinkxecai.rag.embedding.EmbeddingInput;
 import com.thinkxecai.service.impl.BackgroundWork;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -276,7 +277,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
     @Test
     void aKnowledgeBaseOfAnotherEmbeddingIdentityFailsTheRunAtItsFirstCase() {
         recordIdentity(kbB, new EmbeddingIdentity("ollama", "bge-m3", "sha256:older",
-                EmbeddingIdentity.DIMENSIONS, EmbeddingIdentity.TITLE));
+                EmbeddingIdentity.DIMENSIONS, EmbeddingInput.TITLE.configName()));
 
         EvalRunVO done = awaitFinished(service.startRun(request(List.of(1))));
 

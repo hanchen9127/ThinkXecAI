@@ -22,6 +22,18 @@ public interface ChunkMapper {
     ChunkEntity selectById(@Param("id") UUID id);
 
     /**
+     * Every chunk of the knowledge base with what its embedding is made from (id, title, heading path, content),
+     * without the embedding, ordered by id: what a re-embed reads (ADR 081).
+     */
+    List<ChunkEntity> listForEmbedding(@Param("kbId") UUID kbId);
+
+    /** The ids of every chunk of the knowledge base, in no particular order. */
+    List<UUID> listIds(@Param("kbId") UUID kbId);
+
+    /** Replaces one chunk's embedding, nothing else. Returns 0 when the chunk is no longer stored. */
+    int updateEmbedding(@Param("id") UUID id, @Param("embedding") float[] embedding);
+
+    /**
      * Makes filtered HNSW searches in the current transaction keep scanning until {@code limit} rows
      * pass the {@code kb_id} (and {@code doc_id}) filter. Without it the index returns about {@code hnsw.ef_search} (40)
      * nearest rows across all knowledge bases and filters afterwards, so a small knowledge base can

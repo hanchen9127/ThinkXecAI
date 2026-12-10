@@ -14,7 +14,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Embedding of upload titles; searching is tested in NaiveRetrievalTest. */
+/** Embedding of sections for uploads and re-embeds; searching is tested in NaiveRetrievalTest. */
 class EmbeddingServiceTest extends ServiceTestSupport {
 
     @Autowired
@@ -46,6 +46,18 @@ class EmbeddingServiceTest extends ServiceTestSupport {
         assertThatThrownBy(() -> embeddingService.embed(List.of("a", "b")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The embedding model returned a vector of 768 numbers; expected 1024");
+    }
+
+    @Test
+    void anotherNumberOfVectorsThanTextsFailsTheEmbedding() {
+        when(embeddingModel.embed(List.of("a", "b"))).thenReturn(List.of(new float[1024]));
+        assertThatThrownBy(() -> embeddingService.embed(List.of("a", "b")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The embedding model returned 1 vectors for 2 texts");
+
+        when(embeddingModel.embed(List.of("a"))).thenReturn(List.of(new float[1024], new float[1024]));
+        assertThatThrownBy(() -> embeddingService.embed(List.of("a")))
+                .hasMessage("The embedding model returned 2 vectors for 1 texts");
     }
 
 }

@@ -12,14 +12,12 @@ import java.util.Objects;
  * @param model      the configured model name, as in the configuration
  * @param digest     the model's digest as the service lists it, so a model pulled again with new weights differs
  * @param dimensions the numbers in each vector
- * @param input      what is embedded for a chunk, {@code title}
+ * @param input      what is embedded for a chunk, an {@link EmbeddingInput}'s configured name
  */
 public record EmbeddingIdentity(String provider, String model, String digest, int dimensions, String input) {
 
     /** The size {@code chunk_bge_m3.embedding VECTOR(1024)} holds. */
     public static final int DIMENSIONS = 1024;
-    /** A chunk is embedded from its section title alone, as in version 1. */
-    public static final String TITLE = "title";
 
     /**
      * Each part in which {@code recorded} differs from this (current) identity, with both values, for the log;
