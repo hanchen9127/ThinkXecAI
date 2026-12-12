@@ -13,7 +13,7 @@ strategies against the benchmark's evidence, an Evaluation section in the UI imp
 shows the results case by case, a setting chooses what is embedded for each section, and a knowledge
 base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
 decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
-decisions are ADR 068–083 in [docs/adr/](docs/adr/README.md).
+decisions are ADR 068–084 in [docs/adr/](docs/adr/README.md).
 
 ### Database
 
@@ -38,10 +38,11 @@ decisions are ADR 068–083 in [docs/adr/](docs/adr/README.md).
 - `V10` adds evaluation runs and their per-case results (ADR 079); an existing database gains them empty.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval will use (ADR 084). Compose preloads
-  the image's libraries on the command line, so a volume from the earlier image can load `pg_search`.
+  the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
+  turns off the image's automatic tuning, so new and existing volumes run with the same settings.
   `pg_search` is licensed AGPL-3.0 and runs unmodified in its own container. **An upgrade step:** an
   existing volume is reused, but its databases log a collation version mismatch on every connection until
-  each is reindexed and its collation version refreshed once, as described in
+  their indexes on text are rebuilt and their collation version refreshed once, as described in
   [backend/CONFIGURATION.md](backend/CONFIGURATION.md#moving-an-existing-volume-to-the-paradedb-image).
   Data and search results are unchanged; the volume cannot go back to the earlier image afterwards.
 
@@ -215,7 +216,7 @@ decisions are ADR 068–083 in [docs/adr/](docs/adr/README.md).
 
 ### Quality
 
-- 1165 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1167 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

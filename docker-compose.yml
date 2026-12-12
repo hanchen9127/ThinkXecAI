@@ -12,6 +12,9 @@ services:
       POSTGRES_DB: thinkxecai
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${THINKXECAI_DB_PASSWORD}
+      # The image would size memory and workers to the machine on a new volume only; off, so new and
+      # existing volumes run with the same PostgreSQL defaults (ADR 084).
+      PDB_TUNE: "false"
     ports:
       # Loopback only: the superuser login must not be reachable from other machines.
       - "127.0.0.1:5433:5432"

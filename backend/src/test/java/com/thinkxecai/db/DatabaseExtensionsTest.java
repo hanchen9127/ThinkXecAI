@@ -51,6 +51,18 @@ class DatabaseExtensionsTest {
         assertThat(libraries).contains("pg_search");
     }
 
+    /**
+     * A new volume also preloads pg_search from the configuration file the image writes, so only the source
+     * shows that the Compose command sets it, which a volume from the earlier image depends on.
+     */
+    @Test
+    void thePreloadComesFromTheCommandLine() {
+        String source = jdbcTemplate.queryForObject(
+                "SELECT source FROM pg_settings WHERE name = 'shared_preload_libraries'", String.class);
+
+        assertThat(source).isEqualTo("command line");
+    }
+
     private String availableVersion(String extension) {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT default_version FROM pg_available_extensions WHERE name = ?", String.class, extension);

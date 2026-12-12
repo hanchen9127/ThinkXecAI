@@ -209,25 +209,30 @@ class FilteredRetrievalTest extends ServiceTestSupport {
     }
 
     /**
-     * 200 chunks of a rule document right next to the query, and 3 of a guide document farther away, in one
-     * knowledge base (as NaiveRetrievalTest's crowded neighbourhood, at a query point of its own). Returns the guide
+     * 200 chunks of a rule document right next to the query (within 0.2), and 3 of a guide document farther away
+     * (about 0.76), in one knowledge base (as NaiveRetrievalTest's crowded neighbourhood). Returns the guide
      * document; its chunks are "guide 1" < "guide 2" < "guide 3" by distance to the query.
+     * <p>
+     * The query points along a negative axis. Rows other tests insert are rolled back but stay in the HNSW index
+     * until VACUUM, and dead rows between the rule and the guide chunks can end the strict-order scan before it
+     * reaches the guides. Other tests' vectors have no negative entries, so every one of them is at least 1 from
+     * this query, farther than the guides, whatever those tests leave behind.
      */
     private UUID insertCrowdedDocuments() {
         when(embeddingModel.embed(QUERY)).thenReturn(crowdedQuery());
         UUID rule = insertDocument(kb, "rule.md", "{\"doc_type\": \"rule\"}");
         for (int i = 1; i <= 200; i++) {
-            insertChunk(kb, rule, "rule " + i, vector(30, 1f, 31, i / 1000f));
+            insertChunk(kb, rule, "rule " + i, vector(30, -1f, 31, i / 1000f));
         }
         UUID guide = insertDocument(kb, "guide.md", "{\"doc_type\": \"guide\"}");
         for (int i = 1; i <= 3; i++) {
-            insertChunk(kb, guide, "guide " + i, vector(31, 1f, 32, i / 1000f));
+            insertChunk(kb, guide, "guide " + i, vector(30, -0.7f, 32, 0.7f, 33, i / 1000f));
         }
         return guide;
     }
 
     private static float[] crowdedQuery() {
-        return vector(30, 1f);
+        return vector(30, -1f);
     }
 
     /** As NaiveRetrievalTest: with sorting disabled the only way to return rows by distance is the HNSW index. */

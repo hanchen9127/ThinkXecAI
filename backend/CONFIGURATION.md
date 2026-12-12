@@ -146,27 +146,6 @@ project uses neither.
 
 `pg_search` is licensed AGPL-3.0. It runs unmodified, in its own container; the project's code is MIT.
 
-### Moving an existing volume to the ParadeDB image
-
-Volumes created before ADR 084 (with `pgvector/pgvector:0.8.6-pg18`) are reused as they are: the
-PostgreSQL major version is the same. The new image is built on a newer Debian, whose C library sorts text
-by a newer collation version, so PostgreSQL logs `database "…" has a collation version mismatch` on every
-connection until each database is reindexed and its collation version refreshed. Do it once, after the first
-start on the new image (it takes seconds on a local database):
-
-```bash
-docker compose up -d --wait postgres
-for db in thinkxecai postgres template1; do
-  docker compose exec postgres psql -U postgres -d "$db" \
-    -c "REINDEX DATABASE $db;" -c "ALTER DATABASE $db REFRESH COLLATION VERSION;"
-done
-```
-
-Each database answers `NOTICE: changing version from 2.36 to 2.41`. Your data, and what a search returns,
-are unchanged. The step cannot be undone: after it, the volume cannot go back to the earlier image. Take a
-backup first if you want a way back (`docker compose exec postgres pg_dump -U postgres -Fc -f
-/tmp/thinkxecai.dump thinkxecai`, then `docker compose cp postgres:/tmp/thinkxecai.dump .`).
-
 The backend applies its schema migrations with Flyway when it starts, before it serves requests (ADR 068).
 They live in `src/main/resources/db/migration/`: `V1` is the core schema with the vector index, `V2` and
 `V3` the sample e-commerce data used by the database query tool, and every later schema change is a new
@@ -185,6 +164,44 @@ To start over (this deletes all data):
 docker compose down -v
 docker compose up -d --wait
 ```
+
+### Moving an existing volume to the ParadeDB image
+
+Volumes created before ADR 084 (with `pgvector/pgvector:0.8.6-pg18`) are reused as they are: the
+PostgreSQL major version is the same. The new image is built on a newer Debian, whose C library sorts text
+by a newer collation version, so PostgreSQL logs `database "…" has a collation version mismatch` on every
+connection until the indexes that sort text are rebuilt and each database's collation version is refreshed.
+Do it once, after the first start on the new image:
+
+1. Take a backup if you want a way back; the step cannot be undone, and afterwards the volume cannot go
+   back to the earlier image:
+   `docker compose exec -T postgres pg_dump -U postgres -Fc thinkxecai > thinkxecai.dump`.
+2. Stop the backend, so nothing waits on the rebuilt indexes: `docker compose stop backend` (if it runs in
+   Docker), or stop it where it runs.
+3. Rebuild the indexes on text in each database and refresh its collation version:
+
+   ```bash
+   docker compose up -d --wait postgres
+   for db in thinkxecai postgres template1; do
+     docker compose exec -T postgres psql -U postgres -d "$db" <<'SQL'
+   SELECT format('REINDEX INDEX %s', i.indexrelid::regclass)
+   FROM pg_index i
+   WHERE EXISTS (SELECT 1 FROM unnest(i.indcollation::oid[]) AS c(oid)
+                 JOIN pg_collation coll ON coll.oid = c.oid
+                 WHERE coll.oid = 100 OR (coll.collprovider = 'c' AND coll.collname NOT IN ('C', 'POSIX')))
+   \gexec
+   SELECT format('ALTER DATABASE %I REFRESH COLLATION VERSION', current_database())
+   \gexec
+   SQL
+   done
+   ```
+
+4. Start the backend again.
+
+Each database answers `NOTICE: changing version from 2.36 to 2.41` (`version has not changed` if the step
+is run again, which is harmless). Only indexes on text columns that sort by the operating system's rules are
+rebuilt, which takes seconds; the vector index does not depend on them and is left as it is, so your data and
+what a search returns are unchanged.
 
 ## Network access
 
