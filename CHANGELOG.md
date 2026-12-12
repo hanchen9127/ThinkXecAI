@@ -11,7 +11,8 @@ imported as knowledge bases and evaluation cases, each knowledge base records wh
 its vectors, so a search never compares vectors of two models, retrieval-only runs score the
 strategies against the benchmark's evidence, an Evaluation section in the UI imports, runs, and
 shows the results case by case, a setting chooses what is embedded for each section, and a knowledge
-base can be embedded again in place. The decisions are ADR 068–082 in
+base can be embedded again in place, and the Naive baseline on the test split is recorded. The data
+tools planned for Agentic mode stay out of the fixed-pipeline modes. The decisions are ADR 068–083 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -130,6 +131,13 @@ base can be embedded again in place. The decisions are ADR 068–082 in
   second import of a completed release adds nothing. One import runs at a time, one backend runs imports
   per database, and a release id already imported from a different manifest is refused with `409`.
 - A CI check fails a pull request whose code, database, or ADR files contain a benchmark id.
+- The Naive baseline on the test split is recorded in
+  [docs/evaluation/naive-baseline.md](docs/evaluation/naive-baseline.md): 240 cases, retrieval only,
+  overall and by question type at k 3, 5, and 10 (recall at 10: 0.387; MRR at 10: 0.267). Later
+  strategies are compared against it.
+- Data tool packs, planned for Agentic mode, are not offered in Naive or Hybrid, which stay
+  document-retrieval baselines; packs listed on an agent in those modes are kept and offered again in
+  Agentic (ADR 083).
 - `POST /api/eval/runs` starts a retrieval-only evaluation run over a dataset's cases, chosen by question
   type, split, and difficulty, with one or more strategies and k values (ADR 079). Each case's question
   is retrieved once per strategy, at the largest k, over every knowledge base of the dataset, with no
