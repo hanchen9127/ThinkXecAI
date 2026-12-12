@@ -15,7 +15,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** BM25 keyword search over the index of V11, split by the ICU tokenizer (ADR 085). */
 class ChunkKeywordSearchTest extends MapperTestSupport {
 
-
     @Autowired
     private ChunkMapper mapper;
 

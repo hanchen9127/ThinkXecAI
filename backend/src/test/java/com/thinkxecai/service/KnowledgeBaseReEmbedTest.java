@@ -97,8 +97,8 @@ class KnowledgeBaseReEmbedTest extends ServiceTestSupport {
         recordIdentity(kb, TITLE);
         ChunkEntity refund = insertChunk(kb, insertDocument(kb, "guide.md"), "退款说明", "退款失败时请检查订单状态", null);
 
-        knowledgeBaseFacadeService.reEmbed(kb);
-
+        assertThat(knowledgeBaseFacadeService.reEmbed(kb)).isEqualTo(new ReEmbedVO(kb.toString(), 1));
+        assertStored(refund, "退款说明\n\n退款失败时请检查订单状态");
         assertThat(keywordRetriever.candidates("退款", List.of(kb), MetadataFilter.NONE, 10))
                 .extracting(RetrievedChunk::chunkId).containsExactly(refund.getId());
     }
