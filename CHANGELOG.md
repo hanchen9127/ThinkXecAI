@@ -11,9 +11,9 @@ imported as knowledge bases and evaluation cases, each knowledge base records wh
 its vectors, so a search never compares vectors of two models, retrieval-only runs score the
 strategies against the benchmark's evidence, an Evaluation section in the UI imports, runs, and
 shows the results case by case, a setting chooses what is embedded for each section, and a knowledge
-base can be embedded again in place. The Naive baseline on the test split is recorded, and the data
-tools planned for Agentic mode are decided to stay out of the fixed-pipeline modes. The decisions are ADR 068–083 in
-[docs/adr/](docs/adr/README.md).
+base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
+decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
+decisions are ADR 068–083 in [docs/adr/](docs/adr/README.md).
 
 ### Database
 

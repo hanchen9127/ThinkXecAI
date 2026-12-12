@@ -14,9 +14,8 @@ before it were made on the dev split only, so the test split was not seen by any
 - **Cases:** the test split, 240 cases; 239 measured. One simple-retrieval case has no evidence aligned to a
   section, so it is retrieved but not scored; the tables count measured cases only.
 - **Run:** retrieval only, with no model answer, so repeating it on the same embeddings gives the same
-  figures. Each case is
-  retrieved once at k 10 and scored at k 3, 5, and 10. Each figure is the mean over the
-  measured cases, as the report stores it (4 decimals).
+  figures. Each case is retrieved once at k 10 and scored at k 3, 5, and 10. Each figure is the mean over
+  the measured cases, as the report stores it (4 decimals).
 - **What counts as found:** a case's relevant sections are those its document evidence aligned to; another
   section of the same document is a miss. Only document evidence is scored: evidence that points at
   records is not part of a retrieval-only run.
@@ -72,7 +71,7 @@ before it were made on the dev split only, so the test split was not seen by any
   multi-document, temporal, and tool-use diagnostic questions put their first relevant section higher than
   simple retrieval does, at every k.
 - These figures describe document search only. Record evidence is not scored here, so they say nothing about
-  record access; that is measured with Agentic mode (ADR 083).
+  record access; it is measured once Agentic mode and answer evaluation exist (ADR 083).
 - The test figures are higher than the dev figures in ADR 082 (recall at 10: 0.3870 against 0.299). The test
   split has about four times as many measured cases (239 against 60). The gap is not explained here: the two
   splits can differ by chance and in their mix of question types.

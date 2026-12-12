@@ -37,7 +37,8 @@ For the first option, two ways to treat packs listed on an agent in a fixed-pipe
 2. **Listed packs are kept but not offered.** An agent in Naive or Hybrid mode keeps its `allowedToolPacks`;
    the runtime registers none of their tools. Switching the agent back to Agentic offers them again, with no
    change to the list. The agent form shows the packs as unused in a fixed-pipeline mode. Refusing them
-   instead would make every switch to a fixed-pipeline mode clear the list, and every switch back type it again.
+   instead would clear the list at every switch to a fixed-pipeline mode, and it would have to be typed again
+   at every switch back.
 
 ## Trade-offs
 
