@@ -66,9 +66,10 @@ Measured on the 0.27.2 image before choosing (throwaway containers, 2026-12-12):
    directory is reused. After the first start on the new image, with the backend stopped, each database (the
    project's, `postgres`, and `template1`) has its indexes on text rebuilt and its collation version refreshed
    (`ALTER DATABASE … REFRESH COLLATION VERSION`). Only indexes whose keys sort by the operating system's rules
-   are rebuilt: the vector index does not depend on them, and rebuilding it would give a new random graph and
-   could change what an approximate search returns. The step is documented with the database settings and in
-   the upgrade notes.
+   are rebuilt, and every partial index, since its condition may compare text: the vector index does not depend
+   on them, and rebuilding it would give a new random graph and could change what an approximate search
+   returns. The step stops at the first failed rebuild, before the version is refreshed, so the warning stays
+   until it succeeds. It is documented with the database settings and in the upgrade notes.
 6. **No migration creates `pg_search` in this change.** The migration that first needs it, for the keyword
    index, creates it with `IF NOT EXISTS`, so new and moved volumes end the same.
 
