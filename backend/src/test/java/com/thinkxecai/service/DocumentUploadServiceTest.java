@@ -1,13 +1,13 @@
 package com.thinkxecai.service;
 
-import com.thinkxecai.rag.retrieval.KeywordRetriever;
-import com.thinkxecai.rag.retrieval.MetadataFilter;
-import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.vo.DocumentVO;
+import com.thinkxecai.rag.retrieval.KeywordRetriever;
+import com.thinkxecai.rag.retrieval.MetadataFilter;
+import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -478,9 +478,7 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
     @Test
     void anUploadedDocumentIsFoundByKeywordsAtOnceAndNotOnceDeleted() {
         UUID kb = insertKnowledgeBase("kb");
-        float[] awayFromEveryQuery = new float[1024];
-        java.util.Arrays.fill(awayFromEveryQuery, -1f / 32);
-        when(embeddingModel.embed(List.of("退款说明"))).thenReturn(List.of(awayFromEveryQuery));
+        when(embeddingModel.embed(List.of("退款说明"))).thenReturn(List.of(AWAY_FROM_EVERY_QUERY));
 
         DocumentVO document = documentFacadeService.uploadDocument(kb, "refunds.md",
                 bytes("# 退款说明\n退款失败时请检查订单状态\n"));

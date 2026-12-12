@@ -5,7 +5,6 @@ import com.thinkxecai.mapper.DocumentMapper;
 import com.thinkxecai.model.entity.ChunkMatchEntity;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,24 +36,11 @@ public class KeywordRetriever implements Retriever {
         }
         UUID[] kbIdArray = kbIds.toArray(UUID[]::new);
         // Null: no filter, every document of the knowledge bases.
-        UUID[] docIds = filter.isEmpty() ? null : matchingDocuments(kbIdArray, filter);
+        UUID[] docIds = Candidates.documentsMeeting(documentMapper, kbIdArray, filter);
         if (docIds != null && docIds.length == 0) {
             return List.of();
         }
         List<ChunkMatchEntity> rows = chunkMapper.searchKeywords(kbIdArray, docIds, query, limit);
-        List<RetrievedChunk> ranked = new ArrayList<>(rows.size());
-        for (ChunkMatchEntity row : rows) {
-            int rank = ranked.size() + 1;
-            ranked.add(new RetrievedChunk(row.getId(), row.getDocId(), row.getKbId(), row.getTitle(),
-                    row.getContent() == null ? "" : row.getContent(), row.getDocumentName(), row.getKbName(),
-                    rank, Provenance.keyword(rank)));
-        }
-        return ranked;
-    }
-
-    private UUID[] matchingDocuments(UUID[] kbIds, MetadataFilter filter) {
-        return documentMapper.selectIdsByFilter(kbIds, filter.effectiveAt(), filter.apiVersion(),
-                filter.docTypes().toArray(String[]::new), filter.errorCodes().toArray(String[]::new))
-                .toArray(UUID[]::new);
+        return Candidates.ranked(rows, Provenance::keyword);
     }
 }

@@ -13,7 +13,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.time.LocalDate;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,16 +30,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
  */
 class KeywordRetrieverTest extends ServiceTestSupport {
 
-    private static final int DIMENSIONS = 1024;
     private static final String QUERY = "退款";
     private static final LocalDate DATE = LocalDate.of(2026, 3, 1);
-
-    /**
-     * Farther than any orthogonal vector from every query with no negative entry, so these rows, rolled back but
-     * kept in the vector index until a vacuum, never come before the rows a vector test wants (as in
-     * ChunkKeywordSearchTest).
-     */
-    private static final float[] AWAY_FROM_EVERY_QUERY = awayFromEveryQuery();
 
     @Autowired
     private KeywordRetriever keyword;
@@ -75,6 +66,16 @@ class KeywordRetrieverTest extends ServiceTestSupport {
                         new Provenance(null, 1, null, null)),
                 new RetrievedChunk(fewer.getId(), doc, kb, "一个", "退款", "guide.md", "kb", 2,
                         new Provenance(null, 2, null, null)));
+    }
+
+    @Test
+    void atMostKSectionsAreReturned() {
+        UUID doc = insertDocument(kb, "guide.md", null);
+        for (int i = 1; i <= 5; i++) {
+            insertChunk(kb, doc, "第" + i, "退款");
+        }
+
+        assertThat(keyword.candidates(QUERY, List.of(kb), MetadataFilter.NONE, 3)).hasSize(3);
     }
 
     @Test
@@ -260,11 +261,5 @@ class KeywordRetrieverTest extends ServiceTestSupport {
                 .kbId(kbId).docId(docId).title(title).content(content).embedding(AWAY_FROM_EVERY_QUERY).build();
         chunkMapper.insert(chunk);
         return chunk;
-    }
-
-    private static float[] awayFromEveryQuery() {
-        float[] embedding = new float[DIMENSIONS];
-        Arrays.fill(embedding, -1f / 32);
-        return embedding;
     }
 }

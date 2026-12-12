@@ -7,6 +7,9 @@ import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.vo.ReEmbedVO;
 import com.thinkxecai.rag.embedding.EmbeddingIdentity;
 import com.thinkxecai.rag.embedding.EmbeddingIdentitySource;
+import com.thinkxecai.rag.retrieval.KeywordRetriever;
+import com.thinkxecai.rag.retrieval.MetadataFilter;
+import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -54,6 +57,9 @@ class KnowledgeBaseReEmbedTest extends ServiceTestSupport {
     @Autowired
     private KnowledgeBaseMapper knowledgeBaseMapper;
 
+    @Autowired
+    private KeywordRetriever keywordRetriever;
+
     @MockitoBean
     private EmbeddingModel embeddingModel;
 
@@ -82,6 +88,19 @@ class KnowledgeBaseReEmbedTest extends ServiceTestSupport {
             }
             return vectors;
         });
+    }
+
+    // Scenario: The keyword index follows the sections (a section re-embedded in place is found once, by its id)
+    @Test
+    void aReEmbeddedSectionIsFoundByKeywordsOnce() {
+        UUID kb = insertKnowledgeBase("kb");
+        recordIdentity(kb, TITLE);
+        ChunkEntity refund = insertChunk(kb, insertDocument(kb, "guide.md"), "退款说明", "退款失败时请检查订单状态", null);
+
+        knowledgeBaseFacadeService.reEmbed(kb);
+
+        assertThat(keywordRetriever.candidates("退款", List.of(kb), MetadataFilter.NONE, 10))
+                .extracting(RetrievedChunk::chunkId).containsExactly(refund.getId());
     }
 
     // Scenario: Another input, the same chunks

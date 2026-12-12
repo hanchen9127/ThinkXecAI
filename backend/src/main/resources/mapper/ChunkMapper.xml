@@ -70,7 +70,10 @@
     </select>
 
     <!-- BM25 over the index chunk_bge_m3_bm25 (V11). pdb.score needs the ParadeDB scan of this table, which the
-         ||| operator on a bound parameter gives; the outer query only adds names and keeps the order. -->
+         ||| operator on a bound parameter gives; the outer query only adds names and keeps the order.
+         The score orders the results of one call and nothing else: it adds 1.0 for each filter clause the index
+         evaluates (kb_id, doc_id), and its BM25 statistics cover the whole table, every knowledge base and rows
+         not yet vacuumed, so the same section's score changes with other data (ADR 085). It is not returned. -->
     <select id="searchKeywords" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
         SELECT matched.id, matched.kb_id, matched.doc_id, matched.title, matched.content,
                d.name AS document_name, kb.name AS kb_name

@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -16,15 +15,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** BM25 keyword search over the index of V11, split by the ICU tokenizer (ADR 085). */
 class ChunkKeywordSearchTest extends MapperTestSupport {
 
-    private static final int DIMENSIONS = 1024;
-
-    /**
-     * Keyword search ignores embeddings, but these rows still enter the vector index, and rolled-back rows stay
-     * there until a vacuum, counting toward the scan budget of the vector tests' filtered searches. A unit vector
-     * of -1/32 in every dimension is farther from every query with no negative entry than any vector orthogonal to
-     * it (squared distance at least 2 + 2/32), so these rows are never scanned before the rows those tests want.
-     */
-    private static final float[] AWAY_FROM_EVERY_QUERY = awayFromEveryQuery();
 
     @Autowired
     private ChunkMapper mapper;
@@ -38,6 +28,18 @@ class ChunkKeywordSearchTest extends MapperTestSupport {
         insert(kb, doc, "其他", "发货时间为两天");
 
         assertThat(titles(search(kb, "退款", 10))).containsExactly("说明");
+    }
+
+    // Scenario: A Chinese word inside a longer phrase is found (and split into words, not characters: 款式 shares a
+    // character with 退款 but not the word)
+    @Test
+    void aWordIsNotMatchedByOneOfItsCharacters() {
+        UUID kb = insertKnowledgeBase("kb");
+        UUID doc = insertDocument(kb, "doc.md");
+        insert(kb, doc, "说明", "这件衣服的款式很好");
+        insert(kb, doc, "款式介绍", "颜色和尺码");
+
+        assertThat(search(kb, "退款", 10)).isEmpty();
     }
 
     // Scenario: Sections with more of the query's terms rank first
@@ -77,6 +79,26 @@ class ChunkKeywordSearchTest extends MapperTestSupport {
         insert(kb, insertDocument(kb, "doc.md"), "codes", "返回 ERR_4012");
 
         assertThat(search(kb, "4012", 10)).isEmpty();
+    }
+
+    // Scenario: English terms and codes match whatever their case (words joined by a dot stay whole)
+    @Test
+    void aVersionJoinedByADotIsOneTerm() {
+        UUID kb = insertKnowledgeBase("kb");
+        insert(kb, insertDocument(kb, "doc.md"), "versions", "请调用 v2.3 的接口");
+
+        assertThat(titles(search(kb, "V2.3", 10))).containsExactly("versions");
+        assertThat(search(kb, "v2", 10)).isEmpty();
+    }
+
+    // A hyphen splits a code: part of a code joined by a hyphen matches it (ADR 085)
+    @Test
+    void aCodeJoinedByAHyphenIsSplitIntoItsParts() {
+        UUID kb = insertKnowledgeBase("kb");
+        insert(kb, insertDocument(kb, "doc.md"), "codes", "返回 E-1001");
+
+        assertThat(titles(search(kb, "1001", 10))).containsExactly("codes");
+        assertThat(titles(search(kb, "e-1001", 10))).containsExactly("codes");
     }
 
     // Scenario: Query syntax is plain text
@@ -284,11 +306,5 @@ class ChunkKeywordSearchTest extends MapperTestSupport {
                 .kbId(kbId).docId(docId).title(title).content(content).embedding(AWAY_FROM_EVERY_QUERY).build();
         mapper.insert(chunk);
         return chunk;
-    }
-
-    private static float[] awayFromEveryQuery() {
-        float[] embedding = new float[DIMENSIONS];
-        Arrays.fill(embedding, -1f / 32);
-        return embedding;
     }
 }
