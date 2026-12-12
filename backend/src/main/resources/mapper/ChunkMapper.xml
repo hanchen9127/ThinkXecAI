@@ -69,6 +69,30 @@
         ORDER BY nearest.distance, nearest.id
     </select>
 
+    <!-- BM25 over the index chunk_bge_m3_bm25 (V11). pdb.score needs the ParadeDB scan of this table, which the
+         ||| operator on a bound parameter gives; the outer query only adds names and keeps the order.
+         The score orders the results of one call and nothing else: it adds 1.0 for each filter clause the index
+         evaluates (kb_id, doc_id), and its BM25 statistics cover the whole table, every knowledge base and rows
+         not yet vacuumed, so the same section's score changes with other data (ADR 085). It is not returned. -->
+    <select id="searchKeywords" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
+        SELECT matched.id, matched.kb_id, matched.doc_id, matched.title, matched.content,
+               d.name AS document_name, kb.name AS kb_name
+        FROM (
+            SELECT id, kb_id, doc_id, title, content, pdb.score(id) AS score
+            FROM chunk_bge_m3
+            WHERE (title ||| #{query} OR content ||| #{query})
+              AND kb_id = ANY(#{kbIds})
+            <if test="docIds != null">
+                AND doc_id = ANY(#{docIds})
+            </if>
+            ORDER BY pdb.score(id) DESC, id
+            LIMIT #{limit}
+        ) matched
+        JOIN document d ON d.id = matched.doc_id
+        JOIN knowledge_base kb ON kb.id = matched.kb_id
+        ORDER BY matched.score DESC, matched.id
+    </select>
+
     <!-- The same doc_id expression as the unique index document_kb_doc_id (V6). -->
     <select id="selectIdsByDocIdAndTitle" resultType="java.util.UUID">
         SELECT c.id

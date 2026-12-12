@@ -160,6 +160,12 @@ script. An applied script is never edited; a changed one stops startup.
 - If a migration fails, or a script's name cannot be read, the backend does not start, and its log names
   the script.
 
+`V11` installs `pg_search` if it is missing and builds the BM25 keyword index over every section's title
+and text, split by the ICU tokenizer (ADR 085). PostgreSQL keeps the index up to date on every upload,
+re-embedding and deletion; nothing has to be run by hand. On an existing database it is built from the
+sections already stored. A database where `pg_search` cannot be installed (another image, or a server that
+does not preload it) stops startup in `V11`, and the log shows the extension's own error.
+
 To start over (this deletes all data):
 
 ```bash

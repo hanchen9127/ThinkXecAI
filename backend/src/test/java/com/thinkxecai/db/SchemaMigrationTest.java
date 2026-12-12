@@ -174,6 +174,7 @@ class SchemaMigrationTest {
                 "SELECT name FROM knowledge_base WHERE id = ?", String.class, knowledgeBase)).isEqualTo("kept");
         assertThat(throwawayJdbc.queryForObject(
                 "SELECT agent_id FROM chat_session WHERE id = ?", UUID.class, session)).isEqualTo(agent);
+        assertTheKeywordIndexIsTheSame();
     }
 
     // Scenario: An agent from before the change (ADR 071)
@@ -278,6 +279,43 @@ class SchemaMigrationTest {
         assertThat(throwawayJdbc.queryForObject(
                 "SELECT content FROM chunk_bge_m3 WHERE id = ? AND doc_id = ?", String.class, chunk, document))
                 .isEqualTo("kept");
+    }
+
+    // Scenario: A new database gets the index (ADR 085)
+    @Test
+    void theMigrationsCreateTheKeywordIndexOnTheIcuTokenizer() {
+        flyway().migrate();
+
+        assertThat(throwawayJdbc.queryForObject(
+                "SELECT count(*) FROM pg_extension WHERE extname = 'pg_search'", Long.class)).isOne();
+        assertThat(throwawayJdbc.queryForObject("""
+                SELECT am.amname FROM pg_class i JOIN pg_am am ON am.oid = i.relam
+                WHERE i.relname = 'chunk_bge_m3_bm25'""", String.class)).isEqualTo("bm25");
+        assertTheKeywordIndexIsTheSame();
+    }
+
+    // Scenario: A database without the extension gets it (a volume moved from the previous image, ADR 084)
+    @Test
+    void aDatabaseWithoutPgSearchGetsItAndItsStoredSectionsAreFound() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("10").load().migrate();
+        throwawayJdbc.execute("DROP EXTENSION IF EXISTS pg_search CASCADE");
+        UUID knowledgeBase = throwawayJdbc.queryForObject(
+                "INSERT INTO knowledge_base (name) VALUES ('kept') RETURNING id", UUID.class);
+        UUID document = throwawayJdbc.queryForObject(
+                "INSERT INTO document (kb_id, name) VALUES (?, 'guide.md') RETURNING id", UUID.class, knowledgeBase);
+        UUID chunk = throwawayJdbc.queryForObject(
+                "INSERT INTO chunk_bge_m3 (kb_id, doc_id, title, content, embedding) "
+                        + "VALUES (?, ?, '说明', '退款失败时请检查订单状态', ?::vector) RETURNING id",
+                UUID.class, knowledgeBase, document, unitVector(0));
+
+        flyway().migrate();
+
+        assertThat(throwawayJdbc.queryForObject(
+                "SELECT count(*) FROM pg_extension WHERE extname = 'pg_search'", Long.class)).isOne();
+        assertThat(throwawayJdbc.queryForList(
+                "SELECT id FROM chunk_bge_m3 WHERE content ||| ? AND kb_id = ?", UUID.class, "退款", knowledgeBase))
+                .containsExactly(chunk);
+        assertTheKeywordIndexIsTheSame();
     }
 
     // A database with an imported dataset gains empty run tables and keeps its datasets and cases (ADR 079)
@@ -427,6 +465,13 @@ class SchemaMigrationTest {
                 .isInstanceOf(FlywayException.class)
                 .hasMessageContaining("disabled");
         assertThat(tableExists("agent")).isTrue();
+    }
+
+    /** Every path to the latest version ends with this one BM25 index (V11, ADR 085). */
+    private void assertTheKeywordIndexIsTheSame() {
+        assertThat(throwawayJdbc.queryForObject("SELECT pg_get_indexdef('chunk_bge_m3_bm25'::regclass)", String.class))
+                .isEqualTo("CREATE INDEX chunk_bge_m3_bm25 ON public.chunk_bge_m3 USING bm25 "
+                        + "(id, kb_id, doc_id, ((title)::pdb.icu), ((content)::pdb.icu))");
     }
 
     /** The application's Flyway settings, pointed at the throwaway database, with any extra script locations. */

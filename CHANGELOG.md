@@ -13,7 +13,8 @@ strategies against the benchmark's evidence, an Evaluation section in the UI imp
 shows the results case by case, a setting chooses what is embedded for each section, and a knowledge
 base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
 decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
-decisions are ADR 068–084 in [docs/adr/](docs/adr/README.md).
+database runs on ParadeDB, and sections can be searched by keywords as well, for Hybrid retrieval. The
+decisions are ADR 068–085 in [docs/adr/](docs/adr/README.md).
 
 ### Database
 
@@ -36,6 +37,9 @@ decisions are ADR 068–084 in [docs/adr/](docs/adr/README.md).
   documents are deleted and uploaded again, or it is replaced by a new knowledge base. Re-embedding keeps
   every section's id, so a benchmark's cases and runs stay valid. Until then the data is kept.
 - `V10` adds evaluation runs and their per-case results (ADR 079); an existing database gains them empty.
+- `V11` installs `pg_search` where it is missing and adds a BM25 index over every section's title and text
+  (ADR 085). An existing database builds it from its stored sections on the first start. A database where
+  `pg_search` cannot be installed now stops startup in `V11`.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval will use (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -126,6 +130,15 @@ decisions are ADR 068–084 in [docs/adr/](docs/adr/README.md).
   names each knowledge base and every differing value. The chat shows no identity details.
 - The sections a search returns at the same distance from the query are ordered by their id (ADR 079).
   Which of several tied sections fall inside k is still decided by the index scan.
+- A keyword search finds the sections whose title or text share at least one term with the question,
+  ranked by BM25 score and then by id, for Hybrid retrieval to fuse with the dense search; no mode uses
+  it yet. Title and text are split by the ICU tokenizer (ADR 085): Chinese into words, English terms and
+  codes such as `ERR_4012` or `v2.3` kept whole and matched whatever their case; a hyphen splits a code, so
+  `1001` finds `E-1001`. The question is plain text, never query syntax. It keeps to the requested
+  knowledge bases and takes the same front-matter filter as the dense search, inside the index's own
+  query, so better matches elsewhere never take the places. On the
+  benchmark's development split, keyword search alone found 0.438 of the evidence in its first 10 sections,
+  against the dense search's 0.299.
 
 ### Evaluation
 
@@ -216,7 +229,7 @@ decisions are ADR 068–084 in [docs/adr/](docs/adr/README.md).
 
 ### Quality
 
-- 1168 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1212 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
