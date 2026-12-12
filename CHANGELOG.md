@@ -11,8 +11,9 @@ imported as knowledge bases and evaluation cases, each knowledge base records wh
 its vectors, so a search never compares vectors of two models, retrieval-only runs score the
 strategies against the benchmark's evidence, an Evaluation section in the UI imports, runs, and
 shows the results case by case, a setting chooses what is embedded for each section, and a knowledge
-base can be embedded again in place. The decisions are ADR 068–082 in
-[docs/adr/](docs/adr/README.md).
+base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
+decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
+decisions are ADR 068–083 in [docs/adr/](docs/adr/README.md).
 
 ### Database
 
@@ -130,6 +131,10 @@ base can be embedded again in place. The decisions are ADR 068–082 in
   second import of a completed release adds nothing. One import runs at a time, one backend runs imports
   per database, and a release id already imported from a different manifest is refused with `409`.
 - A CI check fails a pull request whose code, database, or ADR files contain a benchmark id.
+- The Naive baseline on the test split is recorded in
+  [docs/evaluation/naive-baseline.md](docs/evaluation/naive-baseline.md): 240 cases, retrieval only,
+  overall and by question type at k 3, 5, and 10 (recall at 10: 0.3870; MRR at 10: 0.2666). Later
+  strategies are compared against it.
 - `POST /api/eval/runs` starts a retrieval-only evaluation run over a dataset's cases, chosen by question
   type, split, and difficulty, with one or more strategies and k values (ADR 079). Each case's question
   is retrieved once per strategy, at the largest k, over every knowledge base of the dataset, with no
@@ -189,6 +194,9 @@ base can be embedded again in place. The decisions are ADR 068–082 in
 - Temperature must be at least 0 and below 2, and top-p above 0 and at most 1 (ADR 076): Qwen refuses a
   temperature of 2 and DeepSeek a top-p of 0. Other values are refused with `400`. The form's sliders run
   0–1.9 and 0.05–1, and the form and profile no longer say the values are unused.
+- Decided for the data tool packs that come with Agentic mode (ADR 083): they will be offered in
+  Agentic only, so Naive and Hybrid stay document-retrieval baselines; packs listed on an agent in those
+  modes will be kept and offered again when it switches back to Agentic.
 
 ### Running it
 

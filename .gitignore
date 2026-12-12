@@ -39,6 +39,7 @@ target/
 !.env.example
 docs/*
 !docs/adr/
+!docs/evaluation/
 
 # OpenSpec stays local, like docs/specs and docs/plans
 openspec/
