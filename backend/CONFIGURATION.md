@@ -142,7 +142,9 @@ Compose starts PostgreSQL with `shared_preload_libraries=pg_search,pg_cron,pg_st
 command line. `pg_search` can only be installed when it is preloaded, and the image writes that setting
 into its configuration file only when it creates a new database directory, so a volume from an earlier
 image would miss it. The other two are kept because the image's first-start script needs `pg_cron`; the
-project uses neither.
+project uses neither. Compose also sets `PDB_TUNE=false`: otherwise the image sizes memory and parallel
+workers to the machine, but only when it creates a new volume, so new and existing volumes would run with
+different settings. Both now run with PostgreSQL's defaults.
 
 `pg_search` is licensed AGPL-3.0. It runs unmodified, in its own container; the project's code is MIT.
 
@@ -174,8 +176,14 @@ connection until the indexes that sort text are rebuilt and each database's coll
 Do it once, after the first start on the new image:
 
 1. Take a backup if you want a way back; the step cannot be undone, and afterwards the volume cannot go
-   back to the earlier image:
-   `docker compose exec -T postgres pg_dump -U postgres -Fc thinkxecai > thinkxecai.dump`.
+   back to the earlier image. The dump is written inside the container and then copied out, which works in
+   any shell (redirecting `pg_dump`'s output in Windows PowerShell would corrupt the file):
+
+   ```bash
+   docker compose exec -T postgres sh -c 'pg_dump -U postgres -Fc -f /tmp/thinkxecai.dump thinkxecai'
+   docker compose cp postgres:/tmp/thinkxecai.dump thinkxecai.dump
+   ```
+
 2. Stop the backend, so nothing waits on the rebuilt indexes: `docker compose stop backend` (if it runs in
    Docker), or stop it where it runs.
 3. Rebuild the indexes on text in each database and refresh its collation version:
@@ -183,10 +191,11 @@ Do it once, after the first start on the new image:
    ```bash
    docker compose up -d --wait postgres
    for db in thinkxecai postgres template1; do
-     docker compose exec -T postgres psql -U postgres -d "$db" <<'SQL'
+     docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d "$db" <<'SQL'
    SELECT format('REINDEX INDEX %s', i.indexrelid::regclass)
    FROM pg_index i
-   WHERE EXISTS (SELECT 1 FROM unnest(i.indcollation::oid[]) AS c(oid)
+   WHERE i.indpred IS NOT NULL
+      OR EXISTS (SELECT 1 FROM unnest(i.indcollation::oid[]) AS c(oid)
                  JOIN pg_collation coll ON coll.oid = c.oid
                  WHERE coll.oid = 100 OR (coll.collprovider = 'c' AND coll.collname NOT IN ('C', 'POSIX')))
    \gexec
@@ -199,9 +208,11 @@ Do it once, after the first start on the new image:
 4. Start the backend again.
 
 Each database answers `NOTICE: changing version from 2.36 to 2.41` (`version has not changed` if the step
-is run again, which is harmless). Only indexes on text columns that sort by the operating system's rules are
-rebuilt, which takes seconds; the vector index does not depend on them and is left as it is, so your data and
-what a search returns are unchanged.
+is run again, which is harmless). If a rebuild fails, `psql` stops before the collation version is refreshed,
+so the warning stays until the step succeeds. Only indexes on text columns that sort by the operating
+system's rules are rebuilt, and every partial index, since its condition may compare text; this takes
+seconds. The vector index does not depend on them and is left as it is, so your data and what a search returns
+are unchanged. Collations from ICU are not covered: the project defines none.
 
 ## Network access
 

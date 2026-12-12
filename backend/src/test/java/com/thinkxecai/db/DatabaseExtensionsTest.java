@@ -52,6 +52,18 @@ class DatabaseExtensionsTest {
     }
 
     /**
+     * The image would size memory and workers to the machine on a new volume only; Compose turns that off, so a
+     * new volume runs with PostgreSQL's defaults like one moved from the earlier image.
+     */
+    @Test
+    void theImageDoesNotTuneTheServer() {
+        String source = jdbcTemplate.queryForObject(
+                "SELECT source FROM pg_settings WHERE name = 'max_parallel_workers'", String.class);
+
+        assertThat(source).isEqualTo("default");
+    }
+
+    /**
      * A new volume also preloads pg_search from the configuration file the image writes, so only the source
      * shows that the Compose command sets it, which a volume from the earlier image depends on.
      */

@@ -215,8 +215,9 @@ class FilteredRetrievalTest extends ServiceTestSupport {
      * <p>
      * The query points along a negative axis. Rows other tests insert are rolled back but stay in the HNSW index
      * until VACUUM, and dead rows between the rule and the guide chunks can end the strict-order scan before it
-     * reaches the guides. Other tests' vectors have no negative entries, so every one of them is at least 1 from
-     * this query, farther than the guides, whatever those tests leave behind.
+     * reaches the guides. Every other test's vector either has no negative entry in dimension 30, which puts it
+     * at least 1 from this query, or is far from it (the random vector of ChunkMapperTest, about 18 away), so
+     * none of them comes between the rule and the guide chunks, whatever those tests leave behind.
      */
     private UUID insertCrowdedDocuments() {
         when(embeddingModel.embed(QUERY)).thenReturn(crowdedQuery());
