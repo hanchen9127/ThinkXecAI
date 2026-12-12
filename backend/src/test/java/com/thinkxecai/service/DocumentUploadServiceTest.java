@@ -5,6 +5,9 @@ import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.vo.DocumentVO;
+import com.thinkxecai.rag.retrieval.KeywordRetriever;
+import com.thinkxecai.rag.retrieval.MetadataFilter;
+import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -63,6 +66,9 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
     /** The application's own mapper, which writes the API's responses. */
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private KeywordRetriever keywordRetriever;
 
     @MockitoBean
     private EmbeddingModel embeddingModel;
@@ -466,6 +472,23 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    // Scenario: An uploaded document is searchable at once; Scenario: A deleted document is not found (keyword index)
+    @Test
+    void anUploadedDocumentIsFoundByKeywordsAtOnceAndNotOnceDeleted() {
+        UUID kb = insertKnowledgeBase("kb");
+        when(embeddingModel.embed(List.of("退款说明"))).thenReturn(List.of(AWAY_FROM_EVERY_QUERY));
+
+        DocumentVO document = documentFacadeService.uploadDocument(kb, "refunds.md",
+                bytes("# 退款说明\n退款失败时请检查订单状态\n"));
+
+        assertThat(keywordRetriever.candidates("订单", List.of(kb), MetadataFilter.NONE, 3))
+                .extracting(RetrievedChunk::title).containsExactly("退款说明");
+
+        documentFacadeService.deleteDocument(UUID.fromString(document.getId()));
+
+        assertThat(keywordRetriever.candidates("订单", List.of(kb), MetadataFilter.NONE, 3)).isEmpty();
     }
 
     private static byte[] bytes(String text) {

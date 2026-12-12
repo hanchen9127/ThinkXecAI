@@ -61,7 +61,7 @@ public class DenseRetriever implements Retriever {
         // Before the filter's shortcut, so a filter that matches nothing does not hide a mismatch.
         checkIdentities(kbIdArray);
         // Null: no filter, every document of the knowledge bases (MetadataFilter.NONE keeps v1's search as it was).
-        UUID[] docIds = filter.isEmpty() ? null : matchingDocuments(kbIdArray, filter);
+        UUID[] docIds = Candidates.documentsMeeting(documentMapper, kbIdArray, filter);
         if (docIds != null && docIds.length == 0) {
             return List.of();
         }
@@ -72,14 +72,7 @@ public class DenseRetriever implements Retriever {
                     ? chunkMapper.searchSimilar(kbIdArray, queryEmbedding, limit)
                     : chunkMapper.searchSimilar(kbIdArray, docIds, queryEmbedding, limit);
         });
-        List<RetrievedChunk> ranked = new ArrayList<>(rows.size());
-        for (ChunkMatchEntity row : rows) {
-            int rank = ranked.size() + 1;
-            ranked.add(new RetrievedChunk(row.getId(), row.getDocId(), row.getKbId(), row.getTitle(),
-                    row.getContent() == null ? "" : row.getContent(), row.getDocumentName(), row.getKbName(),
-                    rank, Provenance.dense(rank)));
-        }
-        return ranked;
+        return Candidates.ranked(rows, Provenance::dense);
     }
 
     /** Fails when any knowledge base holding chunks was embedded with another, or no recorded, identity. */
@@ -98,12 +91,6 @@ public class DenseRetriever implements Retriever {
             throw new EmbeddingIdentityMismatchException("Knowledge bases embedded with another embedding identity "
                     + "than the current " + current + ": " + String.join(", ", mismatched));
         }
-    }
-
-    private UUID[] matchingDocuments(UUID[] kbIds, MetadataFilter filter) {
-        return documentMapper.selectIdsByFilter(kbIds, filter.effectiveAt(), filter.apiVersion(),
-                filter.docTypes().toArray(String[]::new), filter.errorCodes().toArray(String[]::new))
-                .toArray(UUID[]::new);
     }
 
 }

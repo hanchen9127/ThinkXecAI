@@ -60,6 +60,16 @@ public interface ChunkMapper {
                                          @Param("limit") int limit);
 
     /**
+     * The at most {@code limit} chunks of the given knowledge bases whose title or content shares at least one term
+     * with {@code query}, by BM25 score, highest first, then by id, with their document and knowledge-base names
+     * (ADR 085). Kept to the chunks of {@code docIds} when it is not null (the documents a metadata filter
+     * selected). Both conditions are part of the index's own query, so better matches elsewhere never take the
+     * places. The query is plain text, split by the index's tokenizer; one without terms matches nothing.
+     */
+    List<ChunkMatchEntity> searchKeywords(@Param("kbIds") UUID[] kbIds, @Param("docIds") UUID[] docIds,
+                                          @Param("query") String query, @Param("limit") int limit);
+
+    /**
      * The ids of the chunks titled {@code title} of the document in {@code kbId} whose front matter has
      * {@code doc_id = docId}: how benchmark evidence finds its chunk (ADR 077). Empty when there is none.
      */
