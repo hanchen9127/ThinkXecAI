@@ -58,7 +58,7 @@ document formats other than Markdown, and a phone layout.
 |-----------|-----------------------------------------------------------------------------|
 | Backend   | Java 21, Spring Boot 3.5.16, Spring AI 1.1.8, MyBatis, PostgreSQL JDBC      |
 | AI models | Spring AI `ChatClient` over DeepSeek (`deepseek-chat`), Qwen (`qwen3.8-flash`, through its OpenAI-compatible API), and Google Gemini (`gemini-3.8-flash`) |
-| Database  | PostgreSQL 18 (`pgvector/pgvector:0.8.6-pg18`) with the `vector` extension; schema migrations with Flyway |
+| Database  | PostgreSQL 18 on ParadeDB (`paradedb/paradedb:0.27.2-pg18`) with the `vector` and `pg_search` (BM25) extensions; schema migrations with Flyway |
 | Embeddings| Local Ollama, model `bge-m3`, 1024-dim vectors                              |
 | Frontend  | React 19, TypeScript, Vite 8, React Router 8, Tailwind CSS 4, Ant Design 6 + `@ant-design/x-markdown` |
 | Realtime  | Server-Sent Events (SSE), one connection per chat session                   |

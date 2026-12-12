@@ -116,6 +116,27 @@ class SchemaMigrationTest {
         assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM t_product", Long.class)).isPositive();
     }
 
+    /**
+     * A new database of the ParadeDB image already holds the image's extensions, which put views in
+     * {@code public} and add schemas of their own (ADR 084). Created here too, so the scenario holds on a volume
+     * whose template does not carry them: they belong to extensions, so the database still counts as empty.
+     */
+    @Test
+    void aNewDatabaseOfTheImageIsMigratedFromTheFirstVersion() {
+        throwawayJdbc.execute("CREATE EXTENSION IF NOT EXISTS vector");
+        throwawayJdbc.execute("CREATE EXTENSION IF NOT EXISTS pg_search");
+        throwawayJdbc.execute("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
+        List<String> scripts = versionsOf(flyway().info().pending());
+
+        MigrateResult result = flyway().migrate();
+
+        assertThat(scripts).startsWith("1", "2", V1_LAST_VERSION);
+        assertThat(result.migrationsExecuted).isEqualTo(scripts.size());
+        assertThat(Arrays.stream(flyway().info().applied()).map(info -> info.getType().name()))
+                .doesNotContain("BASELINE");
+        assertThat(tableExists("chunk_bge_m3")).isTrue();
+    }
+
     @Test
     void aMigratedDatabaseIsNotMigratedAgain() {
         flyway().migrate();

@@ -134,8 +134,19 @@ On Linux, two more things are needed, which Docker Desktop handles elsewhere:
 
 ## Database and migrations
 
-`docker compose up -d` starts `pgvector/pgvector:0.8.6-pg18` on `localhost:5433` (published on
-`127.0.0.1` only), database `thinkxecai`. The schema is created by the backend, not by Compose.
+`docker compose up -d` starts `paradedb/paradedb:0.27.2-pg18` on `localhost:5433` (published on
+`127.0.0.1` only), database `thinkxecai`: PostgreSQL 18 with pgvector 0.8.6 for the vector search and
+`pg_search` for BM25 keyword search (ADR 084). The schema is created by the backend, not by Compose.
+
+Compose starts PostgreSQL with `shared_preload_libraries=pg_search,pg_cron,pg_stat_statements` on the
+command line. `pg_search` can only be installed when it is preloaded, and the image writes that setting
+into its configuration file only when it creates a new database directory, so a volume from an earlier
+image would miss it. The other two are kept because the image's first-start script needs `pg_cron`; the
+project uses neither. Compose also sets `PDB_TUNE=false`: otherwise the image sizes memory and parallel
+workers to the machine, but only when it creates a new volume, so new and existing volumes would run with
+different settings. Both now run with PostgreSQL's defaults.
+
+`pg_search` is licensed AGPL-3.0. It runs unmodified, in its own container; the project's code is MIT.
 
 The backend applies its schema migrations with Flyway when it starts, before it serves requests (ADR 068).
 They live in `src/main/resources/db/migration/`: `V1` is the core schema with the vector index, `V2` and
@@ -155,6 +166,53 @@ To start over (this deletes all data):
 docker compose down -v
 docker compose up -d --wait
 ```
+
+### Moving an existing volume to the ParadeDB image
+
+Volumes created before ADR 084 (with `pgvector/pgvector:0.8.6-pg18`) are reused as they are: the
+PostgreSQL major version is the same. The new image is built on a newer Debian, whose C library sorts text
+by a newer collation version, so PostgreSQL logs `database "…" has a collation version mismatch` on every
+connection until the indexes that sort text are rebuilt and each database's collation version is refreshed.
+Do it once, after the first start on the new image:
+
+1. Take a backup if you want a way back; the step cannot be undone, and afterwards the volume cannot go
+   back to the earlier image. The dump is written inside the container and then copied out, which works in
+   any shell (redirecting `pg_dump`'s output in Windows PowerShell would corrupt the file):
+
+   ```bash
+   docker compose exec -T postgres sh -c 'pg_dump -U postgres -Fc -f /tmp/thinkxecai.dump thinkxecai'
+   docker compose cp postgres:/tmp/thinkxecai.dump thinkxecai.dump
+   ```
+
+2. Stop the backend, so nothing waits on the rebuilt indexes: `docker compose stop backend` (if it runs in
+   Docker), or stop it where it runs.
+3. Rebuild the indexes on text in each database and refresh its collation version:
+
+   ```bash
+   docker compose up -d --wait postgres
+   for db in thinkxecai postgres template1; do
+     docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d "$db" <<'SQL'
+   SELECT format('REINDEX INDEX %s', i.indexrelid::regclass)
+   FROM pg_index i
+   WHERE i.indpred IS NOT NULL
+      OR EXISTS (SELECT 1 FROM unnest(i.indcollation::oid[]) AS c(oid)
+                 JOIN pg_collation coll ON coll.oid = c.oid
+                 WHERE coll.oid = 100 OR (coll.collprovider = 'c' AND coll.collname NOT IN ('C', 'POSIX')))
+   \gexec
+   SELECT format('ALTER DATABASE %I REFRESH COLLATION VERSION', current_database())
+   \gexec
+   SQL
+   done
+   ```
+
+4. Start the backend again.
+
+Each database answers `NOTICE: changing version from 2.36 to 2.41` (`version has not changed` if the step
+is run again, which is harmless). If a rebuild fails, `psql` stops before the collation version is refreshed,
+so the warning stays until the step succeeds. Only indexes on text columns that sort by the operating
+system's rules are rebuilt, and every partial index, since its condition may compare text; this takes
+seconds. The vector index does not depend on them and is left as it is, so your data and what a search returns
+are unchanged. Collations from ICU are not covered: the project defines none.
 
 ## Network access
 
