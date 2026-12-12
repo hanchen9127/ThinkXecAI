@@ -36,6 +36,14 @@ decisions are ADR 068–083 in [docs/adr/](docs/adr/README.md).
   documents are deleted and uploaded again, or it is replaced by a new knowledge base. Re-embedding keeps
   every section's id, so a benchmark's cases and runs stay valid. Until then the data is kept.
 - `V10` adds evaluation runs and their per-case results (ADR 079); an existing database gains them empty.
+- The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
+  and `pg_search` for the BM25 keyword search that Hybrid retrieval will use (ADR 084). Compose preloads
+  the image's libraries on the command line, so a volume from the earlier image can load `pg_search`.
+  `pg_search` is licensed AGPL-3.0 and runs unmodified in its own container. **An upgrade step:** an
+  existing volume is reused, but its databases log a collation version mismatch on every connection until
+  each is reindexed and its collation version refreshed once, as described in
+  [backend/CONFIGURATION.md](backend/CONFIGURATION.md#moving-an-existing-volume-to-the-paradedb-image).
+  Data and search results are unchanged; the volume cannot go back to the earlier image afterwards.
 
 ### Documents
 
@@ -207,7 +215,7 @@ decisions are ADR 068–083 in [docs/adr/](docs/adr/README.md).
 
 ### Quality
 
-- 1161 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1165 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

@@ -134,8 +134,38 @@ On Linux, two more things are needed, which Docker Desktop handles elsewhere:
 
 ## Database and migrations
 
-`docker compose up -d` starts `pgvector/pgvector:0.8.6-pg18` on `localhost:5433` (published on
-`127.0.0.1` only), database `thinkxecai`. The schema is created by the backend, not by Compose.
+`docker compose up -d` starts `paradedb/paradedb:0.27.2-pg18` on `localhost:5433` (published on
+`127.0.0.1` only), database `thinkxecai`: PostgreSQL 18 with pgvector 0.8.6 for the vector search and
+`pg_search` for BM25 keyword search (ADR 084). The schema is created by the backend, not by Compose.
+
+Compose starts PostgreSQL with `shared_preload_libraries=pg_search,pg_cron,pg_stat_statements` on the
+command line. `pg_search` can only be installed when it is preloaded, and the image writes that setting
+into its configuration file only when it creates a new database directory, so a volume from an earlier
+image would miss it. The other two are kept because the image's first-start script needs `pg_cron`; the
+project uses neither.
+
+`pg_search` is licensed AGPL-3.0. It runs unmodified, in its own container; the project's code is MIT.
+
+### Moving an existing volume to the ParadeDB image
+
+Volumes created before ADR 084 (with `pgvector/pgvector:0.8.6-pg18`) are reused as they are: the
+PostgreSQL major version is the same. The new image is built on a newer Debian, whose C library sorts text
+by a newer collation version, so PostgreSQL logs `database "…" has a collation version mismatch` on every
+connection until each database is reindexed and its collation version refreshed. Do it once, after the first
+start on the new image (it takes seconds on a local database):
+
+```bash
+docker compose up -d --wait postgres
+for db in thinkxecai postgres template1; do
+  docker compose exec postgres psql -U postgres -d "$db" \
+    -c "REINDEX DATABASE $db;" -c "ALTER DATABASE $db REFRESH COLLATION VERSION;"
+done
+```
+
+Each database answers `NOTICE: changing version from 2.36 to 2.41`. Your data, and what a search returns,
+are unchanged. The step cannot be undone: after it, the volume cannot go back to the earlier image. Take a
+backup first if you want a way back (`docker compose exec postgres pg_dump -U postgres -Fc -f
+/tmp/thinkxecai.dump thinkxecai`, then `docker compose cp postgres:/tmp/thinkxecai.dump .`).
 
 The backend applies its schema migrations with Flyway when it starts, before it serves requests (ADR 068).
 They live in `src/main/resources/db/migration/`: `V1` is the core schema with the vector index, `V2` and

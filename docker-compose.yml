@@ -1,7 +1,11 @@
 services:
   postgres:
-    # Exact version: hnsw.iterative_scan (strict-order filtered search, ADR 024) needs pgvector 0.8 or later.
-    image: pgvector/pgvector:0.8.6-pg18
+    # ParadeDB: PostgreSQL 18 with pgvector 0.8.6 and pg_search for BM25 (ADR 084). Exact version:
+    # hnsw.iterative_scan (strict-order filtered search, ADR 024) needs pgvector 0.8 or later.
+    image: paradedb/paradedb:0.27.2-pg18
+    # The image's preload list, given here because its config file only reaches new volumes; pg_search must
+    # be preloaded, and the image's first-start script needs pg_cron (ADR 084).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_search,pg_cron,pg_stat_statements"]
     container_name: thinkxecai-postgres
     restart: unless-stopped
     environment:
