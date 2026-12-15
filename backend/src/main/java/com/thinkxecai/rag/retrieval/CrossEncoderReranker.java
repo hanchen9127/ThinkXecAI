@@ -86,9 +86,7 @@ public class CrossEncoderReranker implements Reranker {
         List<RetrievedChunk> reranked = new ArrayList<>(best.size());
         for (int index : best) {
             RetrievedChunk chunk = candidates.get(index);
-            reranked.add(new RetrievedChunk(chunk.chunkId(), chunk.documentId(), chunk.kbId(), chunk.title(),
-                    chunk.content(), chunk.documentName(), chunk.kbName(), reranked.size() + 1,
-                    chunk.provenance().reranked(scores[index])));
+            reranked.add(chunk.rankedAgain(reranked.size() + 1, chunk.provenance().reranked(scores[index])));
         }
         return reranked;
     }

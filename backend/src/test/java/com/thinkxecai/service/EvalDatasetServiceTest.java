@@ -155,7 +155,7 @@ class EvalDatasetServiceTest extends ServiceTestSupport {
     // Scenario: Today's strategies
     @Test
     void theRegisteredStrategiesAreListed() {
-        assertThat(runs.listStrategies()).containsExactly("naive");
+        assertThat(runs.listStrategies()).containsExactly("hybrid", "naive");
     }
 
     private UUID insertCase(String externalId, String type, String split, int difficulty, String alignment,
