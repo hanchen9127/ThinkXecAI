@@ -123,23 +123,26 @@ class NaiveRetrievalTest extends ServiceTestSupport {
     // Scenario: Nearer chunks elsewhere do not hide a knowledge base's own
     @Test
     void nearerChunksElsewhereDoNotHideASmallKnowledgeBasesOwn() {
-        CrowdedNeighbourhood kbs = insertCrowdedNeighbourhood();
+        when(embeddingModel.embed(QUERY)).thenReturn(queryVector());
+        insertNearChunks();
+        UUID smallKb = insertFarChunks();
 
-        assertThat(naive.retrieve(request(List.of(kbs.small()), 3))).extracting(RetrievedChunk::title)
+        assertThat(naive.retrieve(request(List.of(smallKb), 3))).extracting(RetrievedChunk::title)
                 .containsExactly("far 1", "far 2", "far 3");
     }
 
     // Scenario: Leftover rows do not hide the nearest section (ADR 088)
     @Test
     void deletedSectionsNearTheQueryDoNotHideTheStoredOnes() {
-        CrowdedNeighbourhood kbs = insertCrowdedNeighbourhood();
-        jdbcTemplate.update("DELETE FROM chunk_bge_m3 WHERE kb_id = ?", kbs.big());
+        when(embeddingModel.embed(QUERY)).thenReturn(queryVector());
+        jdbcTemplate.update("DELETE FROM chunk_bge_m3 WHERE kb_id = ?", insertNearChunks());
+        UUID smallKb = insertFarChunks();
         // Steers PostgreSQL to a vector index if one exists, where the deleted rows are still found first. Each
         // execution is planned anew, because a plan the connection has cached would ignore the first setting.
         jdbcTemplate.execute("SET LOCAL enable_sort = off");
         jdbcTemplate.execute("SET LOCAL plan_cache_mode = force_custom_plan");
 
-        assertThat(naive.retrieve(request(List.of(kbs.small()), 3))).extracting(RetrievedChunk::title)
+        assertThat(naive.retrieve(request(List.of(smallKb), 3))).extracting(RetrievedChunk::title)
                 .containsExactly("far 1", "far 2", "far 3");
     }
 
@@ -215,26 +218,24 @@ class NaiveRetrievalTest extends ServiceTestSupport {
         return new RetrievalRequest(QUERY, kbIds, MetadataFilter.NONE, k);
     }
 
-    private record CrowdedNeighbourhood(UUID big, UUID small) {
+    /** A knowledge base of 200 chunks right next to {@link #queryVector()}. */
+    private UUID insertNearChunks() {
+        UUID kb = insertKnowledgeBase("big");
+        UUID doc = insertDocument(kb, "big.md");
+        for (int i = 1; i <= 200; i++) {
+            insertChunk(kb, doc, "near " + i, vector(0, 1f, 1, i / 1000f));
+        }
+        return kb;
     }
 
-    /**
-     * 200 chunks right next to the query in one knowledge base, and 3 farther away in another, "far 1" < "far 2" <
-     * "far 3" by distance to the query.
-     */
-    private CrowdedNeighbourhood insertCrowdedNeighbourhood() {
-        when(embeddingModel.embed(QUERY)).thenReturn(queryVector());
-        UUID bigKb = insertKnowledgeBase("big");
-        UUID bigDoc = insertDocument(bigKb, "big.md");
-        for (int i = 1; i <= 200; i++) {
-            insertChunk(bigKb, bigDoc, "near " + i, vector(0, 1f, 1, i / 1000f));
-        }
-        UUID smallKb = insertKnowledgeBase("small");
-        UUID smallDoc = insertDocument(smallKb, "small.md");
+    /** A knowledge base of 3 chunks farther away: "far 1" < "far 2" < "far 3" by distance to the query. */
+    private UUID insertFarChunks() {
+        UUID kb = insertKnowledgeBase("small");
+        UUID doc = insertDocument(kb, "small.md");
         for (int i = 1; i <= 3; i++) {
-            insertChunk(smallKb, smallDoc, "far " + i, vector(1, 1f, 2, i / 1000f));
+            insertChunk(kb, doc, "far " + i, vector(1, 1f, 2, i / 1000f));
         }
-        return new CrowdedNeighbourhood(bigKb, smallKb);
+        return kb;
     }
 
     private ChunkEntity insertChunk(UUID kbId, UUID docId, String title, float[] embedding) {

@@ -45,8 +45,6 @@ class HybridRunTest extends ServiceTestSupport {
     static final int K = 4;
     private static final String MODEL = "deepseek-chat";
     private static final String QUESTION = "What does ERR_4012 mean?";
-    /** Away from the other tests' query vectors. */
-    private static final int DIMENSION = 50;
 
     @Autowired
     private AgentRunner runner;
@@ -76,7 +74,7 @@ class HybridRunTest extends ServiceTestSupport {
     @BeforeEach
     void aHybridAgent() {
         when(chatClientRegistry.get(MODEL)).thenReturn(ChatClient.builder(model).build());
-        when(embeddingModel.embed(anyString())).thenReturn(unitVector(DIMENSION, 0f));
+        when(embeddingModel.embed(anyString())).thenReturn(unitVector(0f));
         when(reranker.rerank(anyString(), any(), anyInt())).thenAnswer(call ->
                 lastFirst(call.getArgument(1), call.getArgument(2)));
         agent = insertAgent("Helper");
@@ -173,7 +171,7 @@ class HybridRunTest extends ServiceTestSupport {
 
     private void section(UUID kb, UUID doc, String title, String content, float away) {
         chunkMapper.insert(ChunkEntity.builder().kbId(kb).docId(doc).title(title).content(content)
-                .embedding(unitVector(DIMENSION, away)).build());
+                .embedding(unitVector(away)).build());
     }
 
     private UUID ask() {

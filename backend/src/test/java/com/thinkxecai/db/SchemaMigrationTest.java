@@ -348,6 +348,18 @@ class SchemaMigrationTest {
         assertThat(throwawayJdbc.queryForList(wholeRows, String.class)).hasSize(1).isEqualTo(before);
     }
 
+    // V12 on a database whose vector index someone already dropped (ADR 088)
+    @Test
+    void anExistingDatabaseAlreadyWithoutTheVectorIndexIsMigrated() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("11").load().migrate();
+        throwawayJdbc.execute("DROP INDEX chunk_bge_m3_embedding_idx");
+
+        flyway().migrate();
+
+        assertThat(flyway().info().pending()).isEmpty();
+        assertThat(indexesOnTheEmbeddings()).isEmpty();
+    }
+
     // A database with an imported dataset gains empty run tables and keeps its datasets and cases (ADR 079)
     @Test
     void datasetsAndCasesAreKeptAndNoRunIsRecorded() {
@@ -504,7 +516,6 @@ class SchemaMigrationTest {
                         + "(id, kb_id, doc_id, ((title)::pdb.icu), ((content)::pdb.icu))");
     }
 
-    /** The application's Flyway settings, pointed at the throwaway database, with any extra script locations. */
     /** The names of every index that uses the embeddings, whatever its kind. */
     private List<String> indexesOnTheEmbeddings() {
         return throwawayJdbc.queryForList("""
@@ -512,6 +523,7 @@ class SchemaMigrationTest {
                 WHERE tablename = 'chunk_bge_m3' AND indexdef LIKE '%(%embedding%'""", String.class);
     }
 
+    /** The application's Flyway settings, pointed at the throwaway database, with any extra script locations. */
     private Flyway flyway(String... extraLocations) {
         String[] locations = Stream.concat(
                         Arrays.stream(applicationFlyway.getConfiguration().getLocations()).map(Object::toString),

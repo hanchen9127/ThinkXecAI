@@ -26,19 +26,19 @@ import java.util.UUID;
 public abstract class MapperTestSupport {
 
     /** An embedding for rows whose vector a test does not care about, such as keyword-search tests. */
-    protected static final float[] ANY_EMBEDDING = unitVector(0, 0f);
+    protected static final float[] ANY_EMBEDDING = unitVector(0f);
 
     @Autowired
     protected JdbcTemplate jdbcTemplate;
 
     /**
-     * A unit vector in {@code dimension} and the one after it: {@code away} 0 for a test's query, and the larger it is
+     * A unit vector in the first two dimensions: {@code away} 0 for a test's query, and the larger it is
      * (up to 1), the farther a section is from that query.
      */
-    protected static float[] unitVector(int dimension, float away) {
+    protected static float[] unitVector(float away) {
         float[] vector = new float[1024];
-        vector[dimension] = (float) Math.sqrt(1 - away * away);
-        vector[dimension + 1] = away;
+        vector[0] = (float) Math.sqrt(1 - away * away);
+        vector[1] = away;
         return vector;
     }
 

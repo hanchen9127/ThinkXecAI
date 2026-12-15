@@ -1,6 +1,7 @@
 # ADR 088: Vector search is exact, without an HNSW index
 
-- **Status:** Accepted, 2026-12-16. Supersedes ADR 003 and ADR 024.
+- **Status:** Accepted, 2026-12-16. Supersedes ADR 003 and ADR 024. Amends ADR 070, ADR 075 and ADR 079, which
+  describe the search with the index.
 
 ## Context
 
@@ -61,5 +62,6 @@ Owner, 2026-12-16.
   the times above. By extrapolation, 100,000 sections would take about 0.2 s. If knowledge bases get that large, a later
   migration can add an index again, with a way to see and limit what it misses.
 - Results can change where the index was used before, or where sections are tied at the limit.
-- Uploads and re-embedding no longer update the HNSW index, which takes 23 MB for 813 sections.
+- Uploads and re-embedding no longer update the HNSW index. It took 23 MB for the 813 sections; a newly built one
+  takes about 6.5 MB, so the rest was probably left by earlier updates and deletions.
 - An existing database drops its index on the first start with the migration; nothing has to be embedded again.
