@@ -21,6 +21,17 @@ start with.
   - 20 from each search, 20 re-ranked: the fastest, and the most likely to miss evidence early.
 - **Sections an agent gets (k):** 3, as Naive; 10 for Hybrid only; or 10 for both modes.
 - **When a stage fails:** fail the search, or go on without that stage.
+- **Scores that vary:** the re-ranker service groups a request's texts into GPU batches differently each time, and a
+  score depends on its batch. The same request gave scores up to 0.4% apart, and 2 of 60 questions got another
+  ranking when an evaluation run was repeated, which ADR 079 rules out. Over 60 calls with the same 30 texts:
+
+  | Service setting | Texts whose score varied | Time per call |
+  |---|---|---|
+  | One text per batch | 0 | 272 ms |
+  | One tokenizer worker | 3 | 92 ms |
+  | Full precision (`float32`) | 11 | 262 ms |
+
+  As it was, about 60 ms. Or keep it so and let rankings differ where scores are nearly equal.
 
 ## Decision
 
@@ -36,6 +47,9 @@ start with.
    other one's sections go on. When neither finds any, the result is empty and the re-ranker is not called.
 5. **Hybrid can be chosen as soon as it exists,** by an agent and by an evaluation run. Naive stays the default for
    new agents until Hybrid has been measured.
+6. **The re-ranker scores one text per batch** (`--max-batch-requests=1` in `docker-compose.yml`), so the same
+   question over the same sections always gets the same ranking. Afterwards four identical evaluation runs gave the
+   same rankings for all 60 questions.
 
 Owner, 2026-12-15.
 
@@ -44,6 +58,9 @@ Owner, 2026-12-15.
 - A relevant section fused below place 30 is lost, however well the re-ranker would have scored it.
 - A Hybrid agent with knowledge bases needs the re-ranker, and so an NVIDIA GPU (ADR 086). Without it, its runs end
   with the knowledge-search notice.
+- Scoring texts one by one makes a hybrid search about 0.15 s slower (evaluation runs: 0.34 s a question instead of
+  0.19 s), grows with the number re-ranked, and makes searches at the same time wait for each other. It replaces
+  the GPU times of ADR 086.
 - The two searches run one after the other. Keyword search adds little next to embedding the question, and running
   them together would add threads for a small gain.
 - The counts are starting points, not results. They are measured on the development split next.

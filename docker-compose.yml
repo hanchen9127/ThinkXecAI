@@ -47,6 +47,8 @@ services:
       - --tokenization-workers=4
       # The most sections one request may score.
       - --max-client-batch-size=128
+      # Each section scored alone: in shared batches, which vary between calls, its score does too (ADR 087).
+      - --max-batch-requests=1
     ports:
       - "127.0.0.1:8081:80"
     volumes:
