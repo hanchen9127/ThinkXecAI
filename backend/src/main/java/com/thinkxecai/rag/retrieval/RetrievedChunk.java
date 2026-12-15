@@ -10,4 +10,11 @@ import java.util.UUID;
  */
 public record RetrievedChunk(UUID chunkId, UUID documentId, UUID kbId, String title, String content,
                              String documentName, String kbName, int rank, Provenance provenance) {
+
+    /** The same section with the rank and provenance a later stage gives it. */
+    RetrievedChunk rankedAgain(int newRank, Provenance newProvenance) {
+        return new RetrievedChunk(chunkId, documentId, kbId, title, content, documentName, kbName, newRank,
+                newProvenance);
+    }
+
 }

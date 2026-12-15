@@ -137,8 +137,8 @@ On Linux, two more things are needed, which Docker Desktop handles elsewhere:
 
 ## The re-ranker
 
-The `reranker` service scores how well each section answers a question, for Hybrid retrieval (ADR 086). No RAG
-mode uses it yet, and Naive never will, so everything built so far works without it.
+The `reranker` service scores how well each section answers a question, for Hybrid retrieval (ADR 086). Only
+Hybrid agents and Hybrid evaluation runs use it; everything else works without it.
 
 It runs `BAAI/bge-reranker-v2-m3` (Apache-2.0) on Hugging Face Text Embeddings Inference 1.9.4, and needs an
 NVIDIA GPU that Docker can use: Docker Desktop with WSL 2 on Windows, or the NVIDIA Container Toolkit on Linux.
@@ -155,14 +155,23 @@ frees both.
 - **Later starts** need no network and take up to about 2.5 minutes while the model loads. `docker compose ps`
   shows the service as `healthy` once it can answer.
 
-The backend does not wait for it and starts without it. A search that needs the re-ranker fails while it is not
-ready.
+The backend does not wait for it and starts without it. A Hybrid search fails while it is not
+ready: the agent's run ends with "knowledge search is not available", and an evaluation run ends `FAILED`.
 
 **Limits.** One request scores at most 128 sections and holds at most 2 MB of text; the service refuses more,
 and the search fails. Of a very long section it reads only the first 8,192 tokens. Uploads do not limit a
-section's length, and long sections also take longer: 50 Chinese sections of 4,000 characters took about 3
-seconds on the card it was measured on, and of 8,000 characters about 9, close to the 10-second timeout. If
-searches fail for this, split the long sections with more headings.
+section's length, and long sections also take longer. On the card it was measured on, 30 Chinese sections, as
+many as a Hybrid search sends by default, took about 0.5 seconds at 650 characters each, 2 at 4,000, and 5 at
+8,000; 50 sections of 8,000 took about 9, close to the 10-second timeout. If searches fail for this, split the
+long sections with more headings, or re-rank fewer (see [Hybrid retrieval](#hybrid-retrieval)).
+Searches at the same time wait for each other, so their times add up: three at once, each with 30 sections of
+8,000 characters, took up to 15 seconds, so the later ones would fail. With 650 characters, eight at once took at
+most 3.4. `thinkxecai.rerank.read-timeout` in `application.yaml` raises the limit.
+
+**One section at a time.** Compose starts the service with `--max-batch-requests=1`, so it scores each section
+alone. Scored in groups, which the service forms differently each time, the same section's score varies slightly,
+and repeated searches could rank differently (ADR 087). Without the setting the service is faster, but evaluation
+runs no longer repeat exactly.
 
 To check it from the backend, with the service healthy and `.env` loaded:
 
@@ -170,6 +179,20 @@ To check it from the backend, with the service healthy and `.env` loaded:
 cd backend
 mvn test -Dtest=RerankerExternalTest -DexcludedGroups= -Dgroups=external
 ```
+
+## Hybrid retrieval
+
+A Hybrid search takes sections from vector search and from keyword search, fuses the two lists by rank, and
+re-ranks the best of them (ADR 087). Its settings are in `src/main/resources/application.yaml`; a value out of
+range stops the backend at startup, naming the setting. The defaults are starting points until they are measured.
+
+| Setting (`thinkxecai.rag.hybrid.`) | Default | Range | What it sets |
+|---|---|---|---|
+| `candidates` | 50 | 20–100 | Sections taken from each of the two searches |
+| `rerank-candidates` | 30 | 20–100 | Sections of the fused list that are re-ranked; a search takes longer the more there are |
+| `k` | 3 | 1–20 | Sections attached to an agent's question. Evaluation runs choose their own |
+
+Naive has one such setting, `thinkxecai.rag.naive.k`: 3 by default, 1 to 20.
 
 ## Database and migrations
 

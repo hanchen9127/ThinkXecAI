@@ -23,8 +23,8 @@ public interface RagMode {
     String description();
 
     /**
-     * Where this mode is listed: lower first, from simple to advanced (Naive 10; Hybrid and Agentic are expected at
-     * 20 and 30), so a new mode picks its place without editing the others (ADR 071). Ties are listed by name.
+     * Where this mode is listed: lower first, from simple to advanced (Naive 10, Hybrid 20; Agentic is expected at
+     * 30), so a new mode picks its place without editing the others (ADR 071). Ties are listed by name.
      */
     int order();
 

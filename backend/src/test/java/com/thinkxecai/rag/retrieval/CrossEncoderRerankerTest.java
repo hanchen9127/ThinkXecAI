@@ -256,7 +256,7 @@ class CrossEncoderRerankerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "127.0.0.1:8081", "localhost:8081", "ftp://127.0.0.1:8081", "http:127.0.0.1:8081",
-            "http://", "http://127.0.0.1:80811", "/rerank"})
+            "http://", "http://127.0.0.1:65536", "/rerank"})
     void aBaseUrlThatIsNotAnHttpAddressIsRefused(String address) {
         assertThatThrownBy(() -> new CrossEncoderReranker(address, LONG_TIMEOUT))
                 .isInstanceOf(IllegalStateException.class)
@@ -265,9 +265,11 @@ class CrossEncoderRerankerTest {
     }
 
     @Test
-    void anHttpsBaseUrlIsAccepted() {
-        assertThatCode(() -> new CrossEncoderReranker("https://reranker.example", LONG_TIMEOUT))
-                .doesNotThrowAnyException();
+    void anHttpsBaseUrlAndTheHighestPortAreAccepted() {
+        assertThatCode(() -> {
+            new CrossEncoderReranker("https://reranker.example", LONG_TIMEOUT);
+            new CrossEncoderReranker("http://127.0.0.1:65535", LONG_TIMEOUT);
+        }).doesNotThrowAnyException();
     }
 
     /** Read from the file itself: the environment of a local run may set THINKXECAI_RERANK_BASE_URL. */

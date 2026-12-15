@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { type ApiCall, deferred, fakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
-import { RAG_MODES, TWO_RAG_MODES } from '../test/ragModes'
+import { NAIVE, RAG_MODES, TWO_RAG_MODES } from '../test/ragModes'
 import { TOOLS } from '../test/tools'
 
 const storeAnalyst = {
@@ -300,7 +300,7 @@ describe('choosing a RAG mode (ADR 071)', () => {
 
   // Scenario: One registered mode is one chosen card
   it('shows the one registered mode as a chosen card above the knowledge bases', async () => {
-    backend()
+    backend({ 'GET /rag-modes': () => [NAIVE] })
     const dialog = await openKnowledge()
 
     const group = within(dialog).getByRole('radiogroup', { name: 'RAG mode' })

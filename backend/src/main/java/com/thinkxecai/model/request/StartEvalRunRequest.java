@@ -28,7 +28,7 @@ public record StartEvalRunRequest(
         @Size(min = 1) List<@NotNull CaseSplit> splits,
         @Size(min = 1) List<@NotNull @Min(1) @Max(5) Integer> difficulties) {
 
-    /** The largest k a run may ask for, as an agent's naive retrieval allows. */
+    /** The largest k a run may ask for, as a RAG mode's fixed retrieval allows. */
     public static final int MAX_K = 20;
 
 }

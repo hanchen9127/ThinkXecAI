@@ -3,7 +3,7 @@
 ## Unreleased
 
 Version 2 in progress: a workbench for comparing ways of retrieving knowledge, built on 1.0.0. So far
-the existing search runs as the first RAG mode, Naive, behind a design that later modes plug into, and
+the existing search runs as the first RAG mode, Naive, behind a design that later modes plug into,
 each agent stores its mode, each run has one clock, every retrieval is logged and shown with its
 question, a document's front matter is read as metadata a search can filter on, each model reply
 records the tokens it used, an agent's temperature and top-p are applied, a benchmark release is
@@ -13,8 +13,8 @@ strategies against the benchmark's evidence, an Evaluation section in the UI imp
 shows the results case by case, a setting chooses what is embedded for each section, and a knowledge
 base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
 decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
-database runs on ParadeDB, sections can be searched by keywords as well, and a re-ranker can score how
-well each one answers, both for Hybrid retrieval. The decisions are ADR 068–086 in
+database runs on ParadeDB, and the second RAG mode, Hybrid, joins vector and keyword search and has a
+re-ranker choose the sections that answer best. The decisions are ADR 068–087 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -42,7 +42,7 @@ well each one answers, both for Hybrid retrieval. The decisions are ADR 068–08
   (ADR 085). An existing database builds it from its stored sections on the first start. A database where
   `pg_search` cannot be installed now stops startup in `V11`.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
-  and `pg_search` for the BM25 keyword search that Hybrid retrieval will use (ADR 084). Compose preloads
+  and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
   turns off the image's automatic tuning, so new and existing volumes run with the same settings.
   `pg_search` is licensed AGPL-3.0 and runs unmodified in its own container. **An upgrade step:** an
@@ -99,6 +99,12 @@ well each one answers, both for Hybrid retrieval. The decisions are ADR 068–08
 
 ### Retrieval
 
+- Hybrid mode (ADR 087): a second RAG mode, chosen per agent; Naive stays the default. Like Naive it searches
+  once, with the question, before the agent's first step, and attaches the best 3 sections. It takes 50
+  sections from vector search and 50 from keyword search, fuses the two lists by reciprocal rank, re-ranks the
+  best 30, and logs every stage's rank or score. When any stage fails, the re-ranker included, the run ends with
+  the "knowledge search is not available" notice; it never falls back to Naive. Evaluation runs can measure it
+  as the strategy `hybrid`.
 - Retrieval strategies and RAG modes are two registries of named components checked at startup, so a
   new way of retrieving is one new component (PR #24, ADR 070).
 - Naive mode: before an agent's first step, its question is searched in all of its knowledge bases at
@@ -132,19 +138,20 @@ well each one answers, both for Hybrid retrieval. The decisions are ADR 068–08
 - The sections a search returns at the same distance from the query are ordered by their id (ADR 079).
   Which of several tied sections fall inside k is still decided by the index scan.
 - A keyword search finds the sections whose title or text share at least one term with the question,
-  ranked by BM25 score and then by id, for Hybrid retrieval to fuse with the dense search; no mode uses
-  it yet. Title and text are split by the ICU tokenizer (ADR 085): Chinese into words, English terms and
-  codes such as `ERR_4012` or `v2.3` kept whole and matched whatever their case; a hyphen splits a code, so
-  `1001` finds `E-1001`. The question is plain text, never query syntax. It keeps to the requested
+  ranked by BM25 score and then by id, for Hybrid retrieval to fuse with the dense search. Title and
+  text are split by the ICU tokenizer (ADR 085): Chinese into words, English terms and codes such as
+  `ERR_4012` or `v2.3` kept whole and matched whatever their case; a hyphen splits a code, so `1001` finds
+  `E-1001`. The question is plain text, never query syntax. It keeps to the requested
   knowledge bases and takes the same front-matter filter as the dense search, inside the index's own
   query, so better matches elsewhere never take the places. On the
   benchmark's development split, keyword search alone found 0.438 of the evidence in its first 10 sections,
   against the dense search's 0.299.
 - A re-ranker scores how well each candidate section answers the question and keeps the best, for Hybrid
-  retrieval; no mode uses it yet (ADR 086). It sends every section's title and text in one request to
+  retrieval (ADR 086). It sends every section's title and text in one request to
   `bge-reranker-v2-m3`, which runs locally, and equal scores keep the candidates' order. When the service cannot
   be reached, refuses, takes longer than 10 seconds, or does not score every section once, the search fails: it
-  is not retried, and the earlier order is never used instead.
+  is not retried, and the earlier order is never used instead. The service scores one section at a time, so the
+  same question and candidates always get the same scores (ADR 087).
 
 ### Evaluation
 
@@ -241,7 +248,7 @@ well each one answers, both for Hybrid retrieval. The decisions are ADR 068–08
 
 ### Quality
 
-- 1257 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1290 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

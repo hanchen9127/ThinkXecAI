@@ -6,9 +6,9 @@
 
 ThinkXecAI is a Java AI agent platform and RAG workbench. Agents backed by DeepSeek, Qwen, or Gemini reason
 in a Think-Execute loop, call tools, and answer from Markdown knowledge bases, while every step streams to
-the browser over SSE. Each agent uses a RAG mode: Naive (search with the question, then answer) today,
-with Hybrid (keyword and vector search, fused and re-ranked) and Agentic (the model searches with its own
-tools) planned. Every retrieval is stored with what it returned, and every saved model reply with the
+the browser over SSE. Each agent uses a RAG mode: Naive (search with the question, then answer) or Hybrid
+(keyword and vector search, fused and re-ranked), with Agentic (the model searches with its own tools)
+planned. Every retrieval is stored with what it returned, and every saved model reply with the
 tokens its provider reported, so the modes can be measured against a benchmark and compared on quality
 and cost. Version 1.0.0 is released; version 2, which adds the RAG modes and their evaluation, is in
 progress ([status](#project-status)).
@@ -24,9 +24,10 @@ progress ([status](#project-status)).
   default), which were not sent before this change, so they now sample differently on every model
   (ADR 076).
 - **RAG modes behind one design.** Retrieval strategies and RAG modes are registries, so a mode is a new
-  component, not a rewrite. Naive is built; Hybrid (BM25, rank fusion, a re-ranker) and Agentic are
-  planned. Markdown uploads are split into sections by heading, embedded with a local `bge-m3` model in
-  pgvector, and their YAML front matter becomes metadata that retrieval can filter on. A setting chooses
+  component, not a rewrite. Naive and Hybrid (vector and BM25 search, joined by reciprocal rank fusion
+  and ordered by a re-ranker, ADR 087) are built; Agentic is planned. Markdown uploads
+  are split into sections by heading, embedded with a local `bge-m3` model in pgvector, and their YAML front
+  matter becomes metadata that retrieval can filter on. A setting chooses
   what is embedded for each section: its title, its title and text, or its heading path and text, the
   default, ahead or level on recall in the measurement (ADR 082). Each knowledge base records which embedding made its vectors,
   a search refuses to compare vectors of two (ADR 078), and a knowledge base can be re-embedded in place,
@@ -60,7 +61,7 @@ document formats other than Markdown, and a phone layout.
 | AI models | Spring AI `ChatClient` over DeepSeek (`deepseek-chat`), Qwen (`qwen3.8-flash`, through its OpenAI-compatible API), and Google Gemini (`gemini-3.8-flash`) |
 | Database  | PostgreSQL 18 on ParadeDB (`paradedb/paradedb:0.27.2-pg18`) with the `vector` and `pg_search` (BM25) extensions; schema migrations with Flyway |
 | Embeddings| Local Ollama, model `bge-m3`, 1024-dim vectors                              |
-| Re-ranker | `bge-reranker-v2-m3` on Text Embeddings Inference 1.9.4, on an NVIDIA GPU (for Hybrid; no mode uses it yet) |
+| Re-ranker | `bge-reranker-v2-m3` on Text Embeddings Inference 1.9.4, on an NVIDIA GPU (for Hybrid) |
 | Frontend  | React 19, TypeScript, Vite 8, React Router 8, Tailwind CSS 4, Ant Design 6 + `@ant-design/x-markdown` |
 | Realtime  | Server-Sent Events (SSE), one connection per chat session                   |
 
@@ -68,7 +69,7 @@ document formats other than Markdown, and a phone layout.
 
 Needs Docker and [Ollama](https://ollama.com/) running on your machine. The re-ranker also needs an NVIDIA GPU
 that Docker can use; without one, start everything else with `docker compose --profile app up -d frontend` as the last
-command below. Everything built so far works without it.
+command below. Everything but Hybrid agents and Hybrid evaluation runs works without it.
 
 ```bash
 ollama pull bge-m3
@@ -145,7 +146,8 @@ version 2.
   (ADR 068–076)
 - [x] Phase 16 — Benchmark import, retrieval evaluation, and the measured Naive baseline
   ([results](docs/evaluation/naive-baseline.md); ADR 077–083)
-- [ ] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters
+- [ ] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters (ADR 084–087). The
+  mode is built; tuning it and measuring it against Naive come next
 - [ ] Phase 18 — Agentic: the model searches with its own tools, plus typed read-only data tools
 - [ ] Phase 19 — Answer, trajectory, and multi-turn evaluation
 - [ ] Phase 20 — Feedback from real chats, a comparison of the three modes, release 2.0.0
@@ -185,8 +187,8 @@ ThinkXecAI/
 │       │   │   ├── model/       Chat client registry (DeepSeek, Qwen, Gemini)
 │       │   │   └── tool/        Fixed and optional tools (database, email, date, ...)
 │       │   ├── rag/
-│       │   │   ├── mode/        RAG modes and their registry (Naive)
-│       │   │   └── retrieval/   Retrieval strategies, dense and keyword retrievers, re-ranker, filters
+│       │   │   ├── mode/        RAG modes and their registry (Naive, Hybrid)
+│       │   │   └── retrieval/   Retrieval strategies and their stages: search, fusion, re-ranker
 │       │   ├── controller/      REST endpoints
 │       │   ├── service/         Facade services, Markdown parsing, embeddings, SSE
 │       │   ├── mapper/          MyBatis mappers
