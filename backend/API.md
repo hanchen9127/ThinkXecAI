@@ -39,7 +39,7 @@ DELETE /agents/{agentId}
 - `chatOptions.temperature` must be at least 0 and below 2, and `chatOptions.topP` above 0 and at most 1:
   the values every chat model accepts. Anything else is rejected with `400`. Both are sent with every model
   call of a run, as they were when the run started.
-- `ragMode` must be one of the names `GET /rag-modes` lists, spelled exactly (`NAIVE`), or the request is
+- `ragMode` must be one of the names `GET /rag-modes` lists, spelled exactly (`NAIVE`, `HYBRID`), or the request is
   rejected with `400`. An agent created without one gets the mode marked `isDefault`. A changed mode
   applies from the agent's next answer.
 - `allowedTools` may only name optional tools (`dataBaseTool`, `emailTool`); anything else is rejected with
@@ -259,7 +259,7 @@ Reads what is stored; nothing here changes it.
   and either `chunk` (the chunk it aligned to: `chunkId`, and its `title`, `documentName`, and `kbName`, each
   null when the chunk is no longer stored) or `reason` (why it did not align; see Benchmark import).
 - **Strategies.** `GET /eval/strategies` lists the registered retrieval strategies' names, in name order
-  (today `naive`); a run takes any of them.
+  (today `hybrid` and `naive`); a run takes any of them. `hybrid` needs the re-ranker running.
 
 | `code` | When                                                                                         |
 |--------|----------------------------------------------------------------------------------------------|
@@ -279,7 +279,7 @@ GET    /eval/runs/{runId}/results?strategy=&k=&missesOnly=
 
 A run measures how well retrieval strategies find the evidence of a dataset's cases, without calling a chat
 model (ADR 079). `POST` takes `{ datasetId, strategies, kValues, questionTypes?, splits?, difficulties? }`:
-one or more distinct registered strategies (today `naive`), one or more distinct k values from 1 to 20, and
+one or more distinct registered strategies (today `hybrid` and `naive`), one or more distinct k values from 1 to 20, and
 optional filters. A filter left out does not restrict; given, it lists at least one value, from
 `SIMPLE_RETRIEVAL`, `MULTI_DOCUMENT`, `MULTI_HOP`, `TEMPORAL_VERSIONED`, `TOOL_USE_DIAGNOSTIC`,
 `MULTI_SOURCE`; `DEV`, `TEST`; and 1 to 5. It answers at once with the run and `status` `RUNNING`; the run
@@ -306,7 +306,7 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   when it started), `status`, `reason` (why it failed, else null), `casesTotal` (the cases chosen),
   `casesDone` (the cases whose results are stored), `startedAt`, and `finishedAt` (null while it runs).
   `embeddingIdentity` and `knowledgeBases` are null until the run has read them.
-- **Failure.** The first case whose retrieval fails, for example because the embedding service does not
+- **Failure.** The first case whose retrieval fails, for example because the embedding service or the re-ranker does not
   answer or a knowledge base was embedded with another identity, ends the run `FAILED` with
   `Case <external id>: <cause>`; no further case is retrieved.
 - **Stop.** `POST …/stop` stops a running run before its next case; it ends `STOPPED` and keeps the
