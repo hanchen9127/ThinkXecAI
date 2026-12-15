@@ -67,13 +67,13 @@ document formats other than Markdown, and a phone layout.
 ## Quick Start (Docker)
 
 Needs Docker and [Ollama](https://ollama.com/) running on your machine. The re-ranker also needs an NVIDIA GPU
-that Docker can use; without one, add `--scale reranker=0` to the start command. Everything built so far works
-without it.
+that Docker can use; without one, start everything else with `docker compose --profile app up -d frontend` as the last
+command below. Everything built so far works without it.
 
 ```bash
 ollama pull bge-m3
 cp .env.example .env    # set THINKXECAI_DB_PASSWORD, THINKXECAI_DEEPSEEK_API_KEY, THINKXECAI_QWEN_API_KEY
-docker compose --profile app up -d      # without an NVIDIA GPU: add --scale reranker=0
+docker compose --profile app up -d
 ```
 
 The first start downloads the re-ranker's image (about 3 GB) and model (2.3 GB); see

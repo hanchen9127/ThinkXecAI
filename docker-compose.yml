@@ -29,8 +29,10 @@ services:
       timeout: 3s
       retries: 60
 
-  # Scores Hybrid's candidate sections (ADR 086). Needs an NVIDIA GPU; without one, start the rest with
-  # `--scale reranker=0`. Nothing depends on it: Naive retrieval works without it.
+  # Scores Hybrid's candidate sections (ADR 086). Needs an NVIDIA GPU; without one, name what to start:
+  # `docker compose up -d postgres`, or `docker compose --profile app up -d frontend` for the whole
+  # application (`--scale reranker=0` would still download the image). Nothing depends on it: Naive retrieval
+  # works without it.
   reranker:
     image: ghcr.io/huggingface/text-embeddings-inference:cuda-1.9.4
     container_name: thinkxecai-reranker

@@ -9,6 +9,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -38,15 +40,33 @@ public class CrossEncoderReranker implements Reranker {
         if (readTimeout.isZero() || readTimeout.isNegative()) {
             throw new IllegalStateException("thinkxecai.rerank.read-timeout must be positive, but is " + readTimeout);
         }
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(CONNECT_TIMEOUT)
-                .build());
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient());
         requestFactory.setReadTimeout(readTimeout);
         this.restClient = RestClient.builder()
-                .baseUrl(baseUrl.replaceAll("/+$", ""))
+                .baseUrl(httpAddress(baseUrl))
                 .requestFactory(requestFactory)
                 .build();
+    }
+
+    static HttpClient httpClient() {
+        return HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(CONNECT_TIMEOUT)
+                .build();
+    }
+
+    /** Checked at startup: an empty or malformed address would otherwise show only at the first search. */
+    private static URI httpAddress(String baseUrl) {
+        try {
+            URI uri = new URI(baseUrl);
+            if (uri.getHost() != null && ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))) {
+                return uri;
+            }
+        } catch (URISyntaxException e) {
+            // refused below
+        }
+        throw new IllegalStateException("thinkxecai.rerank.base-url must be an address such as "
+                + "http://127.0.0.1:8081, but is \"" + baseUrl + "\"");
     }
 
     @Override
@@ -77,7 +97,6 @@ public class CrossEncoderReranker implements Reranker {
         try {
             answer = restClient.post()
                     .uri("/rerank")
-                    .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
                     .body(new Request(query, candidates.stream().map(CrossEncoderReranker::text).toList(), false))
                     .retrieve()

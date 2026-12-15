@@ -34,6 +34,7 @@ requests:
   the model downloaded, it starts without a network connection.
 - **Downloading:** a connection that drops can end the container; started again, it goes on and completes.
 - **Limits:** a request takes at most 32 texts by default, and longer inputs than 8,192 tokens are cut.
+  A request over 2 MB is refused.
 
 ## Options considered
 
@@ -60,8 +61,11 @@ requests:
 ## Trade-offs
 
 - Without an NVIDIA card and GPU support in Docker, the `reranker` service does not start, and Hybrid does not
-  work. The rest can be started without it (`--scale reranker=0`). The same model runs on the CPU image, but
-  slowly, and that setup is not maintained.
+  work. The rest can be started without it by naming the services to start; `--scale reranker=0` would still
+  download the image. The same model runs on the CPU image, but slowly, and that setup is not maintained.
+- Very long sections can fail a search. TEI refuses a request over 2 MB, and 50 Chinese sections of 8,000
+  characters took about 9 s, close to the read timeout (4,000 characters: about 3 s). Uploads do not limit a
+  section's length. This is documented rather than prevented: cutting each text would leave its end unscored.
 - TEI calls its support for this card generation (Blackwell) experimental. The measurements above ran on it.
 - The image is about 3 GB to download and 8 GB on disk, and the first start also downloads the model.
 - The service keeps about 1.4 GB of GPU memory while it runs.

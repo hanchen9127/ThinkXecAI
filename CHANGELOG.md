@@ -234,13 +234,14 @@ well each one answers, both for Hybrid retrieval. The decisions are ADR 068–08
   `THINKXECAI_EMBEDDING_INPUT` from `.env`, and the folder `THINKXECAI_DATASET_PATH` names mounted read-only at `/dataset`.
 
 - `docker compose up -d` now also starts the re-ranker, on `127.0.0.1:8081` (ADR 086). **A behaviour change:**
-  it needs an NVIDIA GPU that Docker can use; without one, add `--scale reranker=0`. Its first start downloads
-  about 3 GB of image and 2.3 GB of model. See
+  it needs an NVIDIA GPU that Docker can use; without one, start PostgreSQL with
+  `docker compose up -d postgres`, or the whole application with `docker compose --profile app up -d frontend`.
+  Its first start downloads about 3 GB of image and 2.3 GB of model. See
   [backend/CONFIGURATION.md](backend/CONFIGURATION.md#the-re-ranker).
 
 ### Quality
 
-- 1244 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1255 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

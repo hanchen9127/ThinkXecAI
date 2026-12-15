@@ -31,7 +31,7 @@ endpoints.
 | `THINKXECAI_RUN_CLOCK_ZONE` | The zone each run's time is read in, as a zone id such as `Australia/Sydney`. Empty means the backend machine's zone. An invalid zone stops the backend at startup. |
 | `THINKXECAI_DATASET_PATH`   | The folder of a benchmark release, the one holding `data/` and `benchmark/` (ADR 077). Read only when a benchmark import starts; empty means an import is refused by name. The backend only reads it. |
 | `THINKXECAI_EMBEDDING_INPUT` | What is embedded for each section (ADR 081): `title`, `title-content` (the title, a blank line, the section text), or `path-content` (the heading path joined by ` > `, a blank line, the section text; the default, ADR 082). Any other value stops the backend at startup. |
-| `THINKXECAI_RERANK_BASE_URL` | The address of the [re-ranker](#the-re-ranker); `http://127.0.0.1:8081` by default. For a backend run on the host: in Docker, Compose sets it to the `reranker` service. |
+| `THINKXECAI_RERANK_BASE_URL` | The address of the [re-ranker](#the-re-ranker); `http://127.0.0.1:8081` by default. Anything but an `http` or `https` address, an empty value included, stops the backend at startup. For a backend run on the host: in Docker, Compose sets it to the `reranker` service. |
 
 Set `THINKXECAI_RUN_CLOCK_ZONE` when running in Docker: the backend container runs in UTC, so without it
 "today" can be a day off from yours.
@@ -110,8 +110,8 @@ address is on the allowlist.
 ## Running in Docker
 
 `docker compose --profile app up -d` builds and starts the database, the re-ranker, the backend, and the
-frontend. Without an NVIDIA GPU, add `--scale reranker=0` (see [The re-ranker](#the-re-ranker)). Ollama stays
-on your machine, so start it first. Stop any backend or frontend running on the host: the containers use
+frontend. Without an NVIDIA GPU, run `docker compose --profile app up -d frontend`, which starts all but the
+re-ranker (see [The re-ranker](#the-re-ranker)). Ollama stays on your machine, so start it first. Stop any backend or frontend running on the host: the containers use
 the same ports.
 
 - Each run builds the backend and frontend images first, so the containers always run the code you have;
@@ -145,8 +145,10 @@ NVIDIA GPU that Docker can use: Docker Desktop with WSL 2 on Windows, or the NVI
 It keeps about 1.4 GB of GPU memory and 2 GB of Docker's memory while it runs; `docker compose stop reranker`
 frees both.
 
-- **Without such a GPU** the service cannot start, and `docker compose up` reports an error. Add
-  `--scale reranker=0` to the command, or name the services to start (`docker compose up -d postgres`).
+- **Without such a GPU** the service cannot start, and `docker compose up` reports an error. Name
+  what to start instead: `docker compose --profile app up -d frontend` starts the backend and PostgreSQL with
+  it, and `docker compose up -d postgres` only PostgreSQL. `--scale reranker=0` also leaves the service out, but
+  still downloads its image, and starts nothing when that fails.
 - **The first start** downloads the image (about 3 GB, 8 GB on disk) and the model (2.3 GB, kept in the volume
   `thinkxecai-reranker-data`). A download that drops is picked up again by itself. Follow it with
   `docker compose logs -f reranker`.
@@ -154,7 +156,13 @@ frees both.
   shows the service as `healthy` once it can answer.
 
 The backend does not wait for it and starts without it. A search that needs the re-ranker fails while it is not
-ready. One request scores at most 128 sections.
+ready.
+
+**Limits.** One request scores at most 128 sections and holds at most 2 MB of text; the service refuses more,
+and the search fails. Of a very long section it reads only the first 8,192 tokens. Uploads do not limit a
+section's length, and long sections also take longer: 50 Chinese sections of 4,000 characters took about 3
+seconds on the card it was measured on, and of 8,000 characters about 9, close to the 10-second timeout. If
+searches fail for this, split the long sections with more headings.
 
 To check it from the backend, with the service healthy and `.env` loaded:
 

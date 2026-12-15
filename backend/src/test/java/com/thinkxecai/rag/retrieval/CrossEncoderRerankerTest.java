@@ -2,6 +2,7 @@ package com.thinkxecai.rag.retrieval;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.assertj.core.util.Throwables;
@@ -12,11 +13,15 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.io.ClassPathResource;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -44,6 +49,7 @@ class CrossEncoderRerankerTest {
 
     private final List<String> requestLines = new CopyOnWriteArrayList<>();
     private final List<String> bodies = new CopyOnWriteArrayList<>();
+    private final List<Headers> headers = new CopyOnWriteArrayList<>();
     private final CountDownLatch testOver = new CountDownLatch(1);
     private ExecutorService executor;
     private HttpServer server;
@@ -57,6 +63,7 @@ class CrossEncoderRerankerTest {
         server.setExecutor(executor);
         server.createContext("/", exchange -> {
             requestLines.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+            headers.add(exchange.getRequestHeaders());
             bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             try {
                 answer.answer(exchange);
@@ -121,6 +128,8 @@ class CrossEncoderRerankerTest {
         rerank(List.of(section("退款说明", "七天内可退。"), section("Only a title", "")), 2);
 
         assertThat(requestLines).containsExactly("POST /rerank");
+        assertThat(headers.get(0).get("Content-Type")).containsExactly("application/json");
+        assertThat(headers.get(0).get("Accept")).containsExactly("application/json");
         JsonNode body = JSON.readTree(bodies.get(0));
         assertThat(body.get("query").asText()).isEqualTo("the query");
         assertThat(body.get("texts")).extracting(JsonNode::asText)
@@ -211,6 +220,16 @@ class CrossEncoderRerankerTest {
         assertThat(requestLines).hasSize(1);
     }
 
+    /** Such as another program's web page on the configured port. */
+    @Test
+    void anAnswerThatIsNotJsonFailsTheSearch() {
+        answer = exchange -> respond(exchange, 200, "text/html", "<html></html>");
+
+        assertThatThrownBy(() -> rerank(List.of(section("A")), 1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Re-ranking failed: UnknownContentTypeException");
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {200, 500})
     void aFailureNeverShowsTheQueryOrTheSections(int status, CapturedOutput output) {
@@ -230,6 +249,35 @@ class CrossEncoderRerankerTest {
                 .hasMessage("thinkxecai.rerank.read-timeout must be positive, but is PT0S");
         assertThatThrownBy(() -> new CrossEncoderReranker(baseUrl, Duration.ofSeconds(-1)))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "127.0.0.1:8081", "localhost:8081", "ftp://127.0.0.1:8081", "http:127.0.0.1:8081",
+            "http://", "/rerank"})
+    void aBaseUrlThatIsNotAnHttpAddressIsRefused(String address) {
+        assertThatThrownBy(() -> new CrossEncoderReranker(address, LONG_TIMEOUT))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("thinkxecai.rerank.base-url must be an address such as http://127.0.0.1:8081, but is \""
+                        + address + "\"");
+    }
+
+    /** Read from the file itself: the environment of a local run may set THINKXECAI_RERANK_BASE_URL. */
+    @Test
+    void theDefaultsAreTheLocalServiceAndTenSeconds() throws IOException {
+        PropertySource<?> yaml = new YamlPropertySourceLoader()
+                .load("application", new ClassPathResource("application.yaml")).get(0);
+
+        assertThat(yaml.getProperty("thinkxecai.rerank.base-url").toString())
+                .isEqualTo("${THINKXECAI_RERANK_BASE_URL:http://127.0.0.1:8081}");
+        assertThat(yaml.getProperty("thinkxecai.rerank.read-timeout").toString()).isEqualTo("10s");
+    }
+
+    @Test
+    void theClientGivesUpConnectingAfterFiveSecondsAndSpeaksHttp11() {
+        HttpClient client = CrossEncoderReranker.httpClient();
+
+        assertThat(client.connectTimeout()).contains(Duration.ofSeconds(5));
+        assertThat(client.version()).isEqualTo(HttpClient.Version.HTTP_1_1);
     }
 
     @Test
@@ -254,8 +302,12 @@ class CrossEncoderRerankerTest {
     }
 
     private static void respond(HttpExchange exchange, int status, String body) throws IOException {
+        respond(exchange, status, "application/json", body);
+    }
+
+    private static void respond(HttpExchange exchange, int status, String type, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.getResponseHeaders().set("Content-Type", type);
         exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
         exchange.getResponseBody().write(bytes);
         exchange.close();
