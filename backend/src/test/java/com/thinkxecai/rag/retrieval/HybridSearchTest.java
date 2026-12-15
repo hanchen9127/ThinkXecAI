@@ -48,7 +48,7 @@ class HybridSearchTest extends ServiceTestSupport {
 
     @BeforeEach
     void setUp() {
-        when(embeddingModel.embed(QUERY)).thenReturn(vector(0f));
+        when(embeddingModel.embed(QUERY)).thenReturn(unitVector(DIMENSION, 0f));
         when(reranker.rerank(anyString(), any(), anyInt())).thenAnswer(call -> call.<List<RetrievedChunk>>getArgument(1)
                 .stream().limit(call.<Integer>getArgument(2)).toList());
         kb = insertKnowledgeBase("kb");
@@ -106,15 +106,7 @@ class HybridSearchTest extends ServiceTestSupport {
 
     private void chunk(UUID doc, String title, String content, float away) {
         chunkMapper.insert(ChunkEntity.builder().kbId(kb).docId(doc).title(title).content(content)
-                .embedding(vector(away)).build());
-    }
-
-    /** A unit vector that is farther from the query's, {@code vector(0)}, the larger {@code away} is. */
-    private static float[] vector(float away) {
-        float[] vector = new float[1024];
-        vector[DIMENSION] = (float) Math.sqrt(1 - away * away);
-        vector[DIMENSION + 1] = away;
-        return vector;
+                .embedding(unitVector(DIMENSION, away)).build());
     }
 
 }

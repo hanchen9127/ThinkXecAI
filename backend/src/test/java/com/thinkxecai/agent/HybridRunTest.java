@@ -76,7 +76,7 @@ class HybridRunTest extends ServiceTestSupport {
     @BeforeEach
     void aHybridAgent() {
         when(chatClientRegistry.get(MODEL)).thenReturn(ChatClient.builder(model).build());
-        when(embeddingModel.embed(anyString())).thenReturn(vector(0f));
+        when(embeddingModel.embed(anyString())).thenReturn(unitVector(DIMENSION, 0f));
         when(reranker.rerank(anyString(), any(), anyInt())).thenAnswer(call ->
                 lastFirst(call.getArgument(1), call.getArgument(2)));
         agent = insertAgent("Helper");
@@ -173,7 +173,7 @@ class HybridRunTest extends ServiceTestSupport {
 
     private void section(UUID kb, UUID doc, String title, String content, float away) {
         chunkMapper.insert(ChunkEntity.builder().kbId(kb).docId(doc).title(title).content(content)
-                .embedding(vector(away)).build());
+                .embedding(unitVector(DIMENSION, away)).build());
     }
 
     private UUID ask() {
@@ -197,14 +197,6 @@ class HybridRunTest extends ServiceTestSupport {
                             (9 - result.size()) / 10.0)));
         }
         return result;
-    }
-
-    /** A unit vector that is farther from the question's, {@code vector(0)}, the larger {@code away} is. */
-    private static float[] vector(float away) {
-        float[] vector = new float[1024];
-        vector[DIMENSION] = (float) Math.sqrt(1 - away * away);
-        vector[DIMENSION + 1] = away;
-        return vector;
     }
 
 }

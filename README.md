@@ -25,8 +25,9 @@ progress ([status](#project-status)).
   (ADR 076).
 - **RAG modes behind one design.** Retrieval strategies and RAG modes are registries, so a mode is a new
   component, not a rewrite. Naive and Hybrid (vector and BM25 search, joined by reciprocal rank fusion
-  and ordered by a re-ranker, ADR 087) are built; Agentic is planned. Markdown uploads are split into sections by heading, embedded with a local `bge-m3` model in
-  pgvector, and their YAML front matter becomes metadata that retrieval can filter on. A setting chooses
+  and ordered by a re-ranker, ADR 087) are built; Agentic is planned. Markdown uploads
+  are split into sections by heading, embedded with a local `bge-m3` model in pgvector, and their YAML front
+  matter becomes metadata that retrieval can filter on. A setting chooses
   what is embedded for each section: its title, its title and text, or its heading path and text, the
   default, ahead or level on recall in the measurement (ADR 082). Each knowledge base records which embedding made its vectors,
   a search refuses to compare vectors of two (ADR 078), and a knowledge base can be re-embedded in place,

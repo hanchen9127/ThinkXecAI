@@ -48,8 +48,8 @@ start with.
 5. **Hybrid can be chosen as soon as it exists,** by an agent and by an evaluation run. Naive stays the default for
    new agents until Hybrid has been measured.
 6. **The re-ranker scores one text per batch** (`--max-batch-requests=1` in `docker-compose.yml`), so the same
-   question over the same sections always gets the same ranking. Afterwards four identical evaluation runs gave the
-   same rankings for all 60 questions.
+   question and candidates always get the same scores. Afterwards four identical evaluation runs gave the same
+   rankings for all 60 questions. Keyword ranks can still change when other data does (ADR 085).
 
 Owner, 2026-12-15.
 

@@ -164,6 +164,9 @@ section's length, and long sections also take longer. On the card it was measure
 many as a Hybrid search sends by default, took about 0.5 seconds at 650 characters each, 2 at 4,000, and 5 at
 8,000; 50 sections of 8,000 took about 9, close to the 10-second timeout. If searches fail for this, split the
 long sections with more headings, or re-rank fewer (see [Hybrid retrieval](#hybrid-retrieval)).
+Searches at the same time wait for each other, so their times add up: three at once, each with 30 sections of
+8,000 characters, took up to 15 seconds, so the later ones would fail. With 650 characters, eight at once took at
+most 3.4. `thinkxecai.rerank.read-timeout` in `application.yaml` raises the limit.
 
 **One section at a time.** Compose starts the service with `--max-batch-requests=1`, so it scores each section
 alone. Scored in groups, which the service forms differently each time, the same section's score varies slightly,

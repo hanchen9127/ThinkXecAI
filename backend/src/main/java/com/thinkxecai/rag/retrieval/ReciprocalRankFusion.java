@@ -31,13 +31,22 @@ public class ReciprocalRankFusion implements Fusion {
             }
         }
         List<RetrievedChunk> byScore = new ArrayList<>(sections.values());
-        byScore.sort(Comparator.comparingDouble((RetrievedChunk section) -> scores.get(section.chunkId())).reversed());
+        byScore.sort(Comparator.comparingLong((RetrievedChunk section) -> comparable(scores.get(section.chunkId())))
+                .reversed());
         List<RetrievedChunk> fused = new ArrayList<>(byScore.size());
         for (RetrievedChunk section : byScore) {
             fused.add(section.rankedAgain(fused.size() + 1,
                     section.provenance().fused(scores.get(section.chunkId()))));
         }
         return fused;
+    }
+
+    /**
+     * Equal sums of different ranks can differ in a double's last digit (12 and 28 against 39 and 6), which would
+     * order a tie by chance. Twelve decimals drop that, and unequal sums are much farther apart.
+     */
+    private static long comparable(double score) {
+        return Math.round(score * 1e12);
     }
 
 }

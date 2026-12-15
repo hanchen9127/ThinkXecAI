@@ -47,6 +47,19 @@ class RerankerExternalTest {
                 .containsExactlyInAnyOrderElementsOf(candidates.stream().map(RetrievedChunk::chunkId).toList());
     }
 
+    /** Evaluation runs must repeat exactly (ADR 079), so the service scores each text alone (ADR 087). */
+    @Test
+    void theSameRequestAlwaysGetsTheSameScores() {
+        List<RetrievedChunk> candidates = IntStream.range(0, 30)
+                .mapToObj(i -> section("Section " + i, "A refund reaches the card within days. ".repeat(1 + i * 7 % 20)))
+                .toList();
+        List<RetrievedChunk> first = reranker.rerank("How long does a refund take?", candidates, 30);
+
+        for (int call = 0; call < 20; call++) {
+            assertThat(reranker.rerank("How long does a refund take?", candidates, 30)).isEqualTo(first);
+        }
+    }
+
     private static RetrievedChunk section(String title, String content) {
         return new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), title, content,
                 "guide.md", "kb", 1, Provenance.dense(1));

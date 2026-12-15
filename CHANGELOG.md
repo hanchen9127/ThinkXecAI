@@ -138,9 +138,10 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–087 
 - The sections a search returns at the same distance from the query are ordered by their id (ADR 079).
   Which of several tied sections fall inside k is still decided by the index scan.
 - A keyword search finds the sections whose title or text share at least one term with the question,
-  ranked by BM25 score and then by id, for Hybrid retrieval to fuse with the dense search. Title and text are split by the ICU tokenizer (ADR 085): Chinese into words, English terms and
-  codes such as `ERR_4012` or `v2.3` kept whole and matched whatever their case; a hyphen splits a code, so
-  `1001` finds `E-1001`. The question is plain text, never query syntax. It keeps to the requested
+  ranked by BM25 score and then by id, for Hybrid retrieval to fuse with the dense search. Title and
+  text are split by the ICU tokenizer (ADR 085): Chinese into words, English terms and codes such as
+  `ERR_4012` or `v2.3` kept whole and matched whatever their case; a hyphen splits a code, so `1001` finds
+  `E-1001`. The question is plain text, never query syntax. It keeps to the requested
   knowledge bases and takes the same front-matter filter as the dense search, inside the index's own
   query, so better matches elsewhere never take the places. On the
   benchmark's development split, keyword search alone found 0.438 of the evidence in its first 10 sections,
@@ -150,7 +151,7 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–087 
   `bge-reranker-v2-m3`, which runs locally, and equal scores keep the candidates' order. When the service cannot
   be reached, refuses, takes longer than 10 seconds, or does not score every section once, the search fails: it
   is not retried, and the earlier order is never used instead. The service scores one section at a time, so the
-  same search always ranks the same (ADR 087).
+  same question and candidates always get the same scores (ADR 087).
 
 ### Evaluation
 
@@ -247,7 +248,7 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–087 
 
 ### Quality
 
-- 1287 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1290 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

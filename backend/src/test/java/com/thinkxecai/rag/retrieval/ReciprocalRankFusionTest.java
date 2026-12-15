@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.IntFunction;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -36,6 +37,16 @@ class ReciprocalRankFusionTest {
                 .containsExactly("A", "C", "B", "D");
     }
 
+    // Scenario: Equal scores put the first list first (1/72 + 1/88 and 1/99 + 1/66 are both 5/198, but not as doubles)
+    @Test
+    void equalScoresOfDifferentRanksPutTheFirstListFirst() {
+        List<RetrievedChunk> fused = fusion.fuse(List.of(
+                dense(titles("dense", 39, 12, "A", 39, "B")), keyword(titles("keyword", 28, 28, "A", 6, "B"))));
+
+        assertThat(fused).extracting(RetrievedChunk::title).filteredOn(title -> title.length() == 1)
+                .containsExactly("A", "B");
+    }
+
     // Scenario: Both ranks are kept
     @Test
     void bothRanksAreKeptWhicheverListComesFirst() {
@@ -59,6 +70,14 @@ class ReciprocalRankFusionTest {
     @Test
     void emptyListsFuseToAnEmptyList() {
         assertThat(fusion.fuse(List.of(List.of(), List.of()))).isEmpty();
+    }
+
+    /** {@code count} titles of one list, with two of them at the given ranks. */
+    private static String[] titles(String list, int count, int firstRank, String first, int secondRank, String second) {
+        String[] titles = IntStream.rangeClosed(1, count).mapToObj(rank -> list + " " + rank).toArray(String[]::new);
+        titles[firstRank - 1] = first;
+        titles[secondRank - 1] = second;
+        return titles;
     }
 
     private static double score(RetrievedChunk section) {

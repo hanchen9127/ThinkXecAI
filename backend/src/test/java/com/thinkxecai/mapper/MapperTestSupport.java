@@ -38,6 +38,17 @@ public abstract class MapperTestSupport {
     @Autowired
     protected JdbcTemplate jdbcTemplate;
 
+    /**
+     * A unit vector in {@code dimension} and the one after it: {@code away} 0 for a test's query, and the larger it is
+     * (up to 1), the farther a section is from that query. Each test class uses dimensions of its own.
+     */
+    protected static float[] unitVector(int dimension, float away) {
+        float[] vector = new float[1024];
+        vector[dimension] = (float) Math.sqrt(1 - away * away);
+        vector[dimension + 1] = away;
+        return vector;
+    }
+
     protected UUID insertAgent(String name) {
         return jdbcTemplate.queryForObject(
                 "INSERT INTO agent (name, model) VALUES (?, 'deepseek-chat') RETURNING id", UUID.class, name);

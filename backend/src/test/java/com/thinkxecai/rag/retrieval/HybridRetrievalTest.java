@@ -1,9 +1,11 @@
 package com.thinkxecai.rag.retrieval;
 
+import com.thinkxecai.model.request.StartEvalRunRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -20,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** How the stages are connected (ADR 087), with given lists and a re-ranker that turns its candidates around. */
@@ -62,7 +65,7 @@ class HybridRetrievalTest {
     // Scenario: Only the best fused sections are re-ranked
     @Test
     void onlyTheBestFusedSectionsAreReranked() {
-        String[] titles = IntStream.range(0, CANDIDATES).mapToObj(i -> "S" + i).toArray(String[]::new);
+        String[] titles = titles("S", CANDIDATES);
         finds(dense(titles), List.of());
 
         retrieve(3);
@@ -137,6 +140,37 @@ class HybridRetrievalTest {
             strategy(20, 100);
             strategy(100, 20);
         }).doesNotThrowAnyException();
+    }
+
+    /** Two lists that share nothing, so the number re-ranked cannot come from the number found. */
+    @Test
+    void eachCountIsReadFromItsOwnSetting() {
+        when(dense.candidates(QUERY, KBS, FILTER, 41)).thenReturn(dense(titles("dense", 41)));
+        when(keyword.candidates(QUERY, KBS, FILTER, 41)).thenReturn(keyword(titles("keyword", 41)));
+
+        new ApplicationContextRunner()
+                .withPropertyValues("thinkxecai.rag.hybrid.candidates=41", "thinkxecai.rag.hybrid.rerank-candidates=22")
+                .withBean(DenseRetriever.class, () -> dense)
+                .withBean(KeywordRetriever.class, () -> keyword)
+                .withBean(Reranker.class, () -> reranker)
+                .withUserConfiguration(ReciprocalRankFusion.class, HybridRetrieval.class)
+                .run(context -> context.getBean(HybridRetrieval.class)
+                        .retrieve(new RetrievalRequest(QUERY, KBS, FILTER, 3)));
+
+        verify(dense).candidates(QUERY, KBS, FILTER, 41);
+        verify(keyword).candidates(QUERY, KBS, FILTER, 41);
+        assertThat(reranked).singleElement().satisfies(candidates -> assertThat(candidates).hasSize(22));
+    }
+
+    /** Fewer re-ranked sections than an evaluation run's largest k would lower its recall unseen. */
+    @Test
+    void theRerankedSectionsCanFillTheLargestEvaluationK() {
+        assertThatThrownBy(() -> strategy(50, StartEvalRunRequest.MAX_K - 1))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    private static String[] titles(String list, int count) {
+        return IntStream.range(0, count).mapToObj(i -> list + " " + i).toArray(String[]::new);
     }
 
     /** Both searches get the request's query, knowledge bases and filter, and the configured count. */
