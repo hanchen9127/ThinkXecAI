@@ -6,7 +6,7 @@ Short records of the important decisions in ThinkXecAI: the problem, the options
 |---|---|---|
 | [001](v1/adr001_ci_pipeline.md) | CI with GitHub Actions runs backend tests against a real PostgreSQL + pgvector database | 2026-10-02 |
 | [002](v1/adr002_api_response_shape.md) | API responses return the resource directly inside a single `{ code, message, data }` envelope | 2026-10-02 |
-| [003](v1/adr003_hnsw_vector_index.md) | HNSW instead of ivfflat for vector search, so small knowledge bases return correct results | 2026-10-02 |
+| [003](v1/adr003_hnsw_vector_index.md) | HNSW instead of ivfflat for vector search, so small knowledge bases return correct results (superseded by 088: no vector index) | 2026-10-02 |
 | [004](v1/adr004_typed_message_metadata.md) | Project-owned types for tool-call metadata stored on chat messages | 2026-10-02 |
 | [005](v1/adr005_database_owned_timestamps.md) | The database sets all timestamps; chat messages use `clock_timestamp()` to keep their order | 2026-10-03 |
 | [006](v1/adr006_uuid_type_handler.md) | A UUID type handler instead of string ids and SQL casts | 2026-10-03 |
@@ -27,7 +27,7 @@ Short records of the important decisions in ThinkXecAI: the problem, the options
 | [021](v1/adr021_api_contract_check.md) | Frontend API types are generated from the backend's description and committed; a CI job fails when they drift or no longer typecheck | 2026-10-09 |
 | [022](v1/adr022_ollama_embeddings_spring_ai.md) | Embeddings come from local Ollama `bge-m3` through Spring AI's `EmbeddingModel` (`/api/embed`, batched, unit-length vectors); the old endpoint's unnormalized vectors skewed L2 ranking | 2026-10-11 |
 | [023](v1/adr023_markdown_sections_keep_source.md) | Markdown section content is the original source between headings, so tables, code, lists, and links reach the agent as written; titles stay plain text for embedding | 2026-10-11 |
-| [024](v1/adr024_strict_order_filtered_vector_search.md) | Knowledge-base search sets strict-order iterative HNSW scanning for its own transaction, so a small knowledge base is not crowded out by others (0 → 3 of 3) | 2026-10-11 |
+| [024](v1/adr024_strict_order_filtered_vector_search.md) | Knowledge-base search sets strict-order iterative HNSW scanning for its own transaction, so a small knowledge base is not crowded out by others (0 → 3 of 3) (superseded by 088: no vector index) | 2026-10-11 |
 | [025](v1/adr025_atomic_markdown_upload.md) | Markdown upload validates and embeds first, then writes the document, file, and chunks in one short transaction; any failure leaves nothing (no more silent zero-chunk documents) | 2026-10-12 |
 | [026](v1/adr026_file_cleanup_after_commit.md) | Deleting a document or knowledge base removes its files only after the commit; a rollback keeps them, and a failed file deletion is logged, not returned | 2026-10-12 |
 | [027](v1/adr027_optional_gmail_credentials_synchronous_send.md) | Gmail settings are optional and named at the first send; the email tool sends synchronously with one 10 s deadline shared by the self-made OAuth token refresh and the Gmail call; strict single-recipient parsing against the fail-closed allowlist | 2026-10-14 |
@@ -96,5 +96,6 @@ Short records of the important decisions in ThinkXecAI: the problem, the options
 | [085](v2/adr085_bm25_tokenizer.md) | The BM25 index splits section titles and text with the ICU tokenizer (`pdb.icu`), which did best on the development split alone and fused with dense search; codes such as `err_4012` stay one token | 2026-12-12 |
 | [086](v2/adr086_reranker_service.md) | The re-ranker is `bge-reranker-v2-m3` on Text Embeddings Inference 1.9.4, GPU image only, with the model revision pinned; a failed re-rank fails the retrieval | 2026-12-15 |
 | [087](v2/adr087_hybrid_pipeline.md) | Hybrid takes 50 sections each from dense and keyword search, fuses them by reciprocal rank (constant 60), re-ranks the best 30, and gives an agent 3; any failing stage fails the search; the counts are provisional until measured | 2026-12-15 |
+| [088](v2/adr088_exact_vector_search.md) | Vector search compares the question with every section of the searched knowledge bases: the HNSW index, which could miss sections whenever PostgreSQL chose it, is dropped, with the strict-order setting; tied sections are ordered by id before the limit (supersedes 003, 024) | 2026-12-16 |
 
 New ADRs follow the format in these files: Status, Context, Options considered, Decision, Trade-offs. A changed decision gets a new ADR that supersedes the old one.
