@@ -48,6 +48,7 @@ public class CrossEncoderReranker implements Reranker {
                 .build();
     }
 
+    /** Package-private for the test. */
     static HttpClient httpClient() {
         return HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -59,7 +60,8 @@ public class CrossEncoderReranker implements Reranker {
     private static URI httpAddress(String baseUrl) {
         try {
             URI uri = new URI(baseUrl);
-            if (uri.getHost() != null && ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))) {
+            if (uri.getHost() != null && uri.getPort() <= 65535
+                    && ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))) {
                 return uri;
             }
         } catch (URISyntaxException e) {

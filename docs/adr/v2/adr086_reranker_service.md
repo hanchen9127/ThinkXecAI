@@ -65,7 +65,8 @@ requests:
   download the image. The same model runs on the CPU image, but slowly, and that setup is not maintained.
 - Very long sections can fail a search. TEI refuses a request over 2 MB, and 50 Chinese sections of 8,000
   characters took about 9 s, close to the read timeout (4,000 characters: about 3 s). Uploads do not limit a
-  section's length. This is documented rather than prevented: cutting each text would leave its end unscored.
+  section's length. This is documented rather than prevented: a cut short enough to rule it out, such as
+  4,000 characters, would drop text the model can still read.
 - TEI calls its support for this card generation (Blackwell) experimental. The measurements above ran on it.
 - The image is about 3 GB to download and 8 GB on disk, and the first start also downloads the model.
 - The service keeps about 1.4 GB of GPU memory while it runs.

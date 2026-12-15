@@ -32,6 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Runs the re-ranker against a local fake of the service; no model and no network. */
@@ -130,6 +131,8 @@ class CrossEncoderRerankerTest {
         assertThat(requestLines).containsExactly("POST /rerank");
         assertThat(headers.get(0).get("Content-Type")).containsExactly("application/json");
         assertThat(headers.get(0).get("Accept")).containsExactly("application/json");
+        // Sent by a client that is not httpClient(): the JDK's default one asks to change to HTTP/2.
+        assertThat(headers.get(0).containsKey("Upgrade")).isFalse();
         JsonNode body = JSON.readTree(bodies.get(0));
         assertThat(body.get("query").asText()).isEqualTo("the query");
         assertThat(body.get("texts")).extracting(JsonNode::asText)
@@ -253,12 +256,18 @@ class CrossEncoderRerankerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "127.0.0.1:8081", "localhost:8081", "ftp://127.0.0.1:8081", "http:127.0.0.1:8081",
-            "http://", "/rerank"})
+            "http://", "http://127.0.0.1:80811", "/rerank"})
     void aBaseUrlThatIsNotAnHttpAddressIsRefused(String address) {
         assertThatThrownBy(() -> new CrossEncoderReranker(address, LONG_TIMEOUT))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("thinkxecai.rerank.base-url must be an address such as http://127.0.0.1:8081, but is \""
                         + address + "\"");
+    }
+
+    @Test
+    void anHttpsBaseUrlIsAccepted() {
+        assertThatCode(() -> new CrossEncoderReranker("https://reranker.example", LONG_TIMEOUT))
+                .doesNotThrowAnyException();
     }
 
     /** Read from the file itself: the environment of a local run may set THINKXECAI_RERANK_BASE_URL. */

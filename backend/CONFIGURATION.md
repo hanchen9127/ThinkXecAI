@@ -111,8 +111,8 @@ address is on the allowlist.
 
 `docker compose --profile app up -d` builds and starts the database, the re-ranker, the backend, and the
 frontend. Without an NVIDIA GPU, run `docker compose --profile app up -d frontend`, which starts all but the
-re-ranker (see [The re-ranker](#the-re-ranker)). Ollama stays on your machine, so start it first. Stop any backend or frontend running on the host: the containers use
-the same ports.
+re-ranker (see [The re-ranker](#the-re-ranker)). Ollama stays on your machine, so start it
+first. Stop any backend or frontend running on the host: the containers use the same ports.
 
 - Each run builds the backend and frontend images first, so the containers always run the code you have;
   with nothing changed the build is cached and takes seconds. After changing the code, run the same
