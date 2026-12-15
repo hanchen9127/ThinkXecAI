@@ -1,6 +1,6 @@
 # ADR 024: Strict-order scanning for knowledge-base vector search
 
-- **Status:** Accepted, 2026-10-11
+- **Status:** Superseded by ADR 088, 2026-12-16 (no HNSW index to scan). Accepted, 2026-10-11
 
 ## Context
 

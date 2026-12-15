@@ -11,8 +11,6 @@ import com.thinkxecai.rag.embedding.EmbeddingIdentitySource;
 import com.thinkxecai.service.EmbeddingService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,14 +18,12 @@ import java.util.UUID;
 
 /**
  * Dense candidates: the query's bge-m3 embedding against each chunk's, by L2 distance on unit vectors
- * (version 1's search, moved here). The query is embedded before any transaction, so no database connection
- * is held while Ollama works; the search then runs in its own read-only transaction, where
- * {@code SET LOCAL hnsw.iterative_scan = strict_order} keeps a filtered index scan going until it has
- * {@code limit} rows of the requested knowledge bases (ADR 024).
+ * (version 1's distance). Every chunk of the requested knowledge bases is compared, so none is missed (ADR 088).
+ * The query is embedded first, and no transaction is opened here, so no database connection is held while Ollama
+ * works.
  * <p>
  * A metadata filter first selects the ids of the documents that meet it, and the search is then kept to their
- * chunks inside the same strict-order scan (ADR 075). When no document meets it, nothing is returned and the
- * query is not embedded.
+ * chunks (ADR 075). When no document meets it, nothing is returned and the query is not embedded.
  * <p>
  * Before either, each searched knowledge base that holds chunks must have been embedded with the current embedding
  * identity; one that was not fails the whole search, with every differing value in the log (ADR 078).
@@ -41,18 +37,15 @@ public class DenseRetriever implements Retriever {
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final ChunkMapper chunkMapper;
     private final DocumentMapper documentMapper;
-    private final TransactionTemplate readOnlyTransaction;
 
     public DenseRetriever(EmbeddingService embeddingService, EmbeddingIdentitySource identitySource,
                           KnowledgeBaseMapper knowledgeBaseMapper, ChunkMapper chunkMapper,
-                          DocumentMapper documentMapper, PlatformTransactionManager transactionManager) {
+                          DocumentMapper documentMapper) {
         this.embeddingService = embeddingService;
         this.identitySource = identitySource;
         this.knowledgeBaseMapper = knowledgeBaseMapper;
         this.chunkMapper = chunkMapper;
         this.documentMapper = documentMapper;
-        this.readOnlyTransaction = new TransactionTemplate(transactionManager);
-        this.readOnlyTransaction.setReadOnly(true);
     }
 
     @Override
@@ -66,12 +59,9 @@ public class DenseRetriever implements Retriever {
             return List.of();
         }
         float[] queryEmbedding = embeddingService.embed(query);
-        List<ChunkMatchEntity> rows = readOnlyTransaction.execute(status -> {
-            chunkMapper.enableStrictOrderScan();
-            return docIds == null
-                    ? chunkMapper.searchSimilar(kbIdArray, queryEmbedding, limit)
-                    : chunkMapper.searchSimilar(kbIdArray, docIds, queryEmbedding, limit);
-        });
+        List<ChunkMatchEntity> rows = docIds == null
+                ? chunkMapper.searchSimilar(kbIdArray, queryEmbedding, limit)
+                : chunkMapper.searchSimilar(kbIdArray, docIds, queryEmbedding, limit);
         return Candidates.ranked(rows, Provenance::dense);
     }
 

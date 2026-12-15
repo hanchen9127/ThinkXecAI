@@ -258,7 +258,7 @@ class KeywordRetrieverTest extends ServiceTestSupport {
 
     private ChunkEntity insertChunk(UUID kbId, UUID docId, String title, String content) {
         ChunkEntity chunk = ChunkEntity.builder()
-                .kbId(kbId).docId(docId).title(title).content(content).embedding(AWAY_FROM_EVERY_QUERY).build();
+                .kbId(kbId).docId(docId).title(title).content(content).embedding(ANY_EMBEDDING).build();
         chunkMapper.insert(chunk);
         return chunk;
     }

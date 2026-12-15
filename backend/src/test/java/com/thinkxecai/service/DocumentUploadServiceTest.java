@@ -166,8 +166,6 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
     @Test
     void acceptsAtMost500SectionsAndEmbedsThemInOneCall() {
         UUID kb = insertKnowledgeBase("kb");
-        // Distinct vectors away from NaiveRetrievalTest's query point: rolled-back rows stay in the HNSW index until
-        // VACUUM, and 500 copies of one vector there crowded that test's small knowledge base out of the scan.
         when(embeddingModel.embed(anyList())).thenAnswer(call -> IntStream.range(0, ((List<?>) call.getArgument(0)).size())
                 .mapToObj(i -> vector(100 + i)).toList());
 
@@ -478,7 +476,7 @@ class DocumentUploadServiceTest extends ServiceTestSupport {
     @Test
     void anUploadedDocumentIsFoundByKeywordsAtOnceAndNotOnceDeleted() {
         UUID kb = insertKnowledgeBase("kb");
-        when(embeddingModel.embed(List.of("退款说明"))).thenReturn(List.of(AWAY_FROM_EVERY_QUERY));
+        when(embeddingModel.embed(List.of("退款说明"))).thenReturn(List.of(ANY_EMBEDDING));
 
         DocumentVO document = documentFacadeService.uploadDocument(kb, "refunds.md",
                 bytes("# 退款说明\n退款失败时请检查订单状态\n"));

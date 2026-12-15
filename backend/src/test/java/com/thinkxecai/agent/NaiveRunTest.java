@@ -47,9 +47,6 @@ import static org.mockito.Mockito.when;
 /**
  * A Naive run end to end below the HTTP layer (rag-modes and agent-runtime specs): the real runtime, Naive
  * mode and strategy, and chunks in the database; a scripted model and a mocked embedding model.
- * <p>
- * Vectors live on dimensions 10 and 11, away from NaiveRetrievalTest's crowded query point: rolled-back rows
- * stay in the HNSW index until VACUUM (see that test).
  */
 @ExtendWith(OutputCaptureExtension.class)
 class NaiveRunTest extends ServiceTestSupport {

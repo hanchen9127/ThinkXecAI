@@ -38,18 +38,10 @@
         UPDATE chunk_bge_m3 SET embedding = #{embedding}::vector WHERE id = #{id}
     </update>
 
-    <!-- Transaction-scoped; see ChunkMapper.enableStrictOrderScan. -->
-    <update id="enableStrictOrderScan">
-        SET LOCAL hnsw.iterative_scan = strict_order
-    </update>
-
     <!--
-        <-> is pgvector's L2 distance; it matches the vector_l2_ops HNSW index. The nearest chunks are
-        chosen in the inner query alone, ordered by the distance only (no second sort key, which would stop
-        the index being used), and the names are joined to those few rows afterwards. docIds, when given, is
-        part of that inner scan, so the strict-order scan applies it while it walks the index (ADR 024, 075).
-        The outer query orders the returned sections at the same distance by chunk id (ADR 079). Which of
-        several tied sections fall inside the limit is still decided by the inner query's scan.
+        <-> is pgvector's L2 distance. There is no index on the embeddings, so every section the conditions keep
+        is compared with the query (ADR 088). The nearest are chosen in the inner query, sections at the same
+        distance by their id, also at the limit; the names are joined to those few rows afterwards.
     -->
     <select id="searchSimilar" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
         SELECT nearest.id, nearest.kb_id, nearest.doc_id, nearest.title, nearest.content,
@@ -61,7 +53,7 @@
             <if test="docIds != null">
                 AND doc_id = ANY(#{docIds})
             </if>
-            ORDER BY embedding &lt;-&gt; #{queryEmbedding}::vector
+            ORDER BY distance, id
             LIMIT #{limit}
         ) nearest
         JOIN document d ON d.id = nearest.doc_id

@@ -29,8 +29,6 @@ import static org.mockito.Mockito.when;
 class HybridSearchTest extends ServiceTestSupport {
 
     private static final String QUERY = "退款 ERR_4012";
-    /** Away from the other tests' query vectors. */
-    private static final int DIMENSION = 40;
 
     @Autowired
     private RetrievalStrategyRegistry strategies;
@@ -48,7 +46,7 @@ class HybridSearchTest extends ServiceTestSupport {
 
     @BeforeEach
     void setUp() {
-        when(embeddingModel.embed(QUERY)).thenReturn(unitVector(DIMENSION, 0f));
+        when(embeddingModel.embed(QUERY)).thenReturn(unitVector(0f));
         when(reranker.rerank(anyString(), any(), anyInt())).thenAnswer(call -> call.<List<RetrievedChunk>>getArgument(1)
                 .stream().limit(call.<Integer>getArgument(2)).toList());
         kb = insertKnowledgeBase("kb");
@@ -106,7 +104,7 @@ class HybridSearchTest extends ServiceTestSupport {
 
     private void chunk(UUID doc, String title, String content, float away) {
         chunkMapper.insert(ChunkEntity.builder().kbId(kb).docId(doc).title(title).content(content)
-                .embedding(unitVector(DIMENSION, away)).build());
+                .embedding(unitVector(away)).build());
     }
 
 }

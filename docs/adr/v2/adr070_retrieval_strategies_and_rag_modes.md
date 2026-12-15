@@ -1,6 +1,6 @@
 # ADR 070: Retrieval strategies and RAG modes, with Naive as the first of each
 
-- **Status:** Accepted, 2026-11-30
+- **Status:** Accepted, 2026-11-30; amended by ADR 088 (the dense search is exact, without an index scan)
 
 ## Context
 

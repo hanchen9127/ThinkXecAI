@@ -175,6 +175,7 @@ class SchemaMigrationTest {
         assertThat(throwawayJdbc.queryForObject(
                 "SELECT agent_id FROM chat_session WHERE id = ?", UUID.class, session)).isEqualTo(agent);
         assertTheKeywordIndexIsTheSame();
+        assertThat(indexesOnTheEmbeddings()).isEmpty();
     }
 
     // Scenario: An agent from before the change (ADR 071)
@@ -316,6 +317,47 @@ class SchemaMigrationTest {
                 "SELECT id FROM chunk_bge_m3 WHERE content ||| ? AND kb_id = ?", UUID.class, "退款", knowledgeBase))
                 .containsExactly(chunk);
         assertTheKeywordIndexIsTheSame();
+    }
+
+    // Scenario: No approximate index exists (ADR 088): a new database
+    @Test
+    void aNewDatabaseHasNoIndexOnTheEmbeddings() {
+        flyway().migrate();
+
+        assertThat(indexesOnTheEmbeddings()).isEmpty();
+    }
+
+    // Scenario: No approximate index exists (ADR 088): an existing database
+    @Test
+    void anExistingDatabaseLosesTheVectorIndexAndKeepsItsChunks() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("11").load().migrate();
+        assertThat(indexesOnTheEmbeddings()).containsExactly("chunk_bge_m3_embedding_idx");
+        UUID knowledgeBase = throwawayJdbc.queryForObject(
+                "INSERT INTO knowledge_base (name) VALUES ('kept') RETURNING id", UUID.class);
+        UUID document = throwawayJdbc.queryForObject(
+                "INSERT INTO document (kb_id, name) VALUES (?, 'guide.md') RETURNING id", UUID.class, knowledgeBase);
+        throwawayJdbc.update(
+                "INSERT INTO chunk_bge_m3 (kb_id, doc_id, title, content, embedding) VALUES (?, ?, 'Intro', 'kept', ?::vector)",
+                knowledgeBase, document, unitVector(0));
+        String wholeRows = "SELECT c::text FROM chunk_bge_m3 c";
+        List<String> before = throwawayJdbc.queryForList(wholeRows, String.class);
+
+        flyway().migrate();
+
+        assertThat(indexesOnTheEmbeddings()).isEmpty();
+        assertThat(throwawayJdbc.queryForList(wholeRows, String.class)).hasSize(1).isEqualTo(before);
+    }
+
+    // V12 on a database whose vector index someone already dropped (ADR 088)
+    @Test
+    void anExistingDatabaseAlreadyWithoutTheVectorIndexIsMigrated() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("11").load().migrate();
+        throwawayJdbc.execute("DROP INDEX chunk_bge_m3_embedding_idx");
+
+        flyway().migrate();
+
+        assertThat(flyway().info().pending()).isEmpty();
+        assertThat(indexesOnTheEmbeddings()).isEmpty();
     }
 
     // A database with an imported dataset gains empty run tables and keeps its datasets and cases (ADR 079)
@@ -472,6 +514,13 @@ class SchemaMigrationTest {
         assertThat(throwawayJdbc.queryForObject("SELECT pg_get_indexdef('chunk_bge_m3_bm25'::regclass)", String.class))
                 .isEqualTo("CREATE INDEX chunk_bge_m3_bm25 ON public.chunk_bge_m3 USING bm25 "
                         + "(id, kb_id, doc_id, ((title)::pdb.icu), ((content)::pdb.icu))");
+    }
+
+    /** The names of every index that uses the embeddings, whatever its kind. */
+    private List<String> indexesOnTheEmbeddings() {
+        return throwawayJdbc.queryForList("""
+                SELECT indexname FROM pg_indexes
+                WHERE tablename = 'chunk_bge_m3' AND indexdef LIKE '%(%embedding%'""", String.class);
     }
 
     /** The application's Flyway settings, pointed at the throwaway database, with any extra script locations. */

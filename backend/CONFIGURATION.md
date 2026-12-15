@@ -211,7 +211,7 @@ different settings. Both now run with PostgreSQL's defaults.
 `pg_search` is licensed AGPL-3.0. It runs unmodified, in its own container; the project's code is MIT.
 
 The backend applies its schema migrations with Flyway when it starts, before it serves requests (ADR 068).
-They live in `src/main/resources/db/migration/`: `V1` is the core schema with the vector index, `V2` and
+They live in `src/main/resources/db/migration/`: `V1` is the core schema, `V2` and
 `V3` the sample e-commerce data used by the database query tool, and every later schema change is a new
 script. An applied script is never edited; a changed one stops startup.
 
@@ -227,6 +227,10 @@ and text, split by the ICU tokenizer (ADR 085). PostgreSQL keeps the index up to
 re-embedding and deletion; nothing has to be run by hand. On an existing database it is built from the
 sections already stored. A database where `pg_search` cannot be installed (another image, or a server that
 does not preload it) stops startup in `V11`, and the log shows the extension's own error.
+
+`V12` drops the vector index of `V1`, because it could miss sections (ADR 088). A vector search compares the
+question with every section of the knowledge bases it searches: about 20 ms for 10,000 sections in memory, and
+longer in proportion to their number. The stored sections and their embeddings are unchanged.
 
 To start over (this deletes all data, and the re-ranker's model, which is then downloaded again):
 
@@ -279,8 +283,8 @@ Each database answers `NOTICE: changing version from 2.36 to 2.41` (`version has
 is run again, which is harmless). If a rebuild fails, `psql` stops before the collation version is refreshed,
 so the warning stays until the step succeeds. Only indexes on text columns that sort by the operating
 system's rules are rebuilt, and every partial index, since its condition may compare text; this takes
-seconds. The vector index does not depend on them and is left as it is, so your data and what a search returns
-are unchanged. Collations from ICU are not covered: the project defines none.
+seconds. Vector search uses none of them, so your data and what a search returns are unchanged. Collations from
+ICU are not covered: the project defines none.
 
 ## Network access
 

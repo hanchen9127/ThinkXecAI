@@ -1,6 +1,6 @@
 # ADR 003: HNSW index for knowledge-base vector search
 
-- **Status:** Accepted, 2026-10-02; amended by ADR 024 (with a `kb_id` filter, HNSW alone can still return fewer than 3 results for a small knowledge base; the search also needs strict-order iterative scanning)
+- **Status:** Superseded by ADR 088, 2026-12-16 (the index is dropped). Accepted, 2026-10-02; amended by ADR 024 (with a `kb_id` filter, HNSW alone can still return fewer than 3 results for a small knowledge base; the search also needs strict-order iterative scanning)
 
 ## Context
 

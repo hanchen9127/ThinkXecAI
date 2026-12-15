@@ -1,6 +1,6 @@
 # ADR 075: Front matter is document metadata, and chunks know their section
 
-- **Status:** Accepted, 2026-12-04. Revised the same day, before merge: the filter fields are no longer copied onto chunks; a filter selects documents first.
+- **Status:** Accepted, 2026-12-04. Revised the same day, before merge: the filter fields are no longer copied onto chunks; a filter selects documents first. Amended by ADR 088 (the filtered chunk search is exact, without an index scan).
 
 ## Context
 
