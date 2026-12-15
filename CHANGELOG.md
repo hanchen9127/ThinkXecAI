@@ -13,8 +13,9 @@ strategies against the benchmark's evidence, an Evaluation section in the UI imp
 shows the results case by case, a setting chooses what is embedded for each section, and a knowledge
 base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
 decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
-database runs on ParadeDB, and sections can be searched by keywords as well, for Hybrid retrieval. The
-decisions are ADR 068–085 in [docs/adr/](docs/adr/README.md).
+database runs on ParadeDB, sections can be searched by keywords as well, and a re-ranker can score how
+well each one answers, both for Hybrid retrieval. The decisions are ADR 068–086 in
+[docs/adr/](docs/adr/README.md).
 
 ### Database
 
@@ -139,6 +140,11 @@ decisions are ADR 068–085 in [docs/adr/](docs/adr/README.md).
   query, so better matches elsewhere never take the places. On the
   benchmark's development split, keyword search alone found 0.438 of the evidence in its first 10 sections,
   against the dense search's 0.299.
+- A re-ranker scores how well each candidate section answers the question and keeps the best, for Hybrid
+  retrieval; no mode uses it yet (ADR 086). It sends every section's title and text in one request to
+  `bge-reranker-v2-m3`, which runs locally, and equal scores keep the candidates' order. When the service cannot
+  be reached, refuses, takes longer than 10 seconds, or does not score every section once, the search fails: it
+  is not retried, and the earlier order is never used instead.
 
 ### Evaluation
 
@@ -227,9 +233,15 @@ decisions are ADR 068–085 in [docs/adr/](docs/adr/README.md).
   (ADR 072); `--build` is no longer needed. The backend container gets `THINKXECAI_RUN_CLOCK_ZONE` and
   `THINKXECAI_EMBEDDING_INPUT` from `.env`, and the folder `THINKXECAI_DATASET_PATH` names mounted read-only at `/dataset`.
 
+- `docker compose up -d` now also starts the re-ranker, on `127.0.0.1:8081` (ADR 086). **A behaviour change:**
+  it needs an NVIDIA GPU that Docker can use; without one, start PostgreSQL with
+  `docker compose up -d postgres`, or the whole application with `docker compose --profile app up -d frontend`.
+  Its first start downloads about 3 GB of image and 2.3 GB of model. See
+  [backend/CONFIGURATION.md](backend/CONFIGURATION.md#the-re-ranker).
+
 ### Quality
 
-- 1212 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1257 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

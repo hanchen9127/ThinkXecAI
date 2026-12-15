@@ -123,6 +123,11 @@ thinkxecai:
   # value stops startup. Switching it leaves every knowledge base unsearchable until it is re-embedded.
   embedding:
     input: ${THINKXECAI_EMBEDDING_INPUT:path-content}
+  # The re-ranker service (ADR 086). 127.0.0.1, not localhost: its port is published on IPv4 only. A search
+  # fails when no answer comes within read-timeout (must be positive); it is not retried.
+  rerank:
+    base-url: ${THINKXECAI_RERANK_BASE_URL:http://127.0.0.1:8081}
+    read-timeout: 10s
   # The run clock (ADR 073): each run reads the time once, when it starts, in this zone (a zone id such as
   # Australia/Sydney). Empty means the backend machine's zone; an invalid id stops startup.
   run-clock:
