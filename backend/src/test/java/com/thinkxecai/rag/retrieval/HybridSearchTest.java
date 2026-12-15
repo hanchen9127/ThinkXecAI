@@ -91,12 +91,13 @@ class HybridSearchTest extends ServiceTestSupport {
 
     /** Read from the file itself, as a local run may override settings. */
     @Test
-    void theDefaultCountsAreFiftyAndThirty() throws IOException {
+    void theDefaultsAreFiftyCandidatesThirtyRerankedAndThreeReturned() throws IOException {
         PropertySource<?> yaml = new YamlPropertySourceLoader()
                 .load("application", new ClassPathResource("application.yaml")).get(0);
 
         assertThat(yaml.getProperty("thinkxecai.rag.hybrid.candidates")).isEqualTo(50);
         assertThat(yaml.getProperty("thinkxecai.rag.hybrid.rerank-candidates")).isEqualTo(30);
+        assertThat(yaml.getProperty("thinkxecai.rag.hybrid.k")).isEqualTo(3);
     }
 
     private List<RetrievedChunk> search(MetadataFilter filter) {

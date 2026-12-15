@@ -120,8 +120,10 @@ thinkxecai:
     naive:
       k: 3
     # Hybrid (ADR 087): how many sections dense and keyword search each find, and how many of the fused list are
-    # re-ranked; 20-100 each (startup refuses others). Provisional until measured.
+    # re-ranked, 20-100 each; k: how many sections it returns, 1-20 (startup refuses others). Provisional until
+    # measured.
     hybrid:
+      k: 3
       candidates: 50
       rerank-candidates: 30
   # What is embedded for each chunk (ADR 081): title, title-content, or path-content (the default, ADR 082); another

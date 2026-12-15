@@ -22,11 +22,14 @@ class RagModeFacadeServiceTest extends ServiceTestSupport {
     @Autowired
     private RagModeFacadeService service;
 
-    // Scenario: Naive is the only and default mode
+    // Scenario: The list holds both modes
     @Test
-    void theApplicationListsNaiveAloneAsTheDefault() {
-        assertThat(service.listRagModes()).containsExactly(new RagModeVO("NAIVE", "Naive",
-                "Searches your knowledge bases with each question, then answers.", true));
+    void theApplicationListsNaiveAsTheDefaultThenHybrid() {
+        assertThat(service.listRagModes()).containsExactly(
+                new RagModeVO("NAIVE", "Naive",
+                        "Searches your knowledge bases with each question, then answers.", true),
+                new RagModeVO("HYBRID", "Hybrid", "Searches by meaning and by keywords with each question, "
+                        + "re-ranks what it finds, then answers.", false));
     }
 
     // Scenario: Modes are listed by their order
