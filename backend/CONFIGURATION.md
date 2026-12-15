@@ -31,6 +31,7 @@ endpoints.
 | `THINKXECAI_RUN_CLOCK_ZONE` | The zone each run's time is read in, as a zone id such as `Australia/Sydney`. Empty means the backend machine's zone. An invalid zone stops the backend at startup. |
 | `THINKXECAI_DATASET_PATH`   | The folder of a benchmark release, the one holding `data/` and `benchmark/` (ADR 077). Read only when a benchmark import starts; empty means an import is refused by name. The backend only reads it. |
 | `THINKXECAI_EMBEDDING_INPUT` | What is embedded for each section (ADR 081): `title`, `title-content` (the title, a blank line, the section text), or `path-content` (the heading path joined by ` > `, a blank line, the section text; the default, ADR 082). Any other value stops the backend at startup. |
+| `THINKXECAI_RERANK_BASE_URL` | The address of the [re-ranker](#the-re-ranker); `http://127.0.0.1:8081` by default. For a backend run on the host: in Docker, Compose sets it to the `reranker` service. |
 
 Set `THINKXECAI_RUN_CLOCK_ZONE` when running in Docker: the backend container runs in UTC, so without it
 "today" can be a day off from yours.
@@ -108,7 +109,8 @@ address is on the allowlist.
 
 ## Running in Docker
 
-`docker compose --profile app up -d` builds and starts the database, backend, and frontend. Ollama stays
+`docker compose --profile app up -d` builds and starts the database, the re-ranker, the backend, and the
+frontend. Without an NVIDIA GPU, add `--scale reranker=0` (see [The re-ranker](#the-re-ranker)). Ollama stays
 on your machine, so start it first. Stop any backend or frontend running on the host: the containers use
 the same ports.
 
@@ -117,8 +119,9 @@ the same ports.
   command again; for daily work, the host setup has hot reload.
 - `docker compose --profile app down` stops it all and keeps the data.
 - The app containers do not come back by themselves after Docker or the machine restarts (PostgreSQL
-  does): run the command again.
-- A plain `docker compose up -d` starts only PostgreSQL.
+  and the re-ranker do): run the command again.
+- A plain `docker compose up -d` starts only PostgreSQL and the re-ranker, and `docker compose up -d postgres`
+  only PostgreSQL.
 
 In Docker, the folder `THINKXECAI_DATASET_PATH` names on your machine is mounted read-only into the
 backend container at `/dataset`, and the container's variable is set to `/dataset`. When it is not set,
@@ -131,6 +134,34 @@ On Linux, two more things are needed, which Docker Desktop handles elsewhere:
   `mkdir -p backend/data && sudo chown 1000:1000 backend/data`.
 - Ollama listens on `127.0.0.1`, which containers cannot reach. Set `OLLAMA_HOST` to the Docker bridge
   address (usually `172.17.0.1:11434`). `0.0.0.0` works too, but opens Ollama to your network.
+
+## The re-ranker
+
+The `reranker` service scores how well each section answers a question, for Hybrid retrieval (ADR 086). No RAG
+mode uses it yet, and Naive never will, so everything built so far works without it.
+
+It runs `BAAI/bge-reranker-v2-m3` (Apache-2.0) on Hugging Face Text Embeddings Inference 1.9.4, and needs an
+NVIDIA GPU that Docker can use: Docker Desktop with WSL 2 on Windows, or the NVIDIA Container Toolkit on Linux.
+It keeps about 1.4 GB of GPU memory and 2 GB of Docker's memory while it runs; `docker compose stop reranker`
+frees both.
+
+- **Without such a GPU** the service cannot start, and `docker compose up` reports an error. Add
+  `--scale reranker=0` to the command, or name the services to start (`docker compose up -d postgres`).
+- **The first start** downloads the image (about 3 GB, 8 GB on disk) and the model (2.3 GB, kept in the volume
+  `thinkxecai-reranker-data`). A download that drops is picked up again by itself. Follow it with
+  `docker compose logs -f reranker`.
+- **Later starts** need no network and take up to about 2.5 minutes while the model loads. `docker compose ps`
+  shows the service as `healthy` once it can answer.
+
+The backend does not wait for it and starts without it. A search that needs the re-ranker fails while it is not
+ready. One request scores at most 128 sections.
+
+To check it from the backend, with the service healthy and `.env` loaded:
+
+```bash
+cd backend
+mvn test -Dtest=RerankerExternalTest -DexcludedGroups= -Dgroups=external
+```
 
 ## Database and migrations
 
@@ -166,11 +197,11 @@ re-embedding and deletion; nothing has to be run by hand. On an existing databas
 sections already stored. A database where `pg_search` cannot be installed (another image, or a server that
 does not preload it) stops startup in `V11`, and the log shows the extension's own error.
 
-To start over (this deletes all data):
+To start over (this deletes all data, and the re-ranker's model, which is then downloaded again):
 
 ```bash
 docker compose down -v
-docker compose up -d --wait
+docker compose up -d --wait postgres    # then `docker compose up -d` for the re-ranker
 ```
 
 ### Moving an existing volume to the ParadeDB image
@@ -238,6 +269,9 @@ Uploaded files are stored under `data/documents/` relative to the backend's work
   question is searched first. One call embeds up to 500 sections; with the section text in the input (the
   default), a slow machine (Ollama on the CPU) with long sections may need longer than 60 seconds for one
   call, and the upload or re-embed then fails: raise `thinkxecai.ollama.read-timeout`.
+- **The re-ranker.** It gets 5 seconds to connect and 10 seconds to answer (`thinkxecai.rerank.read-timeout`,
+  which must be positive). A call is not retried: when it fails, or does not score every section, the search
+  fails, and the sections are never returned in their earlier order instead.
 - **Chat models.** A call gets 120 seconds to answer (`thinkxecai.chat.read-timeout`), and a failing call
   is tried at most 3 times, 2 and then 6 seconds apart (`spring.ai.retry.*`). DeepSeek and Qwen also get
   10 seconds to connect (`thinkxecai.chat.connect-timeout`) and the 120 seconds per attempt. For Gemini,

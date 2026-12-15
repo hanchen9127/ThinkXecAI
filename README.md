@@ -60,18 +60,24 @@ document formats other than Markdown, and a phone layout.
 | AI models | Spring AI `ChatClient` over DeepSeek (`deepseek-chat`), Qwen (`qwen3.8-flash`, through its OpenAI-compatible API), and Google Gemini (`gemini-3.8-flash`) |
 | Database  | PostgreSQL 18 on ParadeDB (`paradedb/paradedb:0.27.2-pg18`) with the `vector` and `pg_search` (BM25) extensions; schema migrations with Flyway |
 | Embeddings| Local Ollama, model `bge-m3`, 1024-dim vectors                              |
+| Re-ranker | `bge-reranker-v2-m3` on Text Embeddings Inference 1.9.4, on an NVIDIA GPU (for Hybrid; no mode uses it yet) |
 | Frontend  | React 19, TypeScript, Vite 8, React Router 8, Tailwind CSS 4, Ant Design 6 + `@ant-design/x-markdown` |
 | Realtime  | Server-Sent Events (SSE), one connection per chat session                   |
 
 ## Quick Start (Docker)
 
-Needs Docker and [Ollama](https://ollama.com/) running on your machine.
+Needs Docker and [Ollama](https://ollama.com/) running on your machine. The re-ranker also needs an NVIDIA GPU
+that Docker can use; without one, add `--scale reranker=0` to the start command. Everything built so far works
+without it.
 
 ```bash
 ollama pull bge-m3
 cp .env.example .env    # set THINKXECAI_DB_PASSWORD, THINKXECAI_DEEPSEEK_API_KEY, THINKXECAI_QWEN_API_KEY
-docker compose --profile app up -d
+docker compose --profile app up -d      # without an NVIDIA GPU: add --scale reranker=0
 ```
+
+The first start downloads the re-ranker's image (about 3 GB) and model (2.3 GB); see
+[The re-ranker](backend/CONFIGURATION.md#the-re-ranker).
 
 Open http://localhost:5173. `docker compose --profile app down` stops everything and keeps the data.
 
@@ -85,7 +91,8 @@ Needs Java 21, Maven, Node.js 22.22+, Docker, and Ollama with `bge-m3`. Start th
 each in its own terminal, with the variables from `.env` loaded into the backend's environment.
 
 ```bash
-docker compose up -d                    # PostgreSQL on localhost:5433
+docker compose up -d                    # PostgreSQL on localhost:5433, the re-ranker on 127.0.0.1:8081
+                                        # without an NVIDIA GPU: docker compose up -d postgres
 ollama serve                            # if not already running; needed for uploads and knowledge-base answers
 
 cd backend && mvn spring-boot:run       # API on http://localhost:8080; applies migrations at startup
@@ -179,7 +186,7 @@ ThinkXecAI/
 │       │   │   └── tool/        Fixed and optional tools (database, email, date, ...)
 │       │   ├── rag/
 │       │   │   ├── mode/        RAG modes and their registry (Naive)
-│       │   │   └── retrieval/   Retrieval strategies, dense retriever, metadata filters
+│       │   │   └── retrieval/   Retrieval strategies, dense and keyword retrievers, re-ranker, filters
 │       │   ├── controller/      REST endpoints
 │       │   ├── service/         Facade services, Markdown parsing, embeddings, SSE
 │       │   ├── mapper/          MyBatis mappers
@@ -200,7 +207,7 @@ ThinkXecAI/
 ├── docs/adr/                    Architecture decision records (v1, v2)
 ├── .github/workflows/           Backend tests, frontend tests, build and API contract check
 ├── .impeccable/                 Snapshots of the UI design reviews
-└── docker-compose.yml           PostgreSQL with pgvector; profile app adds backend and frontend
+└── docker-compose.yml           PostgreSQL and the re-ranker; profile app adds backend and frontend
 ```
 
 ## License
