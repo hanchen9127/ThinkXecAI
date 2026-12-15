@@ -37,7 +37,11 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: backend/pom.xml
+          # Not only the pom: the packaging job has the same pom but never downloads the test runner, and a cache
+          # is never updated once saved. The second file gives the jobs that run tests a cache of their own.
+          cache-dependency-path: |
+            backend/pom.xml
+            .github/workflows/backend-tests.yml
 
       - name: Test
         working-directory: backend
