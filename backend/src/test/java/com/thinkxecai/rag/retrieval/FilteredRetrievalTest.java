@@ -163,19 +163,9 @@ class FilteredRetrievalTest extends ServiceTestSupport {
     @Test
     void nearerChunksThatFailTheFilterDoNotHideMatchingOnes() {
         insertCrowdedDocuments();
-        forceTheHnswIndexScan();
 
         assertThat(naive.retrieve(request(filter(null, null, List.of("guide"), null), 3)))
                 .extracting(RetrievedChunk::title).containsExactly("guide 1", "guide 2", "guide 3");
-    }
-
-    /** Proves the setup above: the same index scan without strict ordering finds none of the 3 guide chunks. */
-    @Test
-    void withoutStrictOrderTheSameIndexScanReturnsNoGuideChunk() {
-        UUID guide = insertCrowdedDocuments();
-        forceTheHnswIndexScan();
-
-        assertThat(chunkMapper.searchSimilar(new UUID[]{kb}, new UUID[]{guide}, crowdedQuery(), 3)).isEmpty();
     }
 
     private List<String> titles(MetadataFilter filter) {
@@ -210,35 +200,18 @@ class FilteredRetrievalTest extends ServiceTestSupport {
 
     /**
      * 200 chunks of a rule document right next to the query (within 0.2), and 3 of a guide document farther away
-     * (about 0.76), in one knowledge base (as NaiveRetrievalTest's crowded neighbourhood). Returns the guide
-     * document; its chunks are "guide 1" < "guide 2" < "guide 3" by distance to the query.
-     * <p>
-     * The query points along a negative axis. Rows other tests insert are rolled back but stay in the HNSW index
-     * until VACUUM, and dead rows between the rule and the guide chunks can end the strict-order scan before it
-     * reaches the guides. Every other test's vector either has no negative entry in dimension 30, which puts it
-     * at least 1 from this query, or is far from it (the random vector of ChunkMapperTest, about 18 away), so
-     * none of them comes between the rule and the guide chunks, whatever those tests leave behind.
+     * (about 0.76), in one knowledge base (as NaiveRetrievalTest's crowded neighbourhood). The guide's
+     * chunks are "guide 1" < "guide 2" < "guide 3" by distance to the query.
      */
-    private UUID insertCrowdedDocuments() {
-        when(embeddingModel.embed(QUERY)).thenReturn(crowdedQuery());
+    private void insertCrowdedDocuments() {
         UUID rule = insertDocument(kb, "rule.md", "{\"doc_type\": \"rule\"}");
         for (int i = 1; i <= 200; i++) {
-            insertChunk(kb, rule, "rule " + i, vector(30, -1f, 31, i / 1000f));
+            insertChunk(kb, rule, "rule " + i, vector(20, 1f, 21, i / 1000f));
         }
         UUID guide = insertDocument(kb, "guide.md", "{\"doc_type\": \"guide\"}");
         for (int i = 1; i <= 3; i++) {
-            insertChunk(kb, guide, "guide " + i, vector(30, -0.7f, 32, 0.7f, 33, i / 1000f));
+            insertChunk(kb, guide, "guide " + i, vector(20, 0.7f, 21, 0.7f, 22, i / 1000f));
         }
-        return guide;
-    }
-
-    private static float[] crowdedQuery() {
-        return vector(30, -1f);
-    }
-
-    /** As NaiveRetrievalTest: with sorting disabled the only way to return rows by distance is the HNSW index. */
-    private void forceTheHnswIndexScan() {
-        jdbcTemplate.execute("SET LOCAL enable_sort = off");
     }
 
     private void insertChunk(UUID kbId, UUID docId, String title, float[] embedding) {

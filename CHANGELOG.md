@@ -14,7 +14,7 @@ shows the results case by case, a setting chooses what is embedded for each sect
 base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
 decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
 database runs on ParadeDB, and the second RAG mode, Hybrid, joins vector and keyword search and has a
-re-ranker choose the sections that answer best. The decisions are ADR 068–087 in
+re-ranker choose the sections that answer best. The decisions are ADR 068–088 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -41,6 +41,8 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–087 
 - `V11` installs `pg_search` where it is missing and adds a BM25 index over every section's title and text
   (ADR 085). An existing database builds it from its stored sections on the first start. A database where
   `pg_search` cannot be installed now stops startup in `V11`.
+- `V12` drops the approximate vector index (ADR 088). An existing database loses it on the first start;
+  its sections and embeddings are unchanged, and nothing is embedded again.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -128,15 +130,18 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–087 
 - `GET /api/retrieval-log/session/{sessionId}` lists a chat's retrievals, oldest first.
 - The dense search can be limited by front matter (ADR 075): a date the document is in force on (the
   end date not included), an API version it covers, document types, and error codes (any one). The
-  filter first selects the matching documents, and the index scan keeps to their chunks until it has
-  k, so nearer chunks that fail the filter do not hide matching ones; when no document matches, the
+  filter first selects the matching documents, and only their chunks are compared with the question, so
+  nearer chunks that fail the filter do not hide matching ones; when no document matches, the
   query is not embedded. Naive mode passes no filter, so its search is unchanged.
 - A search fails, returning no sections, when any knowledge base it covers holds sections of another
   embedding identity than the current one, or of none (ADR 078); a filter matching no document does not
   skip that check. The run ends with its usual "knowledge search is not available" notice; the server log
   names each knowledge base and every differing value. The chat shows no identity details.
-- The sections a search returns at the same distance from the query are ordered by their id (ADR 079).
-  Which of several tied sections fall inside k is still decided by the index scan.
+- Vector search is exact (ADR 088): it compares the question with every section of the searched knowledge
+  bases. Version 1's HNSW index was approximate, and whenever PostgreSQL chose to use it a search could miss
+  sections, even the nearest. The time now grows with the sections searched, about 20 ms for 10,000.
+- Sections at the same distance from the question are ordered by their id (ADR 079), and the ids also decide
+  which of several tied sections fall inside k (ADR 088).
 - A keyword search finds the sections whose title or text share at least one term with the question,
   ranked by BM25 score and then by id, for Hybrid retrieval to fuse with the dense search. Title and
   text are split by the ICU tokenizer (ADR 085): Chinese into words, English terms and codes such as
@@ -248,7 +253,7 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–087 
 
 ### Quality
 
-- 1290 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1291 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

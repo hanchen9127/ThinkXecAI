@@ -146,7 +146,7 @@ version 2.
   (ADR 068–076)
 - [x] Phase 16 — Benchmark import, retrieval evaluation, and the measured Naive baseline
   ([results](docs/evaluation/naive-baseline.md); ADR 077–083)
-- [ ] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters (ADR 084–087). The
+- [ ] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters (ADR 084–088). The
   mode is built; tuning it and measuring it against Naive come next
 - [ ] Phase 18 — Agentic: the model searches with its own tools, plus typed read-only data tools
 - [ ] Phase 19 — Answer, trajectory, and multi-turn evaluation

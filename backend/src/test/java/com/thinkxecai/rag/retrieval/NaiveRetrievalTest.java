@@ -7,29 +7,26 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * The Naive strategy against the real database (knowledge-retrieval spec). The tests of version 1's search
- * (strict-order filtered scan, embedding outside the transaction, top 3) moved here with their assertions.
+ * (nearer chunks elsewhere, embedding outside the transaction, top 3) moved here with their assertions.
  */
 class NaiveRetrievalTest extends ServiceTestSupport {
 
@@ -39,7 +36,7 @@ class NaiveRetrievalTest extends ServiceTestSupport {
     @Autowired
     private NaiveRetrieval naive;
 
-    @MockitoSpyBean
+    @Autowired
     private ChunkMapper chunkMapper;
 
     @MockitoBean
@@ -64,11 +61,11 @@ class NaiveRetrievalTest extends ServiceTestSupport {
     // Scenario: A small knowledge base returns what it has
     @Test
     void aSmallKnowledgeBaseReturnsWhatItHasAndAnEmptyOneNothing() {
-        when(embeddingModel.embed(QUERY)).thenReturn(elsewhere());
+        when(embeddingModel.embed(QUERY)).thenReturn(queryVector());
         UUID kb = insertKnowledgeBase("small");
         UUID doc = insertDocument(kb, "doc.md");
-        insertChunk(kb, doc, "second", vector(5, 0.8f, 6, 0.6f));
-        insertChunk(kb, doc, "first", vector(5, 1f));
+        insertChunk(kb, doc, "second", vector(0, 0.8f, 1, 0.6f));
+        insertChunk(kb, doc, "first", queryVector());
 
         assertThat(naive.retrieve(request(List.of(kb), 3))).extracting(RetrievedChunk::title)
                 .containsExactly("first", "second");
@@ -78,11 +75,11 @@ class NaiveRetrievalTest extends ServiceTestSupport {
     // Scenario: Another knowledge base's sections are never returned
     @Test
     void anotherKnowledgeBasesSectionsAreNeverReturned() {
-        when(embeddingModel.embed(QUERY)).thenReturn(elsewhere());
+        when(embeddingModel.embed(QUERY)).thenReturn(queryVector());
         UUID mine = insertKnowledgeBase("mine");
         UUID theirs = insertKnowledgeBase("theirs");
-        insertChunk(mine, insertDocument(mine, "mine.md"), "Refunds", vector(5, 0.8f, 6, 0.6f));
-        insertChunk(theirs, insertDocument(theirs, "theirs.md"), "Refunds", elsewhere());
+        insertChunk(mine, insertDocument(mine, "mine.md"), "Refunds", vector(0, 0.8f, 1, 0.6f));
+        insertChunk(theirs, insertDocument(theirs, "theirs.md"), "Refunds", queryVector());
 
         assertThat(naive.retrieve(request(List.of(mine), 3))).extracting(RetrievedChunk::kbId).containsExactly(mine);
     }
@@ -90,16 +87,16 @@ class NaiveRetrievalTest extends ServiceTestSupport {
     // Scenario: Several knowledge bases are ranked as one list
     @Test
     void severalKnowledgeBasesAreRankedAsOneList() {
-        when(embeddingModel.embed(QUERY)).thenReturn(elsewhere());
+        when(embeddingModel.embed(QUERY)).thenReturn(queryVector());
         UUID first = insertKnowledgeBase("First");
         UUID second = insertKnowledgeBase("Second");
         UUID firstDoc = insertDocument(first, "first.md");
         for (int i = 1; i <= 3; i++) {
-            insertChunk(first, firstDoc, "first " + i, vector(5, 1f, 6, 0.5f + i / 10f));
+            insertChunk(first, firstDoc, "first " + i, vector(0, 1f, 1, 0.5f + i / 10f));
         }
         UUID secondDoc = insertDocument(second, "second.md");
         for (int i = 1; i <= 3; i++) {
-            insertChunk(second, secondDoc, "second " + i, vector(5, 1f, 6, i / 10f));
+            insertChunk(second, secondDoc, "second " + i, vector(0, 1f, 1, i / 10f));
         }
 
         List<RetrievedChunk> results = naive.retrieve(request(List.of(first, second), 3));
@@ -112,10 +109,10 @@ class NaiveRetrievalTest extends ServiceTestSupport {
     // Scenario: Each result names its source
     @Test
     void eachResultNamesItsSource() {
-        when(embeddingModel.embed(QUERY)).thenReturn(elsewhere());
+        when(embeddingModel.embed(QUERY)).thenReturn(queryVector());
         UUID kb = insertKnowledgeBase("Product docs");
         UUID doc = insertDocument(kb, "install.md");
-        ChunkEntity chunk = insertChunk(kb, doc, "Database setup", elsewhere());
+        ChunkEntity chunk = insertChunk(kb, doc, "Database setup", queryVector());
 
         RetrievedChunk result = naive.retrieve(request(List.of(kb), 3)).get(0);
 
@@ -125,21 +122,25 @@ class NaiveRetrievalTest extends ServiceTestSupport {
 
     // Scenario: Nearer chunks elsewhere do not hide a knowledge base's own
     @Test
-    void aSmallKnowledgeBaseGetsAllItsNearestChunksThroughTheFilteredIndexScan() {
-        UUID smallKb = insertCrowdedNeighbourhood();
-        forceTheHnswIndexScan();
+    void nearerChunksElsewhereDoNotHideASmallKnowledgeBasesOwn() {
+        CrowdedNeighbourhood kbs = insertCrowdedNeighbourhood();
 
-        assertThat(naive.retrieve(request(List.of(smallKb), 3))).extracting(RetrievedChunk::title)
+        assertThat(naive.retrieve(request(List.of(kbs.small()), 3))).extracting(RetrievedChunk::title)
                 .containsExactly("far 1", "far 2", "far 3");
     }
 
-    /** Proves the setup above: the same index scan without strict ordering finds none of the 3 chunks. */
+    // Scenario: Leftover rows do not hide the nearest section (ADR 088)
     @Test
-    void withoutStrictOrderTheSameIndexScanReturnsNothingForTheSmallKnowledgeBase() {
-        UUID smallKb = insertCrowdedNeighbourhood();
-        forceTheHnswIndexScan();
+    void deletedSectionsNearTheQueryDoNotHideTheStoredOnes() {
+        CrowdedNeighbourhood kbs = insertCrowdedNeighbourhood();
+        jdbcTemplate.update("DELETE FROM chunk_bge_m3 WHERE kb_id = ?", kbs.big());
+        // Steers PostgreSQL to a vector index if one exists, where the deleted rows are still found first. Each
+        // execution is planned anew, because a plan the connection has cached would ignore the first setting.
+        jdbcTemplate.execute("SET LOCAL enable_sort = off");
+        jdbcTemplate.execute("SET LOCAL plan_cache_mode = force_custom_plan");
 
-        assertThat(chunkMapper.searchSimilar(new UUID[]{smallKb}, queryVector(), 3)).isEmpty();
+        assertThat(naive.retrieve(request(List.of(kbs.small()), 3))).extracting(RetrievedChunk::title)
+                .containsExactly("far 1", "far 2", "far 3");
     }
 
     @Test
@@ -155,26 +156,6 @@ class NaiveRetrievalTest extends ServiceTestSupport {
         assertThat(transactionDuringEmbedding).isFalse();
     }
 
-    /**
-     * Without the test's own transaction: the search must open a read-only one, or its SET LOCAL is
-     * lost (outside a transaction PostgreSQL only warns) and the strict-order scan silently does not apply.
-     */
-    @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void theSearchRunsInItsOwnReadOnlyTransactionWithStrictOrdering() {
-        when(embeddingModel.embed(QUERY)).thenReturn(queryVector());
-        List<String> duringSearch = new ArrayList<>();
-        doAnswer(invocation -> {
-            duringSearch.add("read-only " + TransactionSynchronizationManager.isCurrentTransactionReadOnly());
-            duringSearch.add(jdbcTemplate.queryForObject("SELECT current_setting('hnsw.iterative_scan', true)", String.class));
-            return List.of();
-        }).when(chunkMapper).searchSimilar(any(), any(), anyInt());
-
-        naive.retrieve(request(List.of(UUID.randomUUID()), 3));
-
-        assertThat(duringSearch).containsExactly("read-only true", "strict_order");
-    }
-
     // Scenario: A failing embedding call is not repeated (the Ollama client itself has no retry: EmbeddingModelConfigurationTest)
     @Test
     void aFailingEmbeddingFailsTheRetrievalAfterOneCall() {
@@ -188,12 +169,12 @@ class NaiveRetrievalTest extends ServiceTestSupport {
     // Scenario: Tied sections keep one order (ADR 079)
     @Test
     void sectionsAtTheSameDistanceAreRankedByTheirIdInEverySearch() {
-        when(embeddingModel.embed(QUERY)).thenReturn(vector(7, 1f));
+        when(embeddingModel.embed(QUERY)).thenReturn(queryVector());
         UUID kb = insertKnowledgeBase("kb");
         UUID doc = insertDocument(kb, "doc.md");
         List<String> ids = new ArrayList<>();
         for (int i = 1; i <= 6; i++) {
-            ids.add(insertChunk(kb, doc, "tied " + i, vector(7, 1f, 8, 0.5f)).getId().toString());
+            ids.add(insertChunk(kb, doc, "tied " + i, vector(0, 1f, 1, 0.5f)).getId().toString());
         }
         // PostgreSQL orders uuid by its bytes, unsigned, which is the order of the lower-case hex strings.
         List<String> byId = ids.stream().sorted().toList();
@@ -206,6 +187,25 @@ class NaiveRetrievalTest extends ServiceTestSupport {
         }
     }
 
+    // Scenario: Tied sections at the limit (ADR 088)
+    @Test
+    void tiedSectionsAtTheLimitAreChosenByTheirId() {
+        when(embeddingModel.embed(QUERY)).thenReturn(queryVector());
+        UUID kb = insertKnowledgeBase("kb");
+        UUID doc = insertDocument(kb, "doc.md");
+        recordTestIdentity(kb);
+        // Highest id first, so the order the rows are stored in is not the order of their ids.
+        for (int i = 5; i >= 1; i--) {
+            jdbcTemplate.update("""
+                    INSERT INTO chunk_bge_m3 (id, kb_id, doc_id, title, content, embedding)
+                    VALUES (?, ?, ?, ?, 'tied', ?::vector)""", new UUID(0, i), kb, doc, "tied " + i,
+                    Arrays.toString(vector(0, 1f, 1, 0.5f)));
+        }
+
+        assertThat(naive.retrieve(request(List.of(kb), 3))).extracting(RetrievedChunk::title)
+                .containsExactly("tied 1", "tied 2", "tied 3");
+    }
+
     @Test
     void itIsRegisteredAsNaive() {
         assertThat(naive.name()).isEqualTo("naive");
@@ -215,12 +215,14 @@ class NaiveRetrievalTest extends ServiceTestSupport {
         return new RetrievalRequest(QUERY, kbIds, MetadataFilter.NONE, k);
     }
 
+    private record CrowdedNeighbourhood(UUID big, UUID small) {
+    }
+
     /**
-     * 200 chunks right next to the query in one knowledge base, and 3 farther away in another (the
-     * Phase 6 measurement). Returns the small knowledge base; its chunks are "far 1" < "far 2" < "far 3"
-     * by distance to the query.
+     * 200 chunks right next to the query in one knowledge base, and 3 farther away in another, "far 1" < "far 2" <
+     * "far 3" by distance to the query.
      */
-    private UUID insertCrowdedNeighbourhood() {
+    private CrowdedNeighbourhood insertCrowdedNeighbourhood() {
         when(embeddingModel.embed(QUERY)).thenReturn(queryVector());
         UUID bigKb = insertKnowledgeBase("big");
         UUID bigDoc = insertDocument(bigKb, "big.md");
@@ -232,18 +234,7 @@ class NaiveRetrievalTest extends ServiceTestSupport {
         for (int i = 1; i <= 3; i++) {
             insertChunk(smallKb, smallDoc, "far " + i, vector(1, 1f, 2, i / 1000f));
         }
-        return smallKb;
-    }
-
-    /**
-     * With sorting disabled the only way to return rows by distance is the HNSW index. Disabling only
-     * sequential scans is not enough: the planner then uses the kb_id index plus an exact sort. The search is a
-     * prepared statement the connection may have run before, and a cached generic plan (an exact scan and sort) is
-     * not planned again when enable_sort changes, so each execution is planned on its own.
-     */
-    private void forceTheHnswIndexScan() {
-        jdbcTemplate.execute("SET LOCAL enable_sort = off");
-        jdbcTemplate.execute("SET LOCAL plan_cache_mode = force_custom_plan");
+        return new CrowdedNeighbourhood(bigKb, smallKb);
     }
 
     private ChunkEntity insertChunk(UUID kbId, UUID docId, String title, float[] embedding) {
@@ -252,15 +243,6 @@ class NaiveRetrievalTest extends ServiceTestSupport {
         chunkMapper.insert(chunk);
         recordTestIdentity(kbId);
         return chunk;
-    }
-
-    /**
-     * The query point of the tests that check ranking only, away from {@link #queryVector()}: rows a test
-     * inserts are rolled back but stay in the HNSW index until VACUUM, and dead rows at the crowded test's
-     * query point make its forced index scan miss the small knowledge base.
-     */
-    private static float[] elsewhere() {
-        return vector(5, 1f);
     }
 
     private static float[] queryVector() {

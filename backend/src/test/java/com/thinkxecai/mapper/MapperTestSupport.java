@@ -7,7 +7,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Arrays;
 import java.util.UUID;
 
 /**
@@ -26,21 +25,15 @@ import java.util.UUID;
 @Transactional
 public abstract class MapperTestSupport {
 
-    /**
-     * An embedding for rows whose vector a test does not care about, such as keyword-search tests. Rolled-back rows
-     * stay in the vector index until a vacuum and count toward the scan budget of the vector tests' filtered
-     * searches; a unit vector of -1/32 in every dimension is farther than any orthogonal vector from every query
-     * with no negative entry (squared distance at least 2 + 2/32), so such rows are never scanned before the rows
-     * those tests want.
-     */
-    protected static final float[] AWAY_FROM_EVERY_QUERY = awayFromEveryQuery();
+    /** An embedding for rows whose vector a test does not care about, such as keyword-search tests. */
+    protected static final float[] ANY_EMBEDDING = unitVector(0, 0f);
 
     @Autowired
     protected JdbcTemplate jdbcTemplate;
 
     /**
      * A unit vector in {@code dimension} and the one after it: {@code away} 0 for a test's query, and the larger it is
-     * (up to 1), the farther a section is from that query. Each test class uses dimensions of its own.
+     * (up to 1), the farther a section is from that query.
      */
     protected static float[] unitVector(int dimension, float away) {
         float[] vector = new float[1024];
@@ -91,11 +84,5 @@ public abstract class MapperTestSupport {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM " + table + " WHERE " + whereClause, Integer.class, args);
         return count == null ? 0 : count;
-    }
-
-    private static float[] awayFromEveryQuery() {
-        float[] embedding = new float[1024];
-        Arrays.fill(embedding, -1f / 32);
-        return embedding;
     }
 }
