@@ -76,7 +76,7 @@ jobs:
           persist-credentials: false
 
       - name: Start PostgreSQL
-        run: docker compose up -d --wait --wait-timeout 120
+        run: docker compose up -d --wait --wait-timeout 120 postgres
 
       - uses: actions/setup-java@v6
         with:

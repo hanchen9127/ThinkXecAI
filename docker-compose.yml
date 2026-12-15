@@ -29,8 +29,35 @@ services:
       timeout: 3s
       retries: 60
 
+  # Scores Hybrid's candidate sections (ADR 086). Needs an NVIDIA GPU; without one, start the rest with
+  # `--scale reranker=0`. Nothing depends on it: Naive retrieval works without it.
+  reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cuda-1.9.4
+    container_name: thinkxecai-reranker
+    # A model download that drops ends the container; started again, it goes on.
+    restart: unless-stopped
+    gpus: all
+    command:
+      - --model-id=BAAI/bge-reranker-v2-m3
+      # Pinned, so an upstream change cannot alter results.
+      - --revision=953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e
+      # The default is one worker per processor core, which can run Docker out of memory.
+      - --tokenization-workers=4
+      # The most sections one request may score.
+      - --max-client-batch-size=128
+    ports:
+      - "127.0.0.1:8081:80"
+    volumes:
+      - thinkxecai-reranker-data:/data
+    # The first start downloads the model (2.3 GB), and loading it from disk takes minutes.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:80/health"]
+      interval: 5s
+      timeout: 3s
+      start_period: 15m
+
   # The whole application (ADR 062): `docker compose --profile app up -d`. A plain
-  # `docker compose up`, which CI runs, still starts only PostgreSQL.
+  # `docker compose up` starts only PostgreSQL and the re-ranker; CI starts only PostgreSQL.
   # Both app images are built on every `up` and the containers do not restart with Docker, so they
   # never run older code than the working tree (ADR 072).
   backend:
@@ -49,6 +76,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/thinkxecai
       # Ollama stays on the host, with its model and hardware.
       SPRING_AI_OLLAMA_BASE_URL: http://host.docker.internal:11434
+      THINKXECAI_RERANK_BASE_URL: http://reranker:80
       THINKXECAI_DB_PASSWORD: ${THINKXECAI_DB_PASSWORD:-}
       THINKXECAI_DEEPSEEK_API_KEY: ${THINKXECAI_DEEPSEEK_API_KEY:-}
       THINKXECAI_QWEN_API_KEY: ${THINKXECAI_QWEN_API_KEY:-}
@@ -100,3 +128,4 @@ services:
 
 volumes:
   thinkxecai-postgres-data:
+  thinkxecai-reranker-data:
