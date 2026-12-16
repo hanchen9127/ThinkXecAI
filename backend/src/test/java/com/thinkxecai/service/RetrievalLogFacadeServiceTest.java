@@ -36,7 +36,7 @@ class RetrievalLogFacadeServiceTest extends ServiceTestSupport {
         UUID kb = UUID.randomUUID();
         UUID first = userSays(session, "First question");
         RetrievedChunk section = new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), kb, "Return window",
-                "Returns are accepted for 30 days.", "returns.md", "Store policies", 1, Provenance.dense(1));
+                List.of(), "Returns are accepted for 30 days.", "returns.md", "Store policies", 1, Provenance.dense(1));
         retrievalLog.record(RetrievalLogEntry.retrieval(session, first, "NAIVE", "naive", "First question",
                 MetadataFilter.NONE, List.of(kb), List.of(section), 84));
         UUID second = userSays(session, "Second question");

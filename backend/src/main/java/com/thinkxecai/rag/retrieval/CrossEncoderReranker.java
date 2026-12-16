@@ -1,5 +1,6 @@
 package com.thinkxecai.rag.retrieval;
 
+import com.thinkxecai.rag.embedding.EmbeddingInput;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedRuntimeException;
@@ -112,10 +113,10 @@ public class CrossEncoderReranker implements Reranker {
 
     /**
      * The section's heading path, and its content when it has any: many sections share a title, and only the path
-     * says what they are about (ADR 090). Written as it is embedded by default (ADR 081).
+     * says what they are about (ADR 090). The path is written as it is embedded (ADR 081).
      */
     private static String text(RetrievedChunk chunk) {
-        String path = String.join(" > ", chunk.headingPath());
+        String path = EmbeddingInput.path(chunk.title(), chunk.headingPath());
         return chunk.content().isBlank() ? path : path + "\n\n" + chunk.content();
     }
 

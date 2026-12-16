@@ -289,7 +289,8 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
 - **Listing runs.** `GET /eval/runs` lists every run, the latest started first, each as `GET …/{runId}` gives
   it; with `datasetId`, only that dataset's (`404` for an unknown dataset).
 - **What a run does.** It first rebuilds the keyword index, so sections deleted or replaced before do not change
-  the rankings (ADR 089); uploads and keyword searches wait meanwhile. It then takes the
+  the rankings (ADR 089); uploads and all searches wait meanwhile. It waits at most
+  5 seconds for each lock it needs, then the run ends `FAILED`. It then takes the
   dataset's cases that match the filters, in order of their external id. For each case and each strategy it
   retrieves the question once, with the largest k, over every knowledge base of the dataset and with no
   metadata filter, and scores every k from that one ranking. It creates no chat and no retrieval-log entry.

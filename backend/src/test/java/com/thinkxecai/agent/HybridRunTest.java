@@ -188,8 +188,8 @@ class HybridRunTest extends ServiceTestSupport {
         for (RetrievedChunk section : candidates.reversed().stream().limit(limit).toList()) {
             Provenance found = section.provenance();
             result.add(new RetrievedChunk(section.chunkId(), section.documentId(), section.kbId(), section.title(),
-                    section.content(), section.documentName(), section.kbName(), result.size() + 1,
-                    new Provenance(found.denseRank(), found.keywordRank(), found.fusedScore(),
+                    section.headingPath(), section.content(), section.documentName(), section.kbName(),
+                    result.size() + 1, new Provenance(found.denseRank(), found.keywordRank(), found.fusedScore(),
                             (9 - result.size()) / 10.0)));
         }
         return result;

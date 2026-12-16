@@ -63,8 +63,8 @@ public interface ChunkMapper {
 
     /**
      * Builds the keyword index again from the stored chunks, so {@link #searchKeywords} no longer counts deleted,
-     * replaced, or rolled-back ones in its scores (ADR 089). Writes and keyword searches wait until it is done, and
-     * it waits for writes in progress.
+     * replaced, or rolled-back ones in its scores (ADR 089). Writes and every search of the chunks wait until it is
+     * done, and it waits for those in progress, at most 5 seconds for each lock.
      */
     void rebuildKeywordIndex();
 

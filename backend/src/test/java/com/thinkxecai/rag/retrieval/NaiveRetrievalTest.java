@@ -116,8 +116,20 @@ class NaiveRetrievalTest extends ServiceTestSupport {
 
         RetrievedChunk result = naive.retrieve(request(List.of(kb), 3)).get(0);
 
-        assertThat(result).isEqualTo(new RetrievedChunk(chunk.getId(), doc, kb, "Database setup",
+        assertThat(result).isEqualTo(new RetrievedChunk(chunk.getId(), doc, kb, "Database setup", List.of(),
                 "Database setup content", "install.md", "Product docs", 1, Provenance.dense(1)));
+    }
+
+    /** Uploads always give a title; the column does not require one. */
+    @Test
+    void aSectionWithoutATitleOrHeadingPathDoesNotFailTheSearch() {
+        when(embeddingModel.embed(QUERY)).thenReturn(queryVector());
+        UUID kb = insertKnowledgeBase("Product docs");
+        ChunkEntity chunk = insertChunk(kb, insertDocument(kb, "install.md"), "Setup", queryVector());
+        jdbcTemplate.update("UPDATE chunk_bge_m3 SET title = NULL WHERE id = ?", chunk.getId());
+
+        assertThat(naive.retrieve(request(List.of(kb), 3))).extracting(RetrievedChunk::chunkId)
+                .containsExactly(chunk.getId());
     }
 
     // Scenario: Nearer chunks elsewhere do not hide a knowledge base's own

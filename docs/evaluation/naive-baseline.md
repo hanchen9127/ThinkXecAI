@@ -65,7 +65,8 @@ before it were made on the dev split only, so the test split was not seen by any
 
 ## Reading the figures
 
-- At k 3, which is what a Naive agent receives, under a fifth of the evidence is found (recall 0.1927).
+- At k 3, which is what a Naive agent received when this was measured (10 since ADR 090), under a fifth of the
+  evidence is found (recall 0.1927).
 - By recall at k 10, simple retrieval (0.6000) and multi-document (0.5125) questions are highest, and tool-use
   diagnostic (0.2292) and multi-source (0.2467) lowest. The order depends on the metric: by MRR,
   multi-document, temporal, and tool-use diagnostic questions put their first relevant section higher than

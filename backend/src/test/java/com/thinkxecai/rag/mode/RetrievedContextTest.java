@@ -51,8 +51,8 @@ class RetrievedContextTest {
     }
 
     private static RetrievedChunk chunk(int rank, String title, String content, String document, String kb) {
-        return new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), title, content, document, kb,
-                rank, Provenance.dense(rank));
+        return new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), title, List.of(),
+                content, document, kb, rank, Provenance.dense(rank));
     }
 
 }

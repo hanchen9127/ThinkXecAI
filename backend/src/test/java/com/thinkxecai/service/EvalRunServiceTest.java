@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -35,6 +36,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -230,10 +232,34 @@ class EvalRunServiceTest extends ServiceTestSupport {
                 AND id <> (SELECT id FROM chunk_bge_m3 WHERE title = 'added' AND kb_id = ? LIMIT 1)""", kbA, kbA);
         jdbcTemplate.update("DELETE FROM chunk_bge_m3 WHERE title = 'added' AND kb_id = ?", kbA);
         assertThat(keywordScores()).as("deleted sections still count").isNotEqualTo(clean);
+        long file = keywordIndexFile();
 
         assertThat(awaitFinished(service.startRun(request(List.of(1)))).getStatus()).isEqualTo(Status.COMPLETED);
 
         assertThat(keywordScores()).isEqualTo(clean);
+        // A vacuum often gives the same scores here, but not after every update (ADR 089). Only a rebuild writes a
+        // new file.
+        assertThat(keywordIndexFile()).as("the index was rebuilt").isNotEqualTo(file);
+    }
+
+    // Scenario: The index stays locked
+    @Test
+    void aRunThatCannotLockTheKeywordIndexInTimeFailsSayingSo() {
+        EvalRunVO finished = jdbcTemplate.execute((ConnectionCallback<EvalRunVO>) reader -> {
+            reader.setAutoCommit(false);
+            try (Statement read = reader.createStatement()) {
+                // Reading the sections locks their indexes until this transaction ends.
+                read.execute("SELECT count(*) FROM chunk_bge_m3");
+                return awaitFinished(service.startRun(request(List.of(1))));
+            } finally {
+                reader.rollback();
+                reader.setAutoCommit(true);
+            }
+        });
+
+        assertThat(finished.getStatus()).isEqualTo(Status.FAILED);
+        assertThat(finished.getReason()).isEqualTo("Failed while rebuilding the keyword index: "
+                + "another operation kept the data locked; try again");
     }
 
     // Scenarios: Other knowledge bases compete; A partial case is measured on what aligned; Another section of the
@@ -532,6 +558,10 @@ class EvalRunServiceTest extends ServiceTestSupport {
                 ORDER BY score DESC, id LIMIT 50""",
                 row -> { scores.put(row.getObject("id", UUID.class), row.getDouble("score")); }, kbA);
         return scores;
+    }
+
+    private long keywordIndexFile() {
+        return jdbcTemplate.queryForObject("SELECT pg_relation_filenode('chunk_bge_m3_bm25')", Long.class);
     }
 
     private EvalRunVO awaitFinished(EvalRunVO run) {

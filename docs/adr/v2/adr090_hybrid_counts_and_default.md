@@ -47,6 +47,10 @@ Measured with both changes, at k 10:
 | 20, no re-ranking | 0.469 | 0.319 | 0.322 | 31 ms |
 | 50, no re-ranking | 0.432 | 0.308 | 0.314 | 32 ms |
 
+More text for the re-ranker did not help. With the neighbouring sections, in full or their first sentence, nDCG at 10
+changed by −0.014 and −0.016; with the document's type, API versions, effective date and error codes by +0.003; with
+both by −0.001. Every 95% interval includes 0.
+
 ## Decision
 
 1. **The re-ranker reads the heading path and the text,** written as they are embedded by default: the path joined by
@@ -73,4 +77,5 @@ Owner, 2026-12-16.
 - For 13 of the 60 questions the best section that only keyword search found is not among the 20 re-ranked, and so is
   never returned. For one of them it was part of the answer.
 - A model reads about three times as much section text per question as with k 3, in Naive too.
-- The sum that gives the final order is not logged; it follows from the two scores' ranks.
+- The sum that gives the final order is not logged, and cannot be worked out from the log: it uses ranks among all 20
+  re-ranked sections, and the log holds the 10 returned.

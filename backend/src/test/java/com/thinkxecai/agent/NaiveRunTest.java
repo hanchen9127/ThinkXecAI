@@ -209,7 +209,7 @@ class NaiveRunTest extends ServiceTestSupport {
     @Test
     void aSectionWithoutProvenanceEndsTheRunWithTheKnowledgeNoticeAndLogsNothing() {
         allow(insertKnowledgeBase("Product docs"));
-        doReturn(List.of(new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Setup",
+        doReturn(List.of(new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Setup", List.of(),
                 "Run the init script.", "install.md", "Product docs", 1, null))).when(naiveRetrieval).retrieve(any());
         userSays("Hello");
 

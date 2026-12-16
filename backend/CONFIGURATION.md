@@ -32,7 +32,7 @@ endpoints.
 | `THINKXECAI_DATASET_PATH`   | The folder of a benchmark release, the one holding `data/` and `benchmark/` (ADR 077). Read only when a benchmark import starts; empty means an import is refused by name. The backend only reads it. |
 | `THINKXECAI_EMBEDDING_INPUT` | What is embedded for each section (ADR 081): `title`, `title-content` (the title, a blank line, the section text), or `path-content` (the heading path joined by ` > `, a blank line, the section text; the default, ADR 082). Any other value stops the backend at startup. |
 | `THINKXECAI_RERANK_BASE_URL` | The address of the [re-ranker](#the-re-ranker); `http://127.0.0.1:8081` by default. Anything but an `http` or `https` address, an empty value included, stops the backend at startup. For a backend run on the host: in Docker, Compose sets it to the `reranker` service. |
-| `THINKXECAI_HYBRID_RERANK_CANDIDATES` | How many sections a [Hybrid search](#hybrid-retrieval) re-ranks: 20 by default, 20 to 100, or `0` to search without the re-ranker, for example without an NVIDIA GPU (ADR 090). Any other value stops the backend at startup. |
+| `THINKXECAI_HYBRID_RERANK_CANDIDATES` | How many sections a [Hybrid search](#hybrid-retrieval) re-ranks: 20 by default, 20 to 100, or `0` to search without the re-ranker, for example without an NVIDIA GPU (ADR 090). Any other value stops the backend at startup. Leave it out for the default: set but empty, or not a number, it stops a backend run on the host with a conversion error that does not name it (Docker Compose treats an empty value as unset). |
 
 Set `THINKXECAI_RUN_CLOCK_ZONE` when running in Docker: the backend container runs in UTC, so without it
 "today" can be a day off from yours.

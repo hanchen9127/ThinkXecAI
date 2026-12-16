@@ -32,7 +32,7 @@ class RetrievalLogServiceTest extends ServiceTestSupport {
     }
 
     private static RetrievedChunk chunk(int rank, Provenance provenance) {
-        return new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Section " + rank,
+        return new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Section " + rank, List.of(),
                 "Text of section " + rank + ".\n\nWith a second paragraph.", "returns.md", "Store policies", rank,
                 provenance);
     }

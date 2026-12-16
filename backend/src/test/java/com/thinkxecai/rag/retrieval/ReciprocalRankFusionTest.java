@@ -63,7 +63,7 @@ class ReciprocalRankFusionTest {
         RetrievedChunk found = dense("A").get(0);
 
         assertThat(fusion.fuse(List.of(List.of(found), List.of()))).containsExactly(new RetrievedChunk(
-                found.chunkId(), found.documentId(), found.kbId(), "A", "Content of A", "guide.md", "kb", 1,
+                found.chunkId(), found.documentId(), found.kbId(), "A", List.of(), "Content of A", "guide.md", "kb", 1,
                 new Provenance(1, null, 1.0 / 61, null)));
     }
 
@@ -98,7 +98,7 @@ class ReciprocalRankFusionTest {
         for (String title : titles) {
             int rank = sections.size() + 1;
             UUID id = UUID.nameUUIDFromBytes(title.getBytes(StandardCharsets.UTF_8));
-            sections.add(new RetrievedChunk(id, id, id, title, "Content of " + title, "guide.md", "kb", rank,
+            sections.add(new RetrievedChunk(id, id, id, title, List.of(), "Content of " + title, "guide.md", "kb", rank,
                     provenance.apply(rank)));
         }
         return sections;

@@ -40,15 +40,18 @@ reads the stored sections only. Both took about 0.1 s.
    `candidates` and `rerankCandidates`. A run stores those of each of its strategies when it is accepted, and the API
    and the run's page show them. Runs from before have none recorded.
 2. **Every run rebuilds the keyword index before its first case** (`REINDEX INDEX chunk_bge_m3_bm25`). When that fails,
-   the run fails with the reason.
+   the run fails with the reason. It waits at most 5 seconds for each lock it needs, then fails too.
 3. **The counts stay application settings.** Trying others means a restart.
 
 Owner, 2026-12-16.
 
 ## Trade-offs
 
-- Uploads, re-embeds and keyword searches wait while the index is rebuilt, and the rebuild waits for writes in
-  progress. That is about 0.1 s for 813 sections and grows with their number.
+- Uploads, re-embeds and every search, vector searches included, wait while the index is rebuilt. That is about 0.1 s
+  for 813 sections and grows with their number. They also wait while the rebuild waits for operations in progress,
+  hence the limit of 5 seconds.
+- A rebuild that starts in the milliseconds in which a re-embed stores its vectors can deadlock with it. PostgreSQL
+  then ends one of the two, which can be repeated.
 - A transaction that was open before sections were deleted, such as a database backup, keeps them in the rebuilt
   index, so a run started then can still differ.
 - Sections changed during a run still shift its later cases.

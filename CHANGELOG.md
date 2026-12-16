@@ -193,8 +193,9 @@ re-ranker, is tuned on the development split, and is the default for new agents.
   case fails the run, naming the case.
 - Runs can be compared (ADR 089): each stores its strategies' settings, for Hybrid how many sections each search
   gives and how many are re-ranked, as `strategySettings` in the API and on the run's page. Each run rebuilds
-  the keyword index first, so sections deleted or replaced before do not change its rankings; a run whose
-  rebuild fails ends `FAILED`, naming the index.
+  the keyword index first, so sections deleted or replaced before do not change its rankings; all searches wait
+  meanwhile, about 0.1 s. A run whose rebuild fails, or waits more than 5 seconds for a lock, ends `FAILED`, naming
+  the index.
 - `GET /api/eval/runs/{id}/report` gives the mean of each metric per strategy and k, overall and by
   question type, with the measured and not-measured counts, computed from the stored results only.
 - One evaluation run or benchmark import runs at a time: each refuses the other with `409`.
@@ -264,7 +265,7 @@ re-ranker, is tuned on the development split, and is the default for new agents.
 
 ### Quality
 
-- 1304 backend tests and 459 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1306 backend tests and 459 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

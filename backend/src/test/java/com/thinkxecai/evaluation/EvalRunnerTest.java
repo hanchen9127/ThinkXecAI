@@ -59,7 +59,7 @@ class EvalRunnerTest {
         run();
 
         assertFailedBeforeTheFirstCase(
-                "Failed while rebuilding the keyword index: an unexpected error; see the backend log");
+                "Failed while rebuilding the keyword index: another operation kept the data locked; try again");
     }
 
     private void run() {

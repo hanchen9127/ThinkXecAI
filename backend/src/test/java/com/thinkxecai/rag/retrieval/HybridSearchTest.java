@@ -80,9 +80,9 @@ class HybridSearchTest extends ServiceTestSupport {
                 kb);
 
         assertThat(search(MetadataFilter.NONE)).extracting(RetrievedChunk::title, RetrievedChunk::headingPath)
-                .containsExactly(tuple("words", List.of("Guide", "words")), tuple("near", List.of("near")));
+                .containsExactly(tuple("words", List.of("Guide", "words")), tuple("near", List.of()));
         assertThat(strategies.get("naive").retrieve(new RetrievalRequest(QUERY, List.of(kb), MetadataFilter.NONE, 3)))
-                .extracting(RetrievedChunk::headingPath).containsExactly(List.of("near"), List.of("Guide", "words"));
+                .extracting(RetrievedChunk::headingPath).containsExactly(List.of(), List.of("Guide", "words"));
         assertThat(keyword.candidates(QUERY, List.of(kb), MetadataFilter.NONE, 3))
                 .extracting(RetrievedChunk::headingPath).containsExactly(List.of("Guide", "words"));
     }
