@@ -1,6 +1,7 @@
 # ADR 085: The BM25 index splits text with the ICU tokenizer
 
-- **Status:** Accepted, 2026-12-12.
+- **Status:** Accepted, 2026-12-12. Amended by ADR 089 (a vacuum does not always remove deleted rows from the
+  statistics; a rebuilt index does).
 
 ## Context
 
