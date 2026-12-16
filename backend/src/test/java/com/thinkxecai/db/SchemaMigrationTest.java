@@ -200,6 +200,19 @@ class SchemaMigrationTest {
                 .containsEntry("length", "30");
     }
 
+    // Scenarios: A stored agent keeps its mode, A new agent without a mode is Hybrid (ADR 090)
+    @Test
+    void theNewDefaultModeAppliesToNewAgentsOnly() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("13").load().migrate();
+        throwawayJdbc.update("INSERT INTO agent (name, model) VALUES ('before', 'deepseek-chat')");
+
+        flyway().migrate();
+
+        throwawayJdbc.update("INSERT INTO agent (name, model) VALUES ('after', 'deepseek-chat')");
+        assertThat(throwawayJdbc.queryForList("SELECT rag_mode FROM agent ORDER BY name DESC", String.class))
+                .containsExactly("NAIVE", "HYBRID");
+    }
+
     // Scenario: Upgrading a database with chats (retrieval-log)
     @Test
     void aDatabaseWithChatsGainsAnEmptyRetrievalLogAndKeepsItsChats() {

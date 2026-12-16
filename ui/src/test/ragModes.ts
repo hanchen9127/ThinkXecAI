@@ -4,7 +4,7 @@ export const NAIVE: RagMode = {
   name: 'NAIVE',
   label: 'Naive',
   description: 'Searches your knowledge bases with each question, then answers.',
-  isDefault: true,
+  isDefault: false,
 }
 
 const HYBRID: RagMode = {
@@ -12,22 +12,11 @@ const HYBRID: RagMode = {
   label: 'Hybrid',
   description:
     'Searches by meaning and by keywords with each question, re-ranks what it finds, then answers.',
-  isDefault: false,
+  isDefault: true,
 }
 
-/** `GET /rag-modes` as the backend answers it today (RagModeFacadeServiceTest pins the same). */
-export const RAG_MODES: RagMode[] = [NAIVE, HYBRID]
-
 /**
- * Two modes, the default listed second, as once a mode with a lower order exists: the form must choose the one
- * marked default, not the first listed.
+ * `GET /rag-modes` as the backend answers it today (RagModeFacadeServiceTest pins the same). The default is listed
+ * second, so the form must choose the one marked default, not the first.
  */
-export const TWO_RAG_MODES: RagMode[] = [
-  {
-    name: 'SIMPLE',
-    label: 'Simple',
-    description: 'Listed first, not the default.',
-    isDefault: false,
-  },
-  NAIVE,
-]
+export const RAG_MODES: RagMode[] = [NAIVE, HYBRID]

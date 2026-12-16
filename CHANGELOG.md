@@ -13,8 +13,8 @@ strategies against the benchmark's evidence, an Evaluation section in the UI imp
 shows the results case by case, a setting chooses what is embedded for each section, and a knowledge
 base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
 decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
-database runs on ParadeDB, and the second RAG mode, Hybrid, joins vector and keyword search and has a
-re-ranker choose the sections that answer best. The decisions are ADR 068–089 in
+database runs on ParadeDB, and the second RAG mode, Hybrid, joins vector and keyword search with a
+re-ranker, is tuned on the development split, and is the default for new agents. The decisions are ADR 068–090 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -44,6 +44,7 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–089 
 - `V12` drops the approximate vector index (ADR 088). An existing database loses it on the first start;
   its sections and embeddings are unchanged, and nothing is embedded again.
 - `V13` adds each evaluation run's strategy settings (ADR 089); runs from before have none.
+- `V14` makes `HYBRID` the RAG mode of an agent created without one (ADR 090); stored agents keep theirs.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -102,16 +103,21 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–089 
 
 ### Retrieval
 
-- Hybrid mode (ADR 087): a second RAG mode, chosen per agent; Naive stays the default. Like Naive it searches
-  once, with the question, before the agent's first step, and attaches the best 3 sections. It takes 50
-  sections from vector search and 50 from keyword search, fuses the two lists by reciprocal rank, re-ranks the
-  best 30, and logs every stage's rank or score. When any stage fails, the re-ranker included, the run ends with
+- Hybrid mode (ADR 087): a second RAG mode, chosen per agent. Like Naive it searches once, with the question,
+  before the agent's first step, and attaches the best 10 sections. It takes 50 sections from vector search and
+  50 from keyword search, fuses the two lists by reciprocal rank, re-ranks the best 20, orders those by both
+  ranks, and logs every stage's rank or score. When any stage fails, the re-ranker included, the run ends with
   the "knowledge search is not available" notice; it never falls back to Naive. Evaluation runs can measure it
   as the strategy `hybrid`.
+- Hybrid is the default for new agents, and both modes attach 10 sections instead of 3 (ADR 090). On the
+  benchmark's development split Hybrid finds 0.478 of the evidence in its first 10 sections, against Naive's
+  0.299, in about 0.2 s a question. **A behaviour change:** Naive agents read more text with each question, and
+  without an NVIDIA GPU a new agent needs `THINKXECAI_HYBRID_RERANK_CANDIDATES=0`, which turns re-ranking off, or
+  its answers end with the "knowledge search is not available" notice.
 - Retrieval strategies and RAG modes are two registries of named components checked at startup, so a
   new way of retrieving is one new component (PR #24, ADR 070).
 - Naive mode: before an agent's first step, its question is searched in all of its knowledge bases at
-  once (the 3 nearest sections as one ranking), and the sections are attached to the question as a
+  once (the 10 nearest sections as one ranking), and the sections are attached to the question as a
   numbered "Retrieved context" block with their titles and sources (ADR 069). The model no longer has a
   knowledge-search tool, and `GET /tools` no longer lists it; stored calls to it in older chats stay
   readable. If the search fails, the run ends with "The agent could not finish this request: knowledge
@@ -153,7 +159,7 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–089 
   benchmark's development split, keyword search alone found 0.438 of the evidence in its first 10 sections,
   against the dense search's 0.299.
 - A re-ranker scores how well each candidate section answers the question and keeps the best, for Hybrid
-  retrieval (ADR 086). It sends every section's title and text in one request to
+  retrieval (ADR 086). It sends every section's heading path and text in one request to
   `bge-reranker-v2-m3`, which runs locally, and equal scores keep the candidates' order. When the service cannot
   be reached, refuses, takes longer than 10 seconds, or does not score every section once, the search fails: it
   is not retried, and the earlier order is never used instead. The service scores one section at a time, so the
@@ -258,7 +264,7 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–089 
 
 ### Quality
 
-- 1298 backend tests and 459 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1304 backend tests and 459 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

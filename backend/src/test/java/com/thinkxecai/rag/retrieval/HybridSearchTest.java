@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -32,6 +33,9 @@ class HybridSearchTest extends ServiceTestSupport {
 
     @Autowired
     private RetrievalStrategyRegistry strategies;
+
+    @Autowired
+    private KeywordRetriever keyword;
 
     @Autowired
     private ChunkMapper chunkMapper;
@@ -66,6 +70,23 @@ class HybridSearchTest extends ServiceTestSupport {
         assertThat(result.get(1).provenance()).isEqualTo(new Provenance(1, null, 1.0 / 61, null));
     }
 
+    // Scenario: Each section's heading path and text are scored (the path as both searches read it)
+    @Test
+    void theRerankerGetsTheStoredHeadingPathFromEitherSearch() {
+        UUID doc = insertDocument(kb, "guide.md");
+        chunk(doc, "near", "nothing shared", 0.1f);
+        chunk(doc, "words", "ERR_4012", 0.2f);
+        jdbcTemplate.update("UPDATE chunk_bge_m3 SET heading_path = ARRAY['Guide', title] WHERE title = 'words' AND kb_id = ?",
+                kb);
+
+        assertThat(search(MetadataFilter.NONE)).extracting(RetrievedChunk::title, RetrievedChunk::headingPath)
+                .containsExactly(tuple("words", List.of("Guide", "words")), tuple("near", List.of("near")));
+        assertThat(strategies.get("naive").retrieve(new RetrievalRequest(QUERY, List.of(kb), MetadataFilter.NONE, 3)))
+                .extracting(RetrievedChunk::headingPath).containsExactly(List.of("near"), List.of("Guide", "words"));
+        assertThat(keyword.candidates(QUERY, List.of(kb), MetadataFilter.NONE, 3))
+                .extracting(RetrievedChunk::headingPath).containsExactly(List.of("Guide", "words"));
+    }
+
     // Scenario: The filter applies to both searches
     @Test
     void theFilterAppliesToBothSearches() {
@@ -89,13 +110,15 @@ class HybridSearchTest extends ServiceTestSupport {
 
     /** Read from the file itself, as a local run may override settings. */
     @Test
-    void theDefaultsAreFiftyCandidatesThirtyRerankedAndThreeReturned() throws IOException {
+    void theDefaultsAreTheMeasuredCountsAndKIsTheSameForBothModes() throws IOException {
         PropertySource<?> yaml = new YamlPropertySourceLoader()
                 .load("application", new ClassPathResource("application.yaml")).get(0);
 
         assertThat(yaml.getProperty("thinkxecai.rag.hybrid.candidates")).isEqualTo(50);
-        assertThat(yaml.getProperty("thinkxecai.rag.hybrid.rerank-candidates")).isEqualTo(30);
-        assertThat(yaml.getProperty("thinkxecai.rag.hybrid.k")).isEqualTo(3);
+        assertThat(yaml.getProperty("thinkxecai.rag.hybrid.rerank-candidates"))
+                .isEqualTo("${THINKXECAI_HYBRID_RERANK_CANDIDATES:20}");
+        assertThat(yaml.getProperty("thinkxecai.rag.hybrid.k")).isEqualTo(10);
+        assertThat(yaml.getProperty("thinkxecai.rag.naive.k")).isEqualTo(10);
     }
 
     private List<RetrievedChunk> search(MetadataFilter filter) {

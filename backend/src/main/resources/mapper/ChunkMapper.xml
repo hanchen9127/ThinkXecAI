@@ -44,10 +44,11 @@
         distance by their id, also at the limit; the names are joined to those few rows afterwards.
     -->
     <select id="searchSimilar" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
-        SELECT nearest.id, nearest.kb_id, nearest.doc_id, nearest.title, nearest.content,
+        SELECT nearest.id, nearest.kb_id, nearest.doc_id, nearest.title, nearest.heading_path, nearest.content,
                d.name AS document_name, kb.name AS kb_name
         FROM (
-            SELECT id, kb_id, doc_id, title, content, embedding &lt;-&gt; #{queryEmbedding}::vector AS distance
+            SELECT id, kb_id, doc_id, title, heading_path, content,
+                   embedding &lt;-&gt; #{queryEmbedding}::vector AS distance
             FROM chunk_bge_m3
             WHERE kb_id = ANY(#{kbIds})
             <if test="docIds != null">
@@ -68,10 +69,10 @@
          the index is rebuilt, deleted rows too, so the same section's score changes with other data (ADR 085,
          089). It is not returned. -->
     <select id="searchKeywords" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
-        SELECT matched.id, matched.kb_id, matched.doc_id, matched.title, matched.content,
+        SELECT matched.id, matched.kb_id, matched.doc_id, matched.title, matched.heading_path, matched.content,
                d.name AS document_name, kb.name AS kb_name
         FROM (
-            SELECT id, kb_id, doc_id, title, content, pdb.score(id) AS score
+            SELECT id, kb_id, doc_id, title, heading_path, content, pdb.score(id) AS score
             FROM chunk_bge_m3
             WHERE (title ||| #{query} OR content ||| #{query})
               AND kb_id = ANY(#{kbIds})

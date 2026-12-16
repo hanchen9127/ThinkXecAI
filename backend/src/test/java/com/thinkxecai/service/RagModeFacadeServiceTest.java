@@ -24,12 +24,12 @@ class RagModeFacadeServiceTest extends ServiceTestSupport {
 
     // Scenario: The list holds both modes
     @Test
-    void theApplicationListsNaiveAsTheDefaultThenHybrid() {
+    void theApplicationListsNaiveThenHybridAsTheDefault() {
         assertThat(service.listRagModes()).containsExactly(
                 new RagModeVO("NAIVE", "Naive",
-                        "Searches your knowledge bases with each question, then answers.", true),
+                        "Searches your knowledge bases with each question, then answers.", false),
                 new RagModeVO("HYBRID", "Hybrid", "Searches by meaning and by keywords with each question, "
-                        + "re-ranks what it finds, then answers.", false));
+                        + "re-ranks what it finds, then answers.", true));
     }
 
     // Scenario: Modes are listed by their order

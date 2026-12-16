@@ -21,6 +21,8 @@ public class ChunkMatchEntity {
     private UUID kbId;
     private UUID docId;
     private String title;
+    /** Null for a chunk stored before heading paths were (ADR 075). */
+    private String[] headingPath;
     private String content;
     private String documentName;
     private String kbName;

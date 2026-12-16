@@ -32,6 +32,7 @@ endpoints.
 | `THINKXECAI_DATASET_PATH`   | The folder of a benchmark release, the one holding `data/` and `benchmark/` (ADR 077). Read only when a benchmark import starts; empty means an import is refused by name. The backend only reads it. |
 | `THINKXECAI_EMBEDDING_INPUT` | What is embedded for each section (ADR 081): `title`, `title-content` (the title, a blank line, the section text), or `path-content` (the heading path joined by ` > `, a blank line, the section text; the default, ADR 082). Any other value stops the backend at startup. |
 | `THINKXECAI_RERANK_BASE_URL` | The address of the [re-ranker](#the-re-ranker); `http://127.0.0.1:8081` by default. Anything but an `http` or `https` address, an empty value included, stops the backend at startup. For a backend run on the host: in Docker, Compose sets it to the `reranker` service. |
+| `THINKXECAI_HYBRID_RERANK_CANDIDATES` | How many sections a [Hybrid search](#hybrid-retrieval) re-ranks: 20 by default, 20 to 100, or `0` to search without the re-ranker, for example without an NVIDIA GPU (ADR 090). Any other value stops the backend at startup. |
 
 Set `THINKXECAI_RUN_CLOCK_ZONE` when running in Docker: the backend container runs in UTC, so without it
 "today" can be a day off from yours.
@@ -111,7 +112,7 @@ address is on the allowlist.
 
 `docker compose --profile app up -d` builds and starts the database, the re-ranker, the backend, and the
 frontend. Without an NVIDIA GPU, run `docker compose --profile app up -d frontend`, which starts all but the
-re-ranker (see [The re-ranker](#the-re-ranker)). Ollama stays on your machine, so start it
+re-ranker, and turn re-ranking off (see [The re-ranker](#the-re-ranker)). Ollama stays on your machine, so start it
 first. Stop any backend or frontend running on the host: the containers use the same ports.
 
 - Each run builds the backend and frontend images first, so the containers always run the code you have;
@@ -138,14 +139,16 @@ On Linux, two more things are needed, which Docker Desktop handles elsewhere:
 ## The re-ranker
 
 The `reranker` service scores how well each section answers a question, for Hybrid retrieval (ADR 086). Only
-Hybrid agents and Hybrid evaluation runs use it; everything else works without it.
+Hybrid agents and Hybrid evaluation runs use it, and Hybrid is the mode a new agent gets.
 
 It runs `BAAI/bge-reranker-v2-m3` (Apache-2.0) on Hugging Face Text Embeddings Inference 1.9.4, and needs an
 NVIDIA GPU that Docker can use: Docker Desktop with WSL 2 on Windows, or the NVIDIA Container Toolkit on Linux.
 It keeps about 1.4 GB of GPU memory and 2 GB of Docker's memory while it runs; `docker compose stop reranker`
 frees both.
 
-- **Without such a GPU** the service cannot start, and `docker compose up` reports an error. Name
+- **Without such a GPU** set `THINKXECAI_HYBRID_RERANK_CANDIDATES=0` in `.env`: Hybrid then searches without the
+  re-ranker (ADR 090). Otherwise every answer of a Hybrid agent with knowledge bases ends with the notice below.
+  The service cannot start there, and `docker compose up` reports an error. Name
   what to start instead: `docker compose --profile app up -d frontend` starts the backend and PostgreSQL with
   it, and `docker compose up -d postgres` only PostgreSQL. `--scale reranker=0` also leaves the service out, but
   still downloads its image, and starts nothing when that fails.
@@ -160,8 +163,8 @@ ready: the agent's run ends with "knowledge search is not available", and an eva
 
 **Limits.** One request scores at most 128 sections and holds at most 2 MB of text; the service refuses more,
 and the search fails. Of a very long section it reads only the first 8,192 tokens. Uploads do not limit a
-section's length, and long sections also take longer. On the card it was measured on, 30 Chinese sections, as
-many as a Hybrid search sends by default, took about 0.5 seconds at 650 characters each, 2 at 4,000, and 5 at
+section's length, and long sections also take longer. On the card it was measured on, 30 Chinese sections
+(a Hybrid search sends 20 by default) took about 0.5 seconds at 650 characters each, 2 at 4,000, and 5 at
 8,000; 50 sections of 8,000 took about 9, close to the 10-second timeout. If searches fail for this, split the
 long sections with more headings, or re-rank fewer (see [Hybrid retrieval](#hybrid-retrieval)).
 Searches at the same time wait for each other, so their times add up: three at once, each with 30 sections of
@@ -182,17 +185,18 @@ mvn test -Dtest=RerankerExternalTest -DexcludedGroups= -Dgroups=external
 
 ## Hybrid retrieval
 
-A Hybrid search takes sections from vector search and from keyword search, fuses the two lists by rank, and
-re-ranks the best of them (ADR 087). Its settings are in `src/main/resources/application.yaml`; a value out of
-range stops the backend at startup, naming the setting. The defaults are starting points until they are measured.
+A Hybrid search takes sections from vector search and from keyword search, fuses the two lists by rank,
+re-ranks the best of them, and orders those by both ranks (ADR 087, ADR 090). Its settings are in
+`src/main/resources/application.yaml`; a value out of range stops the backend at startup, naming the setting. The
+defaults are measured (ADR 090).
 
 | Setting (`thinkxecai.rag.hybrid.`) | Default | Range | What it sets |
 |---|---|---|---|
 | `candidates` | 50 | 20–100 | Sections taken from each of the two searches |
-| `rerank-candidates` | 30 | 20–100 | Sections of the fused list that are re-ranked; a search takes longer the more there are |
-| `k` | 3 | 1–20 | Sections attached to an agent's question. Evaluation runs choose their own |
+| `rerank-candidates` | 20 | 20–100, or 0 | Sections of the fused list that are re-ranked; a search takes longer the more there are. 0 keeps the fused order and needs no re-ranker. `THINKXECAI_HYBRID_RERANK_CANDIDATES` sets it |
+| `k` | 10 | 1–20 | Sections attached to an agent's question. Evaluation runs choose their own |
 
-Naive has one such setting, `thinkxecai.rag.naive.k`: 3 by default, 1 to 20.
+Naive has one such setting, `thinkxecai.rag.naive.k`: 10 by default, 1 to 20.
 
 ## Database and migrations
 

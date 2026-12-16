@@ -40,7 +40,7 @@ DELETE /agents/{agentId}
   the values every chat model accepts. Anything else is rejected with `400`. Both are sent with every model
   call of a run, as they were when the run started.
 - `ragMode` must be one of the names `GET /rag-modes` lists, spelled exactly (`NAIVE`, `HYBRID`), or the request is
-  rejected with `400`. An agent created without one gets the mode marked `isDefault`. A changed mode
+  rejected with `400`. An agent created without one gets the mode marked `isDefault` (`HYBRID`). A changed mode
   applies from the agent's next answer.
 - `allowedTools` may only name optional tools (`dataBaseTool`, `emailTool`); anything else is rejected with
   `400`. Fixed tools are given to every agent.
@@ -259,7 +259,8 @@ Reads what is stored; nothing here changes it.
   and either `chunk` (the chunk it aligned to: `chunkId`, and its `title`, `documentName`, and `kbName`, each
   null when the chunk is no longer stored) or `reason` (why it did not align; see Benchmark import).
 - **Strategies.** `GET /eval/strategies` lists the registered retrieval strategies' names, in name order
-  (today `hybrid` and `naive`); a run takes any of them. `hybrid` needs the re-ranker running.
+  (today `hybrid` and `naive`); a run takes any of them. `hybrid` needs the re-ranker running, unless its re-ranking is
+  turned off ([Hybrid retrieval](CONFIGURATION.md#hybrid-retrieval)).
 
 | `code` | When                                                                                         |
 |--------|----------------------------------------------------------------------------------------------|

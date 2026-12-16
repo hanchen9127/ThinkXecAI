@@ -38,11 +38,12 @@ import static org.mockito.Mockito.when;
  * searches on the database; a scripted model, a mocked embedding model, and a re-ranker that turns its candidates
  * around. What every fixed retrieval does in a run is in {@link NaiveRunTest}.
  */
-@TestPropertySource(properties = "thinkxecai.rag.hybrid.k=" + HybridRunTest.K)
+@TestPropertySource(properties = {"thinkxecai.rag.hybrid.k=" + HybridRunTest.K,
+        "thinkxecai.rag.hybrid.rerank-candidates=20"})
 class HybridRunTest extends ServiceTestSupport {
 
-    /** Not the default, which Naive shares, so a run that read another setting would fail. */
-    static final int K = 4;
+    /** Not the default, which Naive shares, and fewer than the sections stored: a run reading another would fail. */
+    static final int K = 2;
     private static final String MODEL = "deepseek-chat";
     private static final String QUESTION = "What does ERR_4012 mean?";
 
@@ -92,7 +93,7 @@ class HybridRunTest extends ServiceTestSupport {
         runner.run(agent, session, question, () -> false);
 
         verify(embeddingModel, times(1)).embed(QUESTION);
-        verify(reranker, times(1)).rerank(eq(QUESTION), any(), eq(K));
+        verify(reranker, times(1)).rerank(eq(QUESTION), any(), eq(3));
         assertThat(model.prompts).hasSize(1);
         List<Message> sent = model.prompts.get(0).getInstructions();
         assertThat(sent.get(sent.size() - 1).getText()).isEqualTo(QUESTION + """
@@ -100,17 +101,13 @@ class HybridRunTest extends ServiceTestSupport {
 
                 Retrieved context:
 
-                [1] Middle
+                [1] Error codes
                 (from: guide.md, knowledge base: Docs)
-                Nothing shared.
+                ERR_4012
 
-                [2] Nearest
+                [2] Middle
                 (from: guide.md, knowledge base: Docs)
-                Nothing shared.
-
-                [3] Error codes
-                (from: guide.md, knowledge base: Docs)
-                ERR_4012""");
+                Nothing shared.""");
         assertThat(sent.get(0).getText()).endsWith("say so when they do not contain the answer.");
         assertThat(((ToolCallingChatOptions) model.prompts.get(0).getOptions()).getToolCallbacks())
                 .extracting(tool -> tool.getToolDefinition().name()).doesNotContain("KnowledgeTool");
@@ -121,12 +118,13 @@ class HybridRunTest extends ServiceTestSupport {
             assertThat(row.strategy()).isEqualTo("hybrid");
             assertThat(row.triggerMessageId()).isEqualTo(question);
             assertThat(row.kbIds()).containsExactly(kb);
-            assertThat(row.chunks()).extracting(RetrievedChunk::rank).containsExactly(1, 2, 3);
+            assertThat(row.chunks()).extracting(RetrievedChunk::rank).containsExactly(1, 2);
             assertThat(row.chunks()).extracting(RetrievedChunk::provenance).containsExactly(
-                    new Provenance(2, null, 1.0 / 62, 0.9),
-                    new Provenance(1, null, 1.0 / 61, 0.8),
-                    new Provenance(3, 1, 1.0 / 63 + 1.0 / 61, 0.7));
+                    new Provenance(3, 1, 1.0 / 63 + 1.0 / 61, 0.7),
+                    new Provenance(2, null, 1.0 / 62, 0.9));
         });
+        // The heading path is for the re-ranker only.
+        assertThat(countRows("retrieval_log", "session_id = ? AND chunks::text LIKE '%headingPath%'", session)).isZero();
     }
 
     // Scenario: A Hybrid agent without knowledge bases

@@ -7,7 +7,7 @@
 ThinkXecAI is a Java AI agent platform and RAG workbench. Agents backed by DeepSeek, Qwen, or Gemini reason
 in a Think-Execute loop, call tools, and answer from Markdown knowledge bases, while every step streams to
 the browser over SSE. Each agent uses a RAG mode: Naive (search with the question, then answer) or Hybrid
-(keyword and vector search, fused and re-ranked), with Agentic (the model searches with its own tools)
+(keyword and vector search, fused and re-ranked; the default), with Agentic (the model searches with its own tools)
 planned. Every retrieval is stored with what it returned, and every saved model reply with the
 tokens its provider reported, so the modes can be measured against a benchmark and compared on quality
 and cost. Version 1.0.0 is released; version 2, which adds the RAG modes and their evaluation, is in
@@ -25,7 +25,7 @@ progress ([status](#project-status)).
   (ADR 076).
 - **RAG modes behind one design.** Retrieval strategies and RAG modes are registries, so a mode is a new
   component, not a rewrite. Naive and Hybrid (vector and BM25 search, joined by reciprocal rank fusion
-  and ordered by a re-ranker, ADR 087) are built; Agentic is planned. Markdown uploads
+  and a re-ranker, ADR 087, 090) are built; Agentic is planned. Markdown uploads
   are split into sections by heading, embedded with a local `bge-m3` model in pgvector, and their YAML front
   matter becomes metadata that retrieval can filter on. A setting chooses
   what is embedded for each section: its title, its title and text, or its heading path and text, the
@@ -69,7 +69,8 @@ document formats other than Markdown, and a phone layout.
 
 Needs Docker and [Ollama](https://ollama.com/) running on your machine. The re-ranker also needs an NVIDIA GPU
 that Docker can use; without one, start everything else with `docker compose --profile app up -d frontend` as the last
-command below. Everything but Hybrid agents and Hybrid evaluation runs works without it.
+command below, and set `THINKXECAI_HYBRID_RERANK_CANDIDATES=0` in `.env`, so Hybrid, the default RAG mode, searches
+without it.
 
 ```bash
 ollama pull bge-m3
@@ -93,7 +94,8 @@ each in its own terminal, with the variables from `.env` loaded into the backend
 
 ```bash
 docker compose up -d                    # PostgreSQL on localhost:5433, the re-ranker on 127.0.0.1:8081
-                                        # without an NVIDIA GPU: docker compose up -d postgres
+                                        # without an NVIDIA GPU: docker compose up -d postgres,
+                                        # and THINKXECAI_HYBRID_RERANK_CANDIDATES=0 in .env
 ollama serve                            # if not already running; needed for uploads and knowledge-base answers
 
 cd backend && mvn spring-boot:run       # API on http://localhost:8080; applies migrations at startup
@@ -146,8 +148,8 @@ version 2.
   (ADR 068–076)
 - [x] Phase 16 — Benchmark import, retrieval evaluation, and the measured Naive baseline
   ([results](docs/evaluation/naive-baseline.md); ADR 077–083)
-- [ ] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters (ADR 084–088). The
-  mode is built; tuning it and measuring it against Naive come next
+- [ ] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters (ADR 084–090).
+  The mode is built, tuned, and the default for new agents; measuring it against Naive on the test split comes next
 - [ ] Phase 18 — Agentic: the model searches with its own tools, plus typed read-only data tools
 - [ ] Phase 19 — Answer, trajectory, and multi-turn evaluation
 - [ ] Phase 20 — Feedback from real chats, a comparison of the three modes, release 2.0.0

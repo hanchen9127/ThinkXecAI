@@ -47,20 +47,54 @@ class HybridRetrievalTest {
             reranked.add(candidates);
             List<RetrievedChunk> turned = new ArrayList<>(candidates);
             Collections.reverse(turned);
-            return turned.stream().limit(limit).toList();
+            return rankedFrom1(turned).stream().limit(limit).toList();
         };
     }
 
-    // Scenario: The re-ranker decides the final order
+    // Scenario: The fused and the re-ranked order are combined (fused B, A, C; re-ranked C, A, B: B and C tie)
     @Test
-    void theRerankerGetsTheFusedListAndItsOrderIsReturned() {
+    void theRerankerGetsTheFusedListAndBothOrdersDecide() {
         finds(dense("A", "B"), keyword("B", "C"));
 
-        List<RetrievedChunk> result = retrieve(2);
+        List<RetrievedChunk> result = retrieve(3);
 
         assertThat(reranked).singleElement().satisfies(candidates ->
                 assertThat(candidates).extracting(RetrievedChunk::title).containsExactly("B", "A", "C"));
-        assertThat(result).extracting(RetrievedChunk::title).containsExactly("C", "A");
+        assertThat(result).extracting(RetrievedChunk::title).containsExactly("B", "C", "A");
+        assertThat(result).extracting(RetrievedChunk::rank).containsExactly(1, 2, 3);
+        assertThat(retrieve(2)).extracting(RetrievedChunk::title).containsExactly("B", "C");
+    }
+
+    // Scenario: The re-ranker moves a section up (fused A, B, C, D; re-ranked C, A, B, D)
+    @Test
+    void aSectionTheRerankerPutsFirstMovesUpPastOnesItPutsLower() {
+        finds(dense("A", "B", "C", "D"), List.of());
+        reranker = (query, candidates, limit) -> rankedFrom1(List.of(candidates.get(2), candidates.get(0),
+                candidates.get(1), candidates.get(3)));
+
+        assertThat(retrieve(4)).extracting(RetrievedChunk::title).containsExactly("A", "C", "B", "D");
+    }
+
+    // Scenario: The fused and the re-ranked order are combined (each section keeps what both stages gave it)
+    @Test
+    void aSectionKeepsItsFirstFusedScoreAndItsRerankScore() {
+        finds(dense("A"), List.of());
+        reranker = (query, candidates, limit) -> candidates.stream()
+                .map(section -> section.rankedAgain(1, section.provenance().reranked(0.4))).toList();
+
+        assertThat(retrieve(1)).extracting(RetrievedChunk::provenance)
+                .containsExactly(new Provenance(1, null, 1.0 / 61, 0.4));
+    }
+
+    // Scenario: Re-ranking is turned off
+    @Test
+    void withoutRerankingTheFusedOrderIsReturnedAndTheRerankerIsNotCalled() {
+        finds(dense("A", "B"), keyword("B", "C"));
+
+        List<RetrievedChunk> result = strategy(CANDIDATES, 0).retrieve(new RetrievalRequest(QUERY, KBS, FILTER, 2));
+
+        assertThat(result).extracting(RetrievedChunk::title).containsExactly("B", "A");
+        assertThat(reranked).isEmpty();
     }
 
     // Scenario: Only the best fused sections are re-ranked
@@ -80,7 +114,7 @@ class HybridRetrievalTest {
     void aSectionOnlyKeywordSearchFindsIsReturnedWithoutADenseRank() {
         finds(dense("A"), keyword("ERR_4012"));
 
-        assertThat(retrieve(1)).singleElement().satisfies(section -> {
+        assertThat(retrieve(2)).last().satisfies(section -> {
             assertThat(section.title()).isEqualTo("ERR_4012");
             assertThat(section.provenance().denseRank()).isNull();
             assertThat(section.provenance().keywordRank()).isEqualTo(1);
@@ -91,7 +125,7 @@ class HybridRetrievalTest {
     @Test
     void oneSearchFindingNothingLeavesTheOthersSections() {
         finds(dense("A", "B"), List.of());
-        assertThat(retrieve(3)).extracting(RetrievedChunk::title).containsExactly("B", "A");
+        assertThat(retrieve(3)).extracting(RetrievedChunk::title).containsExactly("A", "B");
 
         finds(List.of(), keyword("C"));
         assertThat(retrieve(3)).extracting(RetrievedChunk::title).containsExactly("C");
@@ -127,12 +161,20 @@ class HybridRetrievalTest {
 
     // Scenario: A count out of range
     @ParameterizedTest
-    @ValueSource(ints = {19, 101, 0, -1})
+    @ValueSource(ints = {19, 101, 1, -1})
     void aCountOutOfRangeStopsStartup(int count) {
         assertThatThrownBy(() -> strategy(count, 30)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("thinkxecai.rag.hybrid.candidates must be between 20 and 100, got " + count);
         assertThatThrownBy(() -> strategy(50, count)).isInstanceOf(IllegalStateException.class)
-                .hasMessage("thinkxecai.rag.hybrid.rerank-candidates must be between 20 and 100, got " + count);
+                .hasMessage("thinkxecai.rag.hybrid.rerank-candidates must be 0 (no re-ranking) or between 20 and 100, got "
+                        + count);
+    }
+
+    /** Only re-ranking can be turned off; without candidates there would be nothing to fuse. */
+    @Test
+    void noCandidatesStopsStartup() {
+        assertThatThrownBy(() -> strategy(0, 30)).isInstanceOf(IllegalStateException.class)
+                .hasMessage("thinkxecai.rag.hybrid.candidates must be between 20 and 100, got 0");
     }
 
     @Test
@@ -140,6 +182,7 @@ class HybridRetrievalTest {
         assertThatCode(() -> {
             strategy(20, 100);
             strategy(100, 20);
+            strategy(20, 0);
         }).doesNotThrowAnyException();
     }
 
@@ -174,6 +217,13 @@ class HybridRetrievalTest {
     void theRerankedSectionsCanFillTheLargestEvaluationK() {
         assertThatThrownBy(() -> strategy(50, StartEvalRunRequest.MAX_K - 1))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    /** As a re-ranker gives its sections. */
+    private static List<RetrievedChunk> rankedFrom1(List<RetrievedChunk> sections) {
+        List<RetrievedChunk> ranked = new ArrayList<>();
+        sections.forEach(section -> ranked.add(section.rankedAgain(ranked.size() + 1, section.provenance())));
+        return ranked;
     }
 
     private static String[] titles(String list, int count) {

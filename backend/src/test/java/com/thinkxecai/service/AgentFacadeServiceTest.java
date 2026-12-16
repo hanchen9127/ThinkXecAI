@@ -31,8 +31,8 @@ class AgentFacadeServiceTest extends ServiceTestSupport {
         assertThat(created.getAllowedKbs()).isEmpty();
         assertThat(created.getChatOptions()).isEqualTo(ChatOptions.defaults());
         assertThat(created.getCreatedAt()).isNotNull();
-        // Scenario: A new agent without a mode is Naive
-        assertThat(created.getRagMode()).isEqualTo("NAIVE");
+        // Scenario: A new agent without a mode is Hybrid
+        assertThat(created.getRagMode()).isEqualTo("HYBRID");
     }
 
     // Scenario: An unregistered or misspelt mode is refused
@@ -59,7 +59,7 @@ class AgentFacadeServiceTest extends ServiceTestSupport {
         assertThat(service.listAgents()).filteredOn(agent -> agent.getId().equals(id.toString()))
                 .singleElement().satisfies(agent -> {
                     assertThat(agent.getName()).isEqualTo("Research");
-                    assertThat(agent.getRagMode()).isEqualTo("NAIVE");
+                    assertThat(agent.getRagMode()).isEqualTo("HYBRID");
                 });
     }
 

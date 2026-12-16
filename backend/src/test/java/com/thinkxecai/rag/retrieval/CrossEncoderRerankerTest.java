@@ -123,10 +123,11 @@ class CrossEncoderRerankerTest {
     }
 
     @Test
-    void oneRequestSendsTheQueryAndEachTitleWithItsContent() throws IOException {
-        answers("[{\"index\":0,\"score\":0.9},{\"index\":1,\"score\":0.1}]");
+    void oneRequestSendsTheQueryAndEachHeadingPathWithItsContent() throws IOException {
+        answers("[{\"index\":0,\"score\":0.9},{\"index\":1,\"score\":0.5},{\"index\":2,\"score\":0.1}]");
 
-        rerank(List.of(section("退款说明", "七天内可退。"), section("Only a title", "")), 2);
+        rerank(List.of(section(List.of("订单", "退款说明"), "七天内可退。"), section(List.of("Orders", "Refunds"), ""),
+                section("Only a title", "")), 3);
 
         assertThat(requestLines).containsExactly("POST /rerank");
         assertThat(headers.get(0).get("Content-Type")).containsExactly("application/json");
@@ -136,7 +137,7 @@ class CrossEncoderRerankerTest {
         JsonNode body = JSON.readTree(bodies.get(0));
         assertThat(body.get("query").asText()).isEqualTo("the query");
         assertThat(body.get("texts")).extracting(JsonNode::asText)
-                .containsExactly("退款说明\n\n七天内可退。", "Only a title");
+                .containsExactly("订单 > 退款说明\n\n七天内可退。", "Orders > Refunds", "Only a title");
         assertThat(body.get("raw_scores").isBoolean()).isTrue();
         assertThat(body.get("raw_scores").asBoolean()).isFalse();
     }
@@ -326,6 +327,11 @@ class CrossEncoderRerankerTest {
 
     private static RetrievedChunk section(String title) {
         return section(title, "Content of " + title);
+    }
+
+    private static RetrievedChunk section(List<String> path, String content) {
+        return new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), path.get(path.size() - 1),
+                path, content, "guide.md", "kb", 1, Provenance.dense(1));
     }
 
     private static RetrievedChunk section(String title, String content) {

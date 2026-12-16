@@ -33,8 +33,9 @@ final class Candidates {
         for (ChunkMatchEntity row : rows) {
             int rank = ranked.size() + 1;
             ranked.add(new RetrievedChunk(row.getId(), row.getDocId(), row.getKbId(), row.getTitle(),
-                    row.getContent() == null ? "" : row.getContent(), row.getDocumentName(), row.getKbName(),
-                    rank, provenance.apply(rank)));
+                    row.getHeadingPath() == null ? null : List.of(row.getHeadingPath()),
+                    row.getContent() == null ? "" : row.getContent(), row.getDocumentName(), row.getKbName(), rank,
+                    provenance.apply(rank)));
         }
         return ranked;
     }

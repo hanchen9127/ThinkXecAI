@@ -42,9 +42,11 @@ public abstract class MapperTestSupport {
         return vector;
     }
 
+    /** A Naive agent, so a run needs no re-ranker. */
     protected UUID insertAgent(String name) {
         return jdbcTemplate.queryForObject(
-                "INSERT INTO agent (name, model) VALUES (?, 'deepseek-chat') RETURNING id", UUID.class, name);
+                "INSERT INTO agent (name, model, rag_mode) VALUES (?, 'deepseek-chat', 'NAIVE') RETURNING id",
+                UUID.class, name);
     }
 
     protected UUID insertKnowledgeBase(String name) {
