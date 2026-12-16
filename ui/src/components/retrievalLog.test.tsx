@@ -373,6 +373,15 @@ describe('how a section was found', () => {
     )
   })
 
+  it('shows "<0.01" only for a positive score below it', async () => {
+    const scores = [0.01, 0.0099, 0.007]
+    const { values } = await openTable(
+      scores.map((score, i) => retrievedChunk(i + 1, provenance(i + 1, i + 1, 0.03, score))),
+    )
+
+    expect(values.map((row) => row[2])).toEqual(['0.01', '<0.01', '<0.01'])
+  })
+
   // Scenario: Hybrid without re-ranking
   it('has no Re-rank column or box when re-ranking was off', async () => {
     const { path } = await openSection(NOT_RERANKED, 'Both')
@@ -392,8 +401,12 @@ describe('how a section was found', () => {
 
   // Scenario: The path of a Hybrid section
   it('shows every stage to the final rank', async () => {
-    const { path } = await openSection(HYBRID, 'Both')
+    const { panel, path } = await openSection(HYBRID, 'Both')
 
+    // The arrows say nothing that the boxes' order does not.
+    const arrows = panel.querySelectorAll('svg')
+    expect(arrows).toHaveLength(3)
+    arrows.forEach((arrow) => expect(arrow).toHaveAttribute('aria-hidden', 'true'))
     expect(path).toEqual(['Dense #2', 'Keyword #1', 'Fused 0.0325', 'Re-rank 0.91', 'Final 1'])
   })
 
@@ -470,6 +483,48 @@ describe("a section's document metadata", () => {
     const { panel } = await openSection(SECTIONS, 'Return window')
 
     expect(panel.querySelector('dl')).toBeNull()
+  })
+
+  it('has no list when every field is empty', async () => {
+    const { panel } = await openSection(
+      [
+        retrievedChunk(1, {
+          metadata: {
+            docType: '',
+            effectiveFrom: null,
+            effectiveTo: null,
+            apiVersions: [],
+            errorCodes: [],
+          },
+        }),
+      ],
+      'Section 1',
+    )
+
+    expect(panel.querySelector('dl')).toBeNull()
+  })
+
+  // jsdom has no layout: this pins that the list and the text share the one scroll area.
+  it('scrolls with the text, from the top for each section', async () => {
+    const metadata = {
+      docType: 'error_reference',
+      effectiveFrom: null,
+      effectiveTo: null,
+      apiVersions: [],
+      errorCodes: ['E1'],
+    }
+    const { panel } = await openSection(
+      [retrievedChunk(1, { metadata }), retrievedChunk(2, { metadata })],
+      'Section 1',
+    )
+    const scroller = () => panel.querySelectorAll('.overflow-y-auto')
+    expect(scroller()).toHaveLength(1)
+    const first = scroller()[0]
+    expect(first).toContainElement(panel.querySelector('dl'))
+    expect(first).toContainElement(within(panel).getByText('Text'))
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Next' }))
+    expect(scroller()[0]).not.toBe(first)
   })
 })
 

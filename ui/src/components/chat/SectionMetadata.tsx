@@ -9,6 +9,7 @@ export default function SectionMetadata({ metadata }: { metadata: DocumentMetada
     ['API versions', metadata.apiVersions.map(versionText).join(', ')],
     ['Error codes', metadata.errorCodes.join(', ')],
   ].filter(([, value]) => value)
+  if (fields.length === 0) return null
   return (
     <dl className="m-0 mt-1 flex flex-col gap-1 text-sm">
       {fields.map(([label, value]) => (

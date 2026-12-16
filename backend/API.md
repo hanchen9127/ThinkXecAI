@@ -183,8 +183,11 @@ Lists a chat's retrievals, oldest first. Each entry has:
 - `triggerMessageId`: the user message it was made for;
 - `kind` (`RETRIEVAL`), `mode`, `strategy`, `query`, `filters`, `kbIds`, `durationMs`;
 - `chunks`: the sections as the model saw them, each with its ids, `title`, `content`, `documentName`,
-  `kbName`, `rank`, and a `provenance` of `denseRank`, `keywordRank`, `fusedScore`, `rerankScore` (null
-  where a stage did not run);
+  `kbName`, `rank`, a `provenance` of `denseRank`, `keywordRank`, `fusedScore`, `rerankScore` (null where a
+  stage did not run or a search did not find the section), and the document's `metadata` at retrieval:
+  `docType`, `effectiveFrom`, `effectiveTo` (each null when not given), `apiVersions` (`["all_supported"]`
+  for every version), and `errorCodes` (each an empty list when not given). `metadata` is null when the
+  document has none of them, and for a retrieval logged before they were kept (ADR 091);
 - `toolMessageId`, `toolName`, `recordIds`: for data tools, null for now.
 
 ## Benchmark import

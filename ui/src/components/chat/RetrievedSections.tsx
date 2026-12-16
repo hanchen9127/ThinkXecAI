@@ -161,11 +161,18 @@ export default function RetrievedSections({
             <h2 className="m-0 text-lg font-semibold break-words">{section.title}</h2>
             <p className="m-0 text-sm break-words text-muted">{source(section)}</p>
             <SectionPath chunk={section} stages={stages} />
-            {section.metadata && <SectionMetadata metadata={section.metadata} />}
-            {/* Plain text, as the model saw it: not Markdown, so nothing in it can load or run. */}
-            <p className="m-0 min-h-0 flex-1 overflow-y-auto border-t border-hairline pt-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
-              {section.content}
-            </p>
+            {/* One scroll area, so a long metadata list cannot squeeze out the text; keyed, so each section
+                starts at its top. */}
+            <div
+              key={section.chunkId}
+              className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto"
+            >
+              {section.metadata && <SectionMetadata metadata={section.metadata} />}
+              {/* Plain text, as the model saw it: not Markdown, so nothing in it can load or run. */}
+              <p className="m-0 border-t border-hairline pt-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
+                {section.content}
+              </p>
+            </div>
             <div className="flex gap-3.5 border-t border-hairline pt-2.5">
               <button
                 type="button"

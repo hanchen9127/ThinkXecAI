@@ -1,6 +1,6 @@
 # ADR 091: The trace shows how each section was found
 
-- **Status:** Accepted, 2026-12-16 (amends 074: the table's columns, the side panel, and what the log keeps of a section)
+- **Status:** Accepted, 2026-12-16 (amends 074: the table's columns, the side panel, and what the log keeps of a section; and 075: five front matter fields are now shown)
 
 ## Context
 

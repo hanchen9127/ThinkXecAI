@@ -10,7 +10,8 @@ import java.util.UUID;
 
 /**
  * metadata holds the on-disk relative file path plus any other file details, as raw JSONB text; sourceMetadata
- * holds the file's front matter as raw JSONB text, null without one (ADR 075), and is never shown to clients.
+ * holds the file's front matter as raw JSONB text, null without one (ADR 075). Document responses do not show it;
+ * the retrieval log shows five of its fields (ADR 091).
  */
 @Data
 @NoArgsConstructor
