@@ -10,6 +10,7 @@ import com.thinkxecai.rag.retrieval.RetrievalStrategy;
 import com.thinkxecai.rag.retrieval.RetrievalStrategyRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.client.ResourceAccessException;
@@ -19,6 +20,7 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -35,6 +37,7 @@ class EvalRunnerTest {
     private final EvalRunMapper runMapper = mock(EvalRunMapper.class);
     private final EvalResultMapper resultMapper = mock(EvalResultMapper.class);
     private final ChunkMapper chunkMapper = mock(ChunkMapper.class);
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
 
     @BeforeEach
     void name() {
@@ -60,13 +63,18 @@ class EvalRunnerTest {
 
         assertFailedBeforeTheFirstCase(
                 "Failed while rebuilding the keyword index: another operation kept the data locked; try again");
+        // The rebuild's lock limit lasts as long as its transaction.
+        InOrder order = inOrder(transactions, chunkMapper);
+        order.verify(transactions).getTransaction(any());
+        order.verify(chunkMapper).rebuildKeywordIndex();
+        order.verify(transactions).rollback(any());
     }
 
     private void run() {
         EvalCaseEntity evalCase = EvalCaseEntity.builder().id(UUID.randomUUID()).externalId("Q-1").question("q")
                 .expectedEvidence("{\"documents\": [], \"records\": []}").build();
         new EvalRunner(new RetrievalStrategyRegistry(List.of(naive)), List.of(), identity, runMapper, resultMapper,
-                mock(EvalDatasetMapper.class), chunkMapper, mock(PlatformTransactionManager.class))
+                mock(EvalDatasetMapper.class), chunkMapper, transactions)
                 .run(new EvalRunner.Plan(RUN, UUID.randomUUID(), List.of(UUID.randomUUID()), List.of(evalCase),
                         List.of("naive"), List.of(3)), () -> false);
     }

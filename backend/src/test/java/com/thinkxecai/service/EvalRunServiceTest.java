@@ -28,8 +28,11 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.io.IOException;
@@ -87,6 +90,9 @@ class EvalRunServiceTest extends ServiceTestSupport {
 
     @Autowired
     private ChunkMapper chunkMapper;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Value("${thinkxecai.rag.hybrid.candidates}")
     private int candidates;
@@ -218,7 +224,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
     @Test
     void aRunStartsFromAKeywordIndexWithoutUpdatedOrDeletedSections() {
         chunkMapper.rebuildKeywordIndex();
-        Map<UUID, Double> clean = keywordScores();
+        Map<UUID, Float> clean = keywordScores();
         assertThat(clean).containsOnlyKeys(a1, a2, a3);
 
         jdbcTemplate.update("UPDATE chunk_bge_m3 SET embedding = embedding WHERE kb_id IN (?, ?)", kbA, kbB);
@@ -260,6 +266,23 @@ class EvalRunServiceTest extends ServiceTestSupport {
         assertThat(finished.getStatus()).isEqualTo(Status.FAILED);
         assertThat(finished.getReason()).isEqualTo("Failed while rebuilding the keyword index: "
                 + "another operation kept the data locked; try again");
+        // The limit is 5 seconds; the rest is room for a slow machine.
+        assertThat(finished.getFinishedAt()).isBefore(finished.getStartedAt().plusSeconds(15));
+    }
+
+    /** Left on the pooled connection, the limit would fail a later upload that waits for a lock. */
+    @Test
+    void theRebuildLeavesNoLockLimitOnItsConnection() {
+        // One connection for both, without a transaction around them.
+        TransactionTemplate oneConnection = new TransactionTemplate(transactionManager);
+        oneConnection.setPropagationBehavior(TransactionDefinition.PROPAGATION_SUPPORTS);
+
+        String limit = oneConnection.execute(status -> {
+            chunkMapper.rebuildKeywordIndex();
+            return jdbcTemplate.queryForObject("SHOW lock_timeout", String.class);
+        });
+
+        assertThat(limit).isEqualTo("0");
     }
 
     // Scenarios: Other knowledge bases compete; A partial case is measured on what aligned; Another section of the
@@ -550,13 +573,13 @@ class EvalRunServiceTest extends ServiceTestSupport {
     }
 
     /** The BM25 score of every section of knowledge base A that holds "content", as {@code searchKeywords} ranks. */
-    private Map<UUID, Double> keywordScores() {
-        Map<UUID, Double> scores = new HashMap<>();
+    private Map<UUID, Float> keywordScores() {
+        Map<UUID, Float> scores = new HashMap<>();
         jdbcTemplate.query("""
                 SELECT id, pdb.score(id) AS score FROM chunk_bge_m3
                 WHERE (title ||| 'content' OR content ||| 'content') AND kb_id = ANY(ARRAY[?::uuid])
                 ORDER BY score DESC, id LIMIT 50""",
-                row -> { scores.put(row.getObject("id", UUID.class), row.getDouble("score")); }, kbA);
+                row -> { scores.put(row.getObject("id", UUID.class), row.getFloat("score")); }, kbA);
         return scores;
     }
 

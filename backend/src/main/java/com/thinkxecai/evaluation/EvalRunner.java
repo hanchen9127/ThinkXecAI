@@ -89,7 +89,7 @@ public class EvalRunner {
     public void run(Plan plan, BooleanSupplier stopRequested) {
         UUID runId = plan.runId();
         try {
-            chunkMapper.rebuildKeywordIndex();
+            transaction.executeWithoutResult(status -> chunkMapper.rebuildKeywordIndex());
         } catch (RuntimeException e) {
             log.warn("Evaluation run {} failed while rebuilding the keyword index", runId, e);
             runMapper.fail(runId, "Failed while rebuilding the keyword index: " + FailureReason.of(e));

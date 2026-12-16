@@ -53,7 +53,7 @@ Owner, 2026-12-16.
 - A rebuild that starts in the milliseconds in which a re-embed stores its vectors can deadlock with it. PostgreSQL
   then ends one of the two, which can be repeated.
 - A transaction that was open before sections were deleted, such as a database backup, keeps them in the rebuilt
-  index, so a run started then can still differ.
+  index, so a run started then can still differ. So does one that writes in another database of the same server.
 - Sections changed during a run still shift its later cases.
 - Chats search the index as it is: after a re-embed the keyword order can differ from a clean index's until the index
   is merged or rebuilt.

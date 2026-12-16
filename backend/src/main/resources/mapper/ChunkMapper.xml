@@ -88,7 +88,7 @@
     </select>
 
     <!-- A vacuum is not enough: it can leave deleted sections counted (ADR 089). -->
-    <!-- Sent together, the two statements run in one transaction, which SET LOCAL needs. -->
+    <!-- LOCAL, so the limit ends with the transaction and does not stay on the pooled connection. -->
     <update id="rebuildKeywordIndex">
         SET LOCAL lock_timeout = '5s';
         REINDEX INDEX chunk_bge_m3_bm25
