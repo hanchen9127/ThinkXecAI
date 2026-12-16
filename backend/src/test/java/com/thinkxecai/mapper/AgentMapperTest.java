@@ -61,22 +61,22 @@ class AgentMapperTest extends MapperTestSupport {
         assertThat(json(found.getAllowedKbs())).isEqualTo(json("[]"));
         assertThat(json(found.getChatOptions()))
                 .isEqualTo(json("{\"temperature\":0.7,\"topP\":1.0,\"messageLength\":10}"));
-        assertThat(found.getRagMode()).isEqualTo("NAIVE");
+        assertThat(found.getRagMode()).isEqualTo("HYBRID");
     }
 
     /** What the startup check reads (ADR 071): the default as the schema holds it, and each stored mode's count. */
     @Test
     void theStartupCheckReadsTheColumnDefaultAndCountsStoredModes() {
         AgentEntity other = insert("Other");
-        insert("Naive one");
+        insert("Default one");
         mapper.update(AgentEntity.builder().id(other.getId()).ragMode("OTHER").build());
 
-        assertThat(mapper.selectRagModeColumnDefault()).isEqualTo("'NAIVE'::text");
+        assertThat(mapper.selectRagModeColumnDefault()).isEqualTo("'HYBRID'::text");
         // Other tests' committed agents may be stored too, so only these two names are checked.
         List<RagModeCountEntity> counts = mapper.countByRagMode();
         assertThat(counts).filteredOn(count -> count.getRagMode().equals("OTHER"))
                 .singleElement().satisfies(count -> assertThat(count.getAgents()).isEqualTo(1));
-        assertThat(counts).filteredOn(count -> count.getRagMode().equals("NAIVE"))
+        assertThat(counts).filteredOn(count -> count.getRagMode().equals("HYBRID"))
                 .singleElement().satisfies(count -> assertThat(count.getAgents()).isPositive());
     }
 

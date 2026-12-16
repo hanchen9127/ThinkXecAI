@@ -62,9 +62,9 @@ class KeywordRetrieverTest extends ServiceTestSupport {
         List<RetrievedChunk> results = keyword.candidates(QUERY, List.of(kb), MetadataFilter.NONE, 10);
 
         assertThat(results).containsExactly(
-                new RetrievedChunk(more.getId(), doc, kb, "两个", "退款 退款", "guide.md", "kb", 1,
+                new RetrievedChunk(more.getId(), doc, kb, "两个", List.of(), "退款 退款", "guide.md", "kb", 1,
                         new Provenance(null, 1, null, null)),
-                new RetrievedChunk(fewer.getId(), doc, kb, "一个", "退款", "guide.md", "kb", 2,
+                new RetrievedChunk(fewer.getId(), doc, kb, "一个", List.of(), "退款", "guide.md", "kb", 2,
                         new Provenance(null, 2, null, null)));
     }
 

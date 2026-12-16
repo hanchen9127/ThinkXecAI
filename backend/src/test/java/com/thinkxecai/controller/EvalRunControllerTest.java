@@ -97,7 +97,9 @@ class EvalRunControllerTest {
     @Test
     void aRunCarriesItsEmbeddingIdentityAndKnowledgeBases() throws Exception {
         when(service.getRun(UUID.fromString(ID))).thenReturn(EvalRunVO.builder()
-                .id(ID).datasetId(DATASET).strategies(List.of("naive")).kValues(List.of(3))
+                .id(ID).datasetId(DATASET).strategies(List.of("naive", "hybrid")).kValues(List.of(3))
+                .strategySettings(Map.of("naive", Map.of(),
+                        "hybrid", Map.of("candidates", 50, "rerankCandidates", 30)))
                 .filters(new EvalRunFiltersVO(null, null, null))
                 .embeddingIdentity(FixedEmbeddingIdentityConfig.TEST_IDENTITY)
                 .knowledgeBases(List.of(new KbChunkCountVO(DATASET, "fixture · policies", 42)))
@@ -108,6 +110,9 @@ class EvalRunControllerTest {
         mockMvc.perform(get("/api/eval/runs/" + ID))
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.data.strategySettings.hybrid.candidates").value(50))
+                .andExpect(jsonPath("$.data.strategySettings.hybrid.rerankCandidates").value(30))
+                .andExpect(jsonPath("$.data.strategySettings.naive").isEmpty())
                 .andExpect(jsonPath("$.data.embeddingIdentity.model").value("bge-m3"))
                 .andExpect(jsonPath("$.data.embeddingIdentity.digest").value("sha256:test"))
                 .andExpect(jsonPath("$.data.embeddingIdentity.dimensions").value(1024))

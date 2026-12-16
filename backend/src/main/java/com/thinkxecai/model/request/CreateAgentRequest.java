@@ -28,7 +28,7 @@ public class CreateAgentRequest {
     @Pattern(regexp = ChatModelNames.PATTERN, message = ChatModelNames.PATTERN_MESSAGE)
     @Schema(allowableValues = {ChatModelNames.DEEPSEEK_CHAT, ChatModelNames.GEMINI_FLASH, ChatModelNames.QWEN_FLASH})
     private String model;
-    /** A registered RAG mode name, matched exactly (checked by the service); omitted takes the column default, NAIVE (ADR 071). */
+    /** A registered RAG mode name, matched exactly (checked by the service); omitted takes the column default (ADR 071). */
     @Size(max = RequestLimits.NAME)
     private String ragMode;
     /** Each name must be an optional tool (checked by the service); duplicates are dropped. */

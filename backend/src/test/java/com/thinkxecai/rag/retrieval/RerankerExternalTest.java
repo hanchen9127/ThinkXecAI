@@ -61,7 +61,7 @@ class RerankerExternalTest {
     }
 
     private static RetrievedChunk section(String title, String content) {
-        return new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), title, content,
+        return new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), title, List.of(), content,
                 "guide.md", "kb", 1, Provenance.dense(1));
     }
 

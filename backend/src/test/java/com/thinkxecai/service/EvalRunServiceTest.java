@@ -23,17 +23,23 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -84,6 +90,15 @@ class EvalRunServiceTest extends ServiceTestSupport {
 
     @Autowired
     private ChunkMapper chunkMapper;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Value("${thinkxecai.rag.hybrid.candidates}")
+    private int candidates;
+
+    @Value("${thinkxecai.rag.hybrid.rerank-candidates}")
+    private int rerankCandidates;
 
     @MockitoBean
     private EmbeddingModel embeddingModel;
@@ -177,6 +192,97 @@ class EvalRunServiceTest extends ServiceTestSupport {
                 new KbChunkCountVO(kbA.toString(), PREFIX + "a", 3), new KbChunkCountVO(kbB.toString(), PREFIX + "b", 1));
         assertThat(done.getCasesDone()).isEqualTo(4);
         assertThat(done.getFinishedAt()).isNotNull();
+    }
+
+    // Scenario: A Hybrid run names its counts (the run fails at its first case if no re-ranker runs; its settings are
+    // recorded before that)
+    @Test
+    void aRunRecordsItsStrategiesSettings() {
+        StartEvalRunRequest request = request(List.of(1)).toBuilder().strategies(List.of("naive", "hybrid")).build();
+
+        EvalRunVO started = service.startRun(request);
+
+        Map<String, Map<String, Integer>> expected = Map.of("naive", Map.of(),
+                "hybrid", Map.of("candidates", candidates, "rerankCandidates", rerankCandidates));
+        assertThat(started.getStrategySettings()).isEqualTo(expected);
+        assertThat(awaitFinished(started).getStrategySettings()).isEqualTo(expected);
+    }
+
+    // Scenario: A run from before settings were recorded (the migration itself: SchemaMigrationTest)
+    @Test
+    void aRunWithoutRecordedSettingsGivesNull() {
+        UUID earlier = jdbcTemplate.queryForObject("""
+                INSERT INTO eval_run (dataset_id, strategies, k_values, filters, status, cases_total, finished_at)
+                VALUES (?, '["hybrid"]', '[1]', '{}', 'COMPLETED', 1, now()) RETURNING id""", UUID.class, dataset);
+
+        assertThat(service.getRun(earlier).getStrategySettings()).isNull();
+        assertThat(service.getRun(earlier).getStrategies()).containsExactly("hybrid");
+    }
+
+    // Scenario: Updated and deleted sections do not shift a run. The scores are compared, which decide the order:
+    // whether two sections change places depends on what else is stored.
+    @Test
+    void aRunStartsFromAKeywordIndexWithoutUpdatedOrDeletedSections() {
+        chunkMapper.rebuildKeywordIndex();
+        Map<UUID, Float> clean = keywordScores();
+        assertThat(clean).containsOnlyKeys(a1, a2, a3);
+
+        jdbcTemplate.update("UPDATE chunk_bge_m3 SET embedding = embedding WHERE kb_id IN (?, ?)", kbA, kbB);
+        // In one statement, so the deleted sections share a part of the index with one that is still stored then.
+        jdbcTemplate.update("""
+                INSERT INTO chunk_bge_m3 (kb_id, doc_id, title, content, embedding)
+                SELECT kb_id, doc_id, 'added', 'other words', embedding
+                FROM chunk_bge_m3, generate_series(0, 20) WHERE id = ?""", a1);
+        jdbcTemplate.update("""
+                DELETE FROM chunk_bge_m3 WHERE title = 'added' AND kb_id = ?
+                AND id <> (SELECT id FROM chunk_bge_m3 WHERE title = 'added' AND kb_id = ? LIMIT 1)""", kbA, kbA);
+        jdbcTemplate.update("DELETE FROM chunk_bge_m3 WHERE title = 'added' AND kb_id = ?", kbA);
+        assertThat(keywordScores()).as("deleted sections still count").isNotEqualTo(clean);
+        long file = keywordIndexFile();
+
+        assertThat(awaitFinished(service.startRun(request(List.of(1)))).getStatus()).isEqualTo(Status.COMPLETED);
+
+        assertThat(keywordScores()).isEqualTo(clean);
+        // A vacuum often gives the same scores here, but not after every update (ADR 089). Only a rebuild writes a
+        // new file.
+        assertThat(keywordIndexFile()).as("the index was rebuilt").isNotEqualTo(file);
+    }
+
+    // Scenario: The index stays locked
+    @Test
+    void aRunThatCannotLockTheKeywordIndexInTimeFailsSayingSo() {
+        EvalRunVO finished = jdbcTemplate.execute((ConnectionCallback<EvalRunVO>) reader -> {
+            reader.setAutoCommit(false);
+            try (Statement read = reader.createStatement()) {
+                // Reading the sections locks their indexes until this transaction ends.
+                read.execute("SELECT count(*) FROM chunk_bge_m3");
+                return awaitFinished(service.startRun(request(List.of(1))));
+            } finally {
+                reader.rollback();
+                reader.setAutoCommit(true);
+            }
+        });
+
+        assertThat(finished.getStatus()).isEqualTo(Status.FAILED);
+        assertThat(finished.getReason()).isEqualTo("Failed while rebuilding the keyword index: "
+                + "another operation kept the data locked; try again");
+        // The limit is 5 seconds; the rest is room for a slow machine.
+        assertThat(finished.getFinishedAt()).isBefore(finished.getStartedAt().plusSeconds(15));
+    }
+
+    /** Left on the pooled connection, the limit would fail a later upload that waits for a lock. */
+    @Test
+    void theRebuildLeavesNoLockLimitOnItsConnection() {
+        // One connection for both, without a transaction around them.
+        TransactionTemplate oneConnection = new TransactionTemplate(transactionManager);
+        oneConnection.setPropagationBehavior(TransactionDefinition.PROPAGATION_SUPPORTS);
+
+        String limit = oneConnection.execute(status -> {
+            chunkMapper.rebuildKeywordIndex();
+            return jdbcTemplate.queryForObject("SHOW lock_timeout", String.class);
+        });
+
+        assertThat(limit).isEqualTo("0");
     }
 
     // Scenarios: Other knowledge bases compete; A partial case is measured on what aligned; Another section of the
@@ -464,6 +570,21 @@ class EvalRunServiceTest extends ServiceTestSupport {
     private StartEvalRunRequest request(List<Integer> kValues) {
         return StartEvalRunRequest.builder()
                 .datasetId(dataset).strategies(List.of("naive")).kValues(kValues).build();
+    }
+
+    /** The BM25 score of every section of knowledge base A that holds "content", as {@code searchKeywords} ranks. */
+    private Map<UUID, Float> keywordScores() {
+        Map<UUID, Float> scores = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT id, pdb.score(id) AS score FROM chunk_bge_m3
+                WHERE (title ||| 'content' OR content ||| 'content') AND kb_id = ANY(ARRAY[?::uuid])
+                ORDER BY score DESC, id LIMIT 50""",
+                row -> { scores.put(row.getObject("id", UUID.class), row.getFloat("score")); }, kbA);
+        return scores;
+    }
+
+    private long keywordIndexFile() {
+        return jdbcTemplate.queryForObject("SELECT pg_relation_filenode('chunk_bge_m3_bm25')", Long.class);
     }
 
     private EvalRunVO awaitFinished(EvalRunVO run) {

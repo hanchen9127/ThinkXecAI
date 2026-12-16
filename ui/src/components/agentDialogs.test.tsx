@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { type ApiCall, deferred, fakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
-import { NAIVE, RAG_MODES, TWO_RAG_MODES } from '../test/ragModes'
+import { NAIVE, RAG_MODES } from '../test/ragModes'
 import { TOOLS } from '../test/tools'
 
 const storeAnalyst = {
@@ -134,7 +134,7 @@ describe('creating an agent', () => {
     expect(sent(api, 'POST')[0].body).toEqual({
       name: 'Trip planner',
       model: 'deepseek-chat',
-      ragMode: 'NAIVE',
+      ragMode: 'HYBRID',
       allowedTools: [],
       allowedKbs: [],
       chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
@@ -300,7 +300,7 @@ describe('choosing a RAG mode (ADR 071)', () => {
 
   // Scenario: One registered mode is one chosen card
   it('shows the one registered mode as a chosen card above the knowledge bases', async () => {
-    backend({ 'GET /rag-modes': () => [NAIVE] })
+    backend({ 'GET /rag-modes': () => [{ ...NAIVE, isDefault: true }] })
     const dialog = await openKnowledge()
 
     const group = within(dialog).getByRole('radiogroup', { name: 'RAG mode' })
@@ -318,37 +318,37 @@ describe('choosing a RAG mode (ADR 071)', () => {
 
   // Scenarios: A card is chosen by clicking it; A new agent gets the default mode
   it('starts from the mode marked default, not the first listed, and sends the one clicked', async () => {
-    const api = backend({ 'GET /rag-modes': () => TWO_RAG_MODES })
+    const api = backend()
     const dialog = await openKnowledge()
 
-    const simple = within(dialog).getByRole('radio', { name: /^Simple/ })
     const naive = within(dialog).getByRole('radio', { name: /^Naive/ })
-    expect(naive).toBeChecked()
-    expect(simple).not.toBeChecked()
-    await userEvent.click(within(dialog).getByText('Simple'))
-    expect(simple).toBeChecked()
+    const hybrid = within(dialog).getByRole('radio', { name: /^Hybrid/ })
+    expect(hybrid).toBeChecked()
     expect(naive).not.toBeChecked()
+    await userEvent.click(within(dialog).getByText('Naive'))
+    expect(naive).toBeChecked()
+    expect(hybrid).not.toBeChecked()
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Basics' }))
     await userEvent.type(within(dialog).getByLabelText('Name'), 'Trip planner')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create agent' }))
     await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
-    expect(sent(api, 'POST')[0].body).toMatchObject({ ragMode: 'SIMPLE' })
+    expect(sent(api, 'POST')[0].body).toMatchObject({ ragMode: 'NAIVE' })
   })
 
   // Scenario: An unchanged mode is not sent (and a changed one is)
   it("starts an edit from the agent's mode and sends it once changed", async () => {
-    const api = backend({ 'GET /rag-modes': () => TWO_RAG_MODES })
+    const api = backend()
     const dialog = await openKnowledge('/agent/a1', () =>
       screen.findByRole('button', { name: 'Edit' }),
     )
 
     expect(within(dialog).getByRole('radio', { name: /^Naive/ })).toBeChecked()
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Simple/ }))
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Hybrid/ }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() => expect(sent(api, 'PATCH')).toHaveLength(1))
-    expect(sent(api, 'PATCH')[0].body).toEqual({ ragMode: 'SIMPLE' })
+    expect(sent(api, 'PATCH')[0].body).toEqual({ ragMode: 'HYBRID' })
   })
 
   it('says the modes are loading', async () => {
@@ -358,7 +358,7 @@ describe('choosing a RAG mode (ADR 071)', () => {
 
     expect(within(dialog).getByText('Loading RAG modes…')).toBeInTheDocument()
     modes.resolve(RAG_MODES)
-    expect(await within(dialog).findByRole('radio', { name: /^Naive/ })).toBeChecked()
+    expect(await within(dialog).findByRole('radio', { name: /^Hybrid/ })).toBeChecked()
   })
 
   // Scenario: The modes failed to load
@@ -394,7 +394,7 @@ describe('choosing a RAG mode (ADR 071)', () => {
     fail = false
     await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
 
-    expect(await within(dialog).findByRole('radio', { name: /^Naive/ })).toBeChecked()
+    expect(await within(dialog).findByRole('radio', { name: /^Hybrid/ })).toBeChecked()
     expect(within(dialog).queryByRole('alert')).toBeNull()
   })
 })

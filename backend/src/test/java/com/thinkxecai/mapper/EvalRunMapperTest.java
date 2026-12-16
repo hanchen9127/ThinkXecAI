@@ -40,6 +40,7 @@ class EvalRunMapperTest extends MapperTestSupport {
         assertThat(read.getReleaseId()).isEqualTo("release-a");
         assertThat(read.getManifestSha256()).isEqualTo("sha-release-a");
         assertThat(read.getStrategies()).isEqualTo("[\"naive\"]");
+        assertThat(read.getStrategySettings()).isEqualTo("{\"naive\": {\"depth\": 7}}");
         assertThat(read.getKValues()).isEqualTo("[3, 5]");
         assertThat(read.getFilters()).isEqualTo(FILTERS);
         assertThat(read.getEmbeddingIdentity()).isNull();
@@ -156,7 +157,8 @@ class EvalRunMapperTest extends MapperTestSupport {
     private EvalRunEntity running() {
         EvalRunEntity entity = EvalRunEntity.builder()
                 .datasetId(dataset).releaseId("release-a").manifestSha256("sha-release-a")
-                .strategies("[\"naive\"]").kValues("[3, 5]").filters(FILTERS).casesTotal(2)
+                .strategies("[\"naive\"]").strategySettings("{\"naive\": {\"depth\": 7}}")
+                .kValues("[3, 5]").filters(FILTERS).casesTotal(2)
                 .build();
         mapper.insertRunning(entity);
         return entity;

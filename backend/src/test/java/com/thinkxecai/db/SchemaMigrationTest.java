@@ -200,6 +200,19 @@ class SchemaMigrationTest {
                 .containsEntry("length", "30");
     }
 
+    // Scenarios: A stored agent keeps its mode, A new agent without a mode is Hybrid (ADR 090)
+    @Test
+    void theNewDefaultModeAppliesToNewAgentsOnly() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("13").load().migrate();
+        throwawayJdbc.update("INSERT INTO agent (name, model) VALUES ('before', 'deepseek-chat')");
+
+        flyway().migrate();
+
+        throwawayJdbc.update("INSERT INTO agent (name, model) VALUES ('after', 'deepseek-chat')");
+        assertThat(throwawayJdbc.queryForList("SELECT rag_mode FROM agent ORDER BY name DESC", String.class))
+                .containsExactly("NAIVE", "HYBRID");
+    }
+
     // Scenario: Upgrading a database with chats (retrieval-log)
     @Test
     void aDatabaseWithChatsGainsAnEmptyRetrievalLogAndKeepsItsChats() {
@@ -387,6 +400,24 @@ class SchemaMigrationTest {
                 .containsEntry("manifest_sha256", "sha-a");
         assertThat(throwawayJdbc.queryForObject(
                 "SELECT row_to_json(c)::text FROM eval_case c WHERE id = ?", String.class, kase)).isEqualTo(caseBefore);
+    }
+
+    // Scenario: A run from before settings were recorded (ADR 089; reading it: EvalRunServiceTest)
+    @Test
+    void anEarlierRunIsKeptWithoutStrategySettings() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("12").load().migrate();
+        throwawayJdbc.execute("""
+                WITH dataset AS (INSERT INTO eval_dataset (name, source) VALUES ('kept', 'MANUAL') RETURNING id)
+                INSERT INTO eval_run (dataset_id, strategies, k_values, filters, status, cases_total, cases_done,
+                                      finished_at)
+                SELECT id, '["hybrid"]', '[3]', '{}', 'COMPLETED', 1, 1, now() FROM dataset""");
+        String before = throwawayJdbc.queryForObject("SELECT to_jsonb(r)::text FROM eval_run r", String.class);
+
+        flyway().migrate();
+
+        assertThat(throwawayJdbc.queryForObject(
+                "SELECT (to_jsonb(r) - 'strategy_settings')::text FROM eval_run r", String.class)).isEqualTo(before);
+        assertThat(throwawayJdbc.queryForObject("SELECT strategy_settings FROM eval_run", String.class)).isNull();
     }
 
     // Scenarios: An agent at the old edges; An agent within range (ADR 076)

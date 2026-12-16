@@ -80,6 +80,21 @@ export function describeFilters(filters: EvalRun['filters']): string {
   return parts.length > 0 ? parts.join('; ') : 'None'
 }
 
+/** A run's strategies, each with the settings recorded for it: "naive, hybrid (candidates 50)". */
+export function describeStrategies({
+  strategies,
+  strategySettings,
+}: Pick<EvalRun, 'strategies' | 'strategySettings'>): string {
+  return strategies
+    .map((strategy) => {
+      const settings = Object.entries(strategySettings?.[strategy] ?? {})
+        .map(([name, value]) => `${name} ${value}`)
+        .join(', ')
+      return settings ? `${strategy} (${settings})` : strategy
+    })
+    .join(', ')
+}
+
 /** The metrics a run measures, in the order tables show them (ADR 079). */
 export const METRICS = [
   { name: 'recall', label: 'Recall' },

@@ -44,10 +44,11 @@
         distance by their id, also at the limit; the names are joined to those few rows afterwards.
     -->
     <select id="searchSimilar" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
-        SELECT nearest.id, nearest.kb_id, nearest.doc_id, nearest.title, nearest.content,
+        SELECT nearest.id, nearest.kb_id, nearest.doc_id, nearest.title, nearest.heading_path, nearest.content,
                d.name AS document_name, kb.name AS kb_name
         FROM (
-            SELECT id, kb_id, doc_id, title, content, embedding &lt;-&gt; #{queryEmbedding}::vector AS distance
+            SELECT id, kb_id, doc_id, title, heading_path, content,
+                   embedding &lt;-&gt; #{queryEmbedding}::vector AS distance
             FROM chunk_bge_m3
             WHERE kb_id = ANY(#{kbIds})
             <if test="docIds != null">
@@ -64,13 +65,14 @@
     <!-- BM25 over the index chunk_bge_m3_bm25 (V11). pdb.score needs the ParadeDB scan of this table, which the
          ||| operator on a bound parameter gives; the outer query only adds names and keeps the order.
          The score orders the results of one call and nothing else: it adds 1.0 for each filter clause the index
-         evaluates (kb_id, doc_id), and its BM25 statistics cover the whole table, every knowledge base and rows
-         not yet vacuumed, so the same section's score changes with other data (ADR 085). It is not returned. -->
+         evaluates (kb_id, doc_id), and its BM25 statistics cover the whole table, every knowledge base and, until
+         the index is rebuilt, deleted rows too, so the same section's score changes with other data (ADR 085,
+         089). It is not returned. -->
     <select id="searchKeywords" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
-        SELECT matched.id, matched.kb_id, matched.doc_id, matched.title, matched.content,
+        SELECT matched.id, matched.kb_id, matched.doc_id, matched.title, matched.heading_path, matched.content,
                d.name AS document_name, kb.name AS kb_name
         FROM (
-            SELECT id, kb_id, doc_id, title, content, pdb.score(id) AS score
+            SELECT id, kb_id, doc_id, title, heading_path, content, pdb.score(id) AS score
             FROM chunk_bge_m3
             WHERE (title ||| #{query} OR content ||| #{query})
               AND kb_id = ANY(#{kbIds})
@@ -84,6 +86,13 @@
         JOIN knowledge_base kb ON kb.id = matched.kb_id
         ORDER BY matched.score DESC, matched.id
     </select>
+
+    <!-- A vacuum is not enough: it can leave deleted sections counted (ADR 089). -->
+    <!-- LOCAL, so the limit ends with the transaction and does not stay on the pooled connection. -->
+    <update id="rebuildKeywordIndex">
+        SET LOCAL lock_timeout = '5s';
+        REINDEX INDEX chunk_bge_m3_bm25
+    </update>
 
     <!-- The same doc_id expression as the unique index document_kb_doc_id (V6). -->
     <select id="selectIdsByDocIdAndTitle" resultType="java.util.UUID">

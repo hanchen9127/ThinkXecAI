@@ -2,12 +2,13 @@ package com.thinkxecai.common;
 
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.exception.EmbeddingIdentityMismatchException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.web.client.ResourceAccessException;
 
 /**
  * Why a background job failed, in words its status can show: a refusal's own message, a service that did not
- * answer, a knowledge base of another embedding identity, or a pointer to the log. The exception itself goes only
- * to the log, by the caller.
+ * answer, a lock not given in time, a knowledge base of another embedding identity, or a pointer to the log. The
+ * exception itself goes only to the log, by the caller.
  */
 public final class FailureReason {
 
@@ -23,6 +24,9 @@ public final class FailureReason {
         }
         if (e instanceof EmbeddingIdentityMismatchException) {
             return "a knowledge base was embedded with another embedding identity; see the backend log";
+        }
+        if (e instanceof PessimisticLockingFailureException) {
+            return "another operation kept the data locked; try again";
         }
         return "an unexpected error; see the backend log";
     }

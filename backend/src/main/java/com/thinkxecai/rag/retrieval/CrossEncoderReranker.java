@@ -1,5 +1,6 @@
 package com.thinkxecai.rag.retrieval;
 
+import com.thinkxecai.rag.embedding.EmbeddingInput;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedRuntimeException;
@@ -20,7 +21,7 @@ import java.util.stream.IntStream;
 
 /**
  * Re-ranks with the cross-encoder behind the {@code reranker} service (Text Embeddings Inference, ADR 086):
- * one request with every candidate's title and content, no retry.
+ * one request with every candidate's heading path and content, no retry.
  * <p>
  * The answer must score each candidate exactly once, with a finite number. A left-out or repeated one would
  * otherwise lose or double a section without anyone noticing.
@@ -110,9 +111,13 @@ public class CrossEncoderReranker implements Reranker {
         return checked(answer, candidates.size());
     }
 
-    /** What an agent is shown of the section: its title, and its content when it has any. */
+    /**
+     * The section's heading path, and its content when it has any: many sections share a title, and only the path
+     * says what they are about (ADR 090). The path is written as it is embedded (ADR 081).
+     */
     private static String text(RetrievedChunk chunk) {
-        return chunk.content().isBlank() ? chunk.title() : chunk.title() + "\n\n" + chunk.content();
+        String path = EmbeddingInput.path(chunk.title(), chunk.headingPath());
+        return chunk.content().isBlank() ? path : path + "\n\n" + chunk.content();
     }
 
     private static double[] checked(Score[] answer, int candidates) {

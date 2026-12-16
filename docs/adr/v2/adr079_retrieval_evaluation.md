@@ -1,6 +1,8 @@
 # ADR 079: Retrieval runs score the aligned sections over every knowledge base of the dataset, and repeat exactly
 
-- **Status:** Accepted, 2026-12-08. Amended by ADR 088 (the ids, not an index walk, decide which tied sections fall inside k).
+- **Status:** Accepted, 2026-12-08. Amended by ADR 088 (the ids, not an index walk, decide which tied
+  sections fall inside k) and ADR 089 (a run also records its strategies' settings, and rebuilds the keyword index
+  first).
 
 ## Context
 

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.common.FailureReason;
 import com.thinkxecai.evaluation.metric.RetrievalMetric;
+import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.mapper.EvalDatasetMapper;
 import com.thinkxecai.mapper.EvalResultMapper;
 import com.thinkxecai.mapper.EvalRunMapper;
@@ -33,11 +34,12 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 /**
- * Runs one retrieval-only evaluation (ADR 079), on the run executor's thread. It first records what the run
- * measures with (the embedding identity and each knowledge base's chunk count), then takes the chosen cases one at
- * a time: each strategy retrieves the question once, at the largest k, over every knowledge base of the dataset
- * with no metadata filter, and every metric is computed at every k from that one ranking. A case's results and its
- * count are stored together. The first failing case fails the run; a stop ends it before the next case.
+ * Runs one retrieval-only evaluation (ADR 079), on the run executor's thread. It first rebuilds the keyword index, so
+ * sections no longer stored do not change the rankings (ADR 089), and records what the run measures with (the
+ * embedding identity and each knowledge base's chunk count). Then it takes the chosen cases one at a time: each
+ * strategy retrieves the question once, at the largest k, over every knowledge base of the dataset with no metadata
+ * filter, and every metric is computed at every k from that one ranking. A case's results and its count are stored
+ * together. The first failing case fails the run; a stop ends it before the next case.
  * <p>
  * No chat model is called and nothing is logged as a chat's retrieval: the strategies are called directly. The
  * search runs no transaction of the runner's, as the agent runtime's retrieval does.
@@ -54,6 +56,7 @@ public class EvalRunner {
     private final EvalRunMapper runMapper;
     private final EvalResultMapper resultMapper;
     private final EvalDatasetMapper datasetMapper;
+    private final ChunkMapper chunkMapper;
     private final TransactionTemplate transaction;
 
     /**
@@ -70,19 +73,28 @@ public class EvalRunner {
 
     public EvalRunner(RetrievalStrategyRegistry strategies, List<RetrievalMetric> metrics,
                       EmbeddingIdentitySource identitySource, EvalRunMapper runMapper, EvalResultMapper resultMapper,
-                      EvalDatasetMapper datasetMapper, PlatformTransactionManager transactionManager) {
+                      EvalDatasetMapper datasetMapper, ChunkMapper chunkMapper,
+                      PlatformTransactionManager transactionManager) {
         this.strategies = strategies;
         this.metrics = metrics;
         this.identitySource = identitySource;
         this.runMapper = runMapper;
         this.resultMapper = resultMapper;
         this.datasetMapper = datasetMapper;
+        this.chunkMapper = chunkMapper;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
     /** Runs the plan to its end: COMPLETED, FAILED with the reason, or STOPPED once {@code stopRequested} says so. */
     public void run(Plan plan, BooleanSupplier stopRequested) {
         UUID runId = plan.runId();
+        try {
+            transaction.executeWithoutResult(status -> chunkMapper.rebuildKeywordIndex());
+        } catch (RuntimeException e) {
+            log.warn("Evaluation run {} failed while rebuilding the keyword index", runId, e);
+            runMapper.fail(runId, "Failed while rebuilding the keyword index: " + FailureReason.of(e));
+            return;
+        }
         try {
             EmbeddingIdentity identity = identitySource.current();
             List<KbChunkCountVO> counts = datasetMapper.listKbChunkCounts(plan.datasetId()).stream()

@@ -23,7 +23,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
@@ -100,7 +102,8 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
                     EvalRunEntity run = EvalRunEntity.builder()
                             .datasetId(dataset.getId()).releaseId(dataset.getReleaseId())
                             .manifestSha256(dataset.getManifestSha256())
-                            .strategies(json(strategies)).kValues(json(kValues)).filters(json(filters))
+                            .strategies(json(strategies)).strategySettings(json(settings(strategies)))
+                            .kValues(json(kValues)).filters(json(filters))
                             .casesTotal(cases.size())
                             .build();
                     runMapper.insertRunning(run);
@@ -151,6 +154,12 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         return toVO(run);
     }
 
+    private Map<String, Map<String, Integer>> settings(List<String> strategies) {
+        Map<String, Map<String, Integer>> byStrategy = new LinkedHashMap<>();
+        strategies.forEach(name -> byStrategy.put(name, strategyRegistry.get(name).settings()));
+        return byStrategy;
+    }
+
     private EvalRunEntity find(UUID runId) {
         EvalRunEntity run = runMapper.selectById(runId);
         if (run == null) {
@@ -182,6 +191,7 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
                 .releaseId(run.getReleaseId())
                 .manifestSha256(run.getManifestSha256())
                 .strategies(read(run.getStrategies(), new TypeReference<>() { }))
+                .strategySettings(read(run.getStrategySettings(), new TypeReference<>() { }))
                 .kValues(read(run.getKValues(), new TypeReference<>() { }))
                 .filters(read(run.getFilters(), new TypeReference<>() { }))
                 .embeddingIdentity(read(run.getEmbeddingIdentity(), new TypeReference<EmbeddingIdentity>() { }))

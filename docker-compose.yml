@@ -31,8 +31,8 @@ services:
 
   # Scores Hybrid's candidate sections (ADR 086). Needs an NVIDIA GPU; without one, name what to start:
   # `docker compose up -d postgres`, or `docker compose --profile app up -d frontend` for the whole
-  # application (`--scale reranker=0` would still download the image). Nothing depends on it: Naive retrieval
-  # works without it.
+  # application (`--scale reranker=0` would still download the image). Hybrid, the default
+  # RAG mode, then needs THINKXECAI_HYBRID_RERANK_CANDIDATES=0 in .env (ADR 090).
   reranker:
     image: ghcr.io/huggingface/text-embeddings-inference:cuda-1.9.4
     container_name: thinkxecai-reranker
@@ -97,6 +97,8 @@ services:
       THINKXECAI_DATASET_PATH: ${THINKXECAI_DATASET_PATH:+/dataset}
       # What is embedded for each section (ADR 081, 082); changing it needs a restart, not a rebuild.
       THINKXECAI_EMBEDDING_INPUT: ${THINKXECAI_EMBEDDING_INPUT:-path-content}
+      # How many sections a Hybrid search re-ranks (ADR 090); 0 needs no re-ranker.
+      THINKXECAI_HYBRID_RERANK_CANDIDATES: ${THINKXECAI_HYBRID_RERANK_CANDIDATES:-20}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

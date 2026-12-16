@@ -1,6 +1,6 @@
 # ADR 071: Each agent stores its RAG mode
 
-- **Status:** Accepted, 2026-12-02
+- **Status:** Accepted, 2026-12-02; amended by ADR 090 (a new agent gets Hybrid)
 
 ## Context
 

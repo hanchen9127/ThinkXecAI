@@ -54,9 +54,13 @@ public enum EmbeddingInput {
         return switch (this) {
             case TITLE -> title;
             case TITLE_CONTENT -> title + SEPARATOR + content;
-            case PATH_CONTENT -> String.join(PATH_JOIN,
-                    headingPath == null || headingPath.isEmpty() ? List.of(title) : headingPath) + SEPARATOR + content;
+            case PATH_CONTENT -> path(title, headingPath) + SEPARATOR + content;
         };
+    }
+
+    /** The heading path joined by {@code " > "}, or the title for a chunk stored without one (null or empty). */
+    public static String path(String title, List<String> headingPath) {
+        return headingPath == null || headingPath.isEmpty() ? title : String.join(PATH_JOIN, headingPath);
     }
 
 }
