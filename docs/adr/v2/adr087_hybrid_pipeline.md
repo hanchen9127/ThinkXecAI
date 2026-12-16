@@ -1,6 +1,7 @@
 # ADR 087: Hybrid fuses dense and keyword search by rank, then re-ranks the best 30
 
-- **Status:** Accepted, 2026-12-15. The three counts are provisional until they are measured.
+- **Status:** Accepted, 2026-12-15. Amended by ADR 090: the counts are measured (50, 20, and k 10), the re-ranked order
+  is combined with the fused one instead of replacing it, re-ranking can be turned off, and Hybrid is the default mode.
 
 ## Context
 

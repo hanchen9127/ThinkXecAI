@@ -1,6 +1,7 @@
 # ADR 086: The re-ranker is bge-reranker-v2-m3 on Text Embeddings Inference, on an NVIDIA GPU
 
-- **Status:** Accepted, 2026-12-15.
+- **Status:** Accepted, 2026-12-15. Amended by ADR 090: the re-ranker reads a section's heading path and text, and
+  Hybrid can run without it.
 
 ## Context
 
