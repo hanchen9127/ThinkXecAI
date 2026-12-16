@@ -115,11 +115,13 @@ class CrossEncoderRerankerTest {
     @Test
     void everythingElseAboutTheSectionIsKept() {
         answers("[{\"index\":0,\"score\":0.75}]");
+        DocumentMetadata metadata = new DocumentMetadata("policy", null, null, List.of("v1"), List.of());
         RetrievedChunk found = new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Title",
-                List.of(), "Content", "guide.md", "kb", 7, new Provenance(2, 1, 0.03, null));
+                List.of(), "Content", "guide.md", "kb", 7, new Provenance(2, 1, 0.03, null), metadata);
 
         assertThat(rerank(List.of(found), 3)).containsExactly(new RetrievedChunk(found.chunkId(), found.documentId(),
-                found.kbId(), "Title", List.of(), "Content", "guide.md", "kb", 1, new Provenance(2, 1, 0.03, 0.75)));
+                found.kbId(), "Title", List.of(), "Content", "guide.md", "kb", 1, new Provenance(2, 1, 0.03, 0.75),
+                metadata));
     }
 
     @Test
@@ -331,12 +333,12 @@ class CrossEncoderRerankerTest {
 
     private static RetrievedChunk section(List<String> path, String content) {
         return new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), path.get(path.size() - 1),
-                path, content, "guide.md", "kb", 1, Provenance.dense(1));
+                path, content, "guide.md", "kb", 1, Provenance.dense(1), null);
     }
 
     private static RetrievedChunk section(String title, String content) {
         return new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), title, List.of(), content,
-                "guide.md", "kb", 1, Provenance.dense(1));
+                "guide.md", "kb", 1, Provenance.dense(1), null);
     }
 
 }

@@ -5,10 +5,12 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.model.RetrievalLogEntry;
 import com.thinkxecai.model.entity.RetrievalLogEntity;
+import com.thinkxecai.model.vo.DocumentMetadataVO;
 import com.thinkxecai.model.vo.MetadataFilterVO;
 import com.thinkxecai.model.vo.ProvenanceVO;
 import com.thinkxecai.model.vo.RetrievalLogVO;
 import com.thinkxecai.model.vo.RetrievedChunkVO;
+import com.thinkxecai.rag.retrieval.DocumentMetadata;
 import com.thinkxecai.rag.retrieval.MetadataFilter;
 import com.thinkxecai.rag.retrieval.Provenance;
 import com.thinkxecai.rag.retrieval.RetrievedChunk;
@@ -107,6 +109,17 @@ public class RetrievalLogConverter {
                         .fusedScore(provenance.fusedScore())
                         .rerankScore(provenance.rerankScore())
                         .build())
+                .metadata(toVO(chunk.metadata()))
+                .build();
+    }
+
+    private DocumentMetadataVO toVO(DocumentMetadata metadata) {
+        return metadata == null ? null : DocumentMetadataVO.builder()
+                .docType(metadata.docType())
+                .effectiveFrom(metadata.effectiveFrom())
+                .effectiveTo(metadata.effectiveTo())
+                .apiVersions(metadata.apiVersions())
+                .errorCodes(metadata.errorCodes())
                 .build();
     }
 

@@ -807,6 +807,15 @@ export interface components {
             kbId: string;
             kbName: string;
         };
+        DocumentMetadataVO: {
+            apiVersions: string[];
+            docType: string | null;
+            /** Format: date */
+            effectiveFrom: string | null;
+            /** Format: date */
+            effectiveTo: string | null;
+            errorCodes: string[];
+        };
         DocumentVO: {
             /** Format: date-time */
             createdAt: string;
@@ -1044,6 +1053,7 @@ export interface components {
             documentName: string;
             kbId: string;
             kbName: string;
+            metadata: components["schemas"]["DocumentMetadataVO"] | null;
             provenance: components["schemas"]["ProvenanceVO"];
             /** Format: int32 */
             rank: number;

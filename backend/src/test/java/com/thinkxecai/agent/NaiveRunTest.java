@@ -210,7 +210,8 @@ class NaiveRunTest extends ServiceTestSupport {
     void aSectionWithoutProvenanceEndsTheRunWithTheKnowledgeNoticeAndLogsNothing() {
         allow(insertKnowledgeBase("Product docs"));
         doReturn(List.of(new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Setup", List.of(),
-                "Run the init script.", "install.md", "Product docs", 1, null))).when(naiveRetrieval).retrieve(any());
+                "Run the init script.", "install.md", "Product docs", 1, null, null)))
+                .when(naiveRetrieval).retrieve(any());
         userSays("Hello");
 
         runner.run(agent, session, lastQuestion, NOT_STOPPED);
@@ -535,10 +536,11 @@ class NaiveRunTest extends ServiceTestSupport {
         verify(publisher, never()).publish(any(), any());
     }
 
-    // Scenario: The document is deleted afterwards
+    // Scenarios: The document is deleted afterwards; The metadata changes afterwards
     @Test
     void aDocumentDeletedAfterTheRunLeavesItsRowUnchanged() {
         UUID kb = knowledgeBase("Store policies", "returns.md", "Return window", "Returns are accepted for 30 days.", 0.1f);
+        jdbcTemplate.update("UPDATE document SET source_metadata = '{\"doc_type\": \"policy\"}' WHERE kb_id = ?", kb);
         allow(kb);
         userSays("Question");
         model.thenReply("Answer");
@@ -557,6 +559,7 @@ class NaiveRunTest extends ServiceTestSupport {
             assertThat(chunk.kbName()).isEqualTo("Store policies");
             assertThat(chunk.rank()).isEqualTo(1);
             assertThat(chunk.provenance()).isEqualTo(Provenance.dense(1));
+            assertThat(chunk.metadata().docType()).isEqualTo("policy");
         });
     }
 

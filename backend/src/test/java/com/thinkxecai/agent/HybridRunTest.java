@@ -3,6 +3,7 @@ package com.thinkxecai.agent;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.model.entity.ChunkEntity;
+import com.thinkxecai.rag.retrieval.DocumentMetadata;
 import com.thinkxecai.rag.retrieval.Provenance;
 import com.thinkxecai.rag.retrieval.Reranker;
 import com.thinkxecai.rag.retrieval.RetrievedChunk;
@@ -83,7 +84,8 @@ class HybridRunTest extends ServiceTestSupport {
         session = insertChatSession(agent, "chat");
     }
 
-    // Scenarios: One hybrid retrieval before the first model call; The retrieval log names the strategy and every stage
+    // Scenarios: One hybrid retrieval before the first model call; The retrieval log names the strategy and every
+    // stage; A section with metadata (which the model is not given)
     @Test
     void itRetrievesOnceBeforeTheFirstModelCallAndLogsEveryStage() {
         UUID kb = knowledgeBaseWithThreeSections();
@@ -122,6 +124,8 @@ class HybridRunTest extends ServiceTestSupport {
             assertThat(row.chunks()).extracting(RetrievedChunk::provenance).containsExactly(
                     new Provenance(3, 1, 1.0 / 63 + 1.0 / 61, 0.7),
                     new Provenance(2, null, 1.0 / 62, 0.9));
+            assertThat(row.chunks()).extracting(RetrievedChunk::metadata).containsOnly(
+                    new DocumentMetadata("error_reference", null, null, List.of(), List.of("ERR_4012")));
         });
         // The heading path is for the re-ranker only.
         assertThat(countRows("retrieval_log", "session_id = ? AND chunks::text LIKE '%headingPath%'", session)).isZero();
@@ -159,6 +163,8 @@ class HybridRunTest extends ServiceTestSupport {
     private UUID knowledgeBaseWithThreeSections() {
         UUID kb = insertKnowledgeBase("Docs");
         UUID doc = insertDocument(kb, "guide.md");
+        jdbcTemplate.update("UPDATE document SET source_metadata = ?::jsonb WHERE id = ?",
+                "{\"doc_type\": \"error_reference\", \"error_codes\": [\"ERR_4012\"]}", doc);
         section(kb, doc, "Nearest", "Nothing shared.", 0.1f);
         section(kb, doc, "Middle", "Nothing shared.", 0.2f);
         section(kb, doc, "Error codes", "ERR_4012", 0.3f);
@@ -190,7 +196,7 @@ class HybridRunTest extends ServiceTestSupport {
             result.add(new RetrievedChunk(section.chunkId(), section.documentId(), section.kbId(), section.title(),
                     section.headingPath(), section.content(), section.documentName(), section.kbName(),
                     result.size() + 1, new Provenance(found.denseRank(), found.keywordRank(), found.fusedScore(),
-                            (9 - result.size()) / 10.0)));
+                            (9 - result.size()) / 10.0), section.metadata()));
         }
         return result;
     }

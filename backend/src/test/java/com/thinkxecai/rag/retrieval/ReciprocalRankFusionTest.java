@@ -64,7 +64,7 @@ class ReciprocalRankFusionTest {
 
         assertThat(fusion.fuse(List.of(List.of(found), List.of()))).containsExactly(new RetrievedChunk(
                 found.chunkId(), found.documentId(), found.kbId(), "A", List.of(), "Content of A", "guide.md", "kb", 1,
-                new Provenance(1, null, 1.0 / 61, null)));
+                new Provenance(1, null, 1.0 / 61, null), METADATA));
     }
 
     @Test
@@ -92,6 +92,9 @@ class ReciprocalRankFusionTest {
         return ranked(Provenance::keyword, titles);
     }
 
+    private static final DocumentMetadata METADATA =
+            new DocumentMetadata("policy", null, null, List.of("v1"), List.of());
+
     /** One section per title, ranked from 1; the same title is the same section in every list. */
     private static List<RetrievedChunk> ranked(IntFunction<Provenance> provenance, String... titles) {
         List<RetrievedChunk> sections = new ArrayList<>();
@@ -99,7 +102,7 @@ class ReciprocalRankFusionTest {
             int rank = sections.size() + 1;
             UUID id = UUID.nameUUIDFromBytes(title.getBytes(StandardCharsets.UTF_8));
             sections.add(new RetrievedChunk(id, id, id, title, List.of(), "Content of " + title, "guide.md", "kb", rank,
-                    provenance.apply(rank)));
+                    provenance.apply(rank), METADATA));
         }
         return sections;
     }

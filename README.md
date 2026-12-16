@@ -40,7 +40,9 @@ progress ([status](#project-status)).
   cases with their evidence, starts and stops runs, and shows a run's report with each case's ranking and
   only the misses on request (ADR 080). Scoring answers and agent trajectories is planned.
 - **Observability.** Every retrieval is stored with the sections the model saw and how each was ranked,
-  and every model reply stores the prompt, completion, and total tokens its provider reported.
+  and every model reply stores the prompt, completion, and total tokens its provider reported. The chat shows
+  how each section reached its place (its rank in each search, its fused and re-rank scores) and its
+  document's type, effective dates, API versions, and error codes (ADR 091).
 - **Guarded tools.** The database tool runs one SELECT in a read-only transaction with a 5-second limit
   and a 200-row cap; the email tool sends through Gmail only to an allowlist. Each tool result records
   why a call failed: an unknown tool, wrong arguments, refused by a rule, or a tool error.
@@ -148,7 +150,8 @@ version 2.
   (ADR 068–076)
 - [x] Phase 16 — Benchmark import, retrieval evaluation, and the measured Naive baseline
   ([results](docs/evaluation/naive-baseline.md); ADR 077–083)
-- [ ] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters (ADR 084–090).
+- [ ] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters, and the trace of how
+  each section was found (ADR 084–091).
   The mode is built, tuned, and the default for new agents; measuring it against Naive on the test split comes next
 - [ ] Phase 18 — Agentic: the model searches with its own tools, plus typed read-only data tools
 - [ ] Phase 19 — Answer, trajectory, and multi-turn evaluation

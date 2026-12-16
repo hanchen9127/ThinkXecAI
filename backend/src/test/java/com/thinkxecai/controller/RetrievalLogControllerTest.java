@@ -2,6 +2,7 @@ package com.thinkxecai.controller;
 
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.model.RetrievalLogEntry;
+import com.thinkxecai.model.vo.DocumentMetadataVO;
 import com.thinkxecai.model.vo.MetadataFilterVO;
 import com.thinkxecai.model.vo.ProvenanceVO;
 import com.thinkxecai.model.vo.RetrievalLogVO;
@@ -13,6 +14,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -58,6 +60,8 @@ class RetrievalLogControllerTest {
                 .kbId(KB).title("Return window").content("Returns are accepted for 30 days.")
                 .documentName("returns.md").kbName("Store policies").rank(1)
                 .provenance(ProvenanceVO.builder().denseRank(1).build())
+                .metadata(DocumentMetadataVO.builder().docType("policy").effectiveFrom(LocalDate.of(2026, 3, 1))
+                        .apiVersions(List.of("v1", "v2")).errorCodes(List.of()).build())
                 .build();
         when(service.listRetrievalLogBySession(UUID.fromString(SESSION)))
                 .thenReturn(List.of(row("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", QUESTION, List.of(section))));
@@ -94,7 +98,12 @@ class RetrievalLogControllerTest {
                 .andExpect(jsonPath("$.data[0].chunks[0].provenance.denseRank").value(1))
                 .andExpect(jsonPath("$.data[0].chunks[0].provenance.keywordRank").value(nullValue()))
                 .andExpect(jsonPath("$.data[0].chunks[0].provenance.fusedScore").value(nullValue()))
-                .andExpect(jsonPath("$.data[0].chunks[0].provenance.rerankScore").value(nullValue()));
+                .andExpect(jsonPath("$.data[0].chunks[0].provenance.rerankScore").value(nullValue()))
+                .andExpect(jsonPath("$.data[0].chunks[0].metadata.docType").value("policy"))
+                .andExpect(jsonPath("$.data[0].chunks[0].metadata.effectiveFrom").value("2026-03-01"))
+                .andExpect(jsonPath("$.data[0].chunks[0].metadata.effectiveTo").value(nullValue()))
+                .andExpect(jsonPath("$.data[0].chunks[0].metadata.apiVersions", hasSize(2)))
+                .andExpect(jsonPath("$.data[0].chunks[0].metadata.errorCodes", hasSize(0)));
     }
 
     @Test

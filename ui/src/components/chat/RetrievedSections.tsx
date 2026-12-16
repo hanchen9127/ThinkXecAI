@@ -3,11 +3,15 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { RetrievalLogEntry, RetrievedChunk } from '../../api/api'
 import { cx } from '../../utils/cx'
 import Expandable from '../Expandable'
+import SectionMetadata from './SectionMetadata'
+import SectionPath from './SectionPath'
+import { type Stages, rankText, rerankText, stagesOf } from './provenance'
 
 /**
  * What went with a question to the model (ADR 074): a quiet line after a document mark, and Show, which opens
  * a table of the sections in place. Rows hold no text, so a long section never stretches the chat; a row opens
- * its section in a side panel from the right, without a mask, so the table stays in view.
+ * its section in a side panel from the right, without a mask, so the sections stay in view; the panel may cover
+ * the stage columns, whose values its path repeats (ADR 091).
  */
 export default function RetrievedSections({
   entry,
@@ -23,6 +27,7 @@ export default function RetrievedSections({
   // The row to focus once the panel has closed: the one it showed last.
   const [returnTo, setReturnTo] = useState<number | null>(null)
   const chunks = entry.chunks
+  const stages = stagesOf(chunks)
   const id = useId()
   const section = current === null ? undefined : chunks[current]
 
@@ -77,7 +82,11 @@ export default function RetrievedSections({
             <div aria-hidden="true" className="flex gap-2 px-3 py-1.75 text-xs text-muted">
               <span className="w-5.5 shrink-0">#</span>
               <span className="min-w-0 flex-1">Section</span>
-              <span className="w-14 shrink-0 text-right">Dense</span>
+              {stageValues(stages).map(({ name }) => (
+                <span key={name} className="w-14 shrink-0 text-right">
+                  {name}
+                </span>
+              ))}
             </div>
             <ul aria-label="Retrieved sections" className="m-0 list-none p-0">
               {chunks.map((chunk, i) => (
@@ -101,15 +110,23 @@ export default function RetrievedSections({
                       <span className="font-semibold break-words">{chunk.title}</span>
                       <span id={`${id}-${i}`} className="break-words text-muted">
                         {source(chunk)}
-                        {/* The column headers are not read out: say what the last column is. */}
-                        {dense(chunk) !== undefined && (
-                          <span className="sr-only">, dense {dense(chunk)}</span>
-                        )}
+                        {/* The column headers are not read out: name each value. */}
+                        <span className="sr-only">
+                          {stageValues(stages, chunk)
+                            .filter(({ value }) => value !== undefined)
+                            .map(({ name, value }) => `, ${name.toLowerCase()} ${value}`)
+                            .join('')}
+                        </span>
                       </span>
                     </span>
-                    <span className="w-14 shrink-0 text-right font-mono text-xs leading-5">
-                      {dense(chunk) ?? ''}
-                    </span>
+                    {stageValues(stages, chunk).map(({ name, value }) => (
+                      <span
+                        key={name}
+                        className="w-14 shrink-0 text-right font-mono text-xs leading-5"
+                      >
+                        {value}
+                      </span>
+                    ))}
                   </button>
                 </li>
               ))}
@@ -142,19 +159,20 @@ export default function RetrievedSections({
               </button>
             </div>
             <h2 className="m-0 text-lg font-semibold break-words">{section.title}</h2>
-            <p className="m-0 text-sm break-words text-muted">
-              {source(section)}
-              {dense(section) !== undefined && (
-                <>
-                  {' · '}
-                  <span className="font-mono text-xs">dense {dense(section)}</span>
-                </>
-              )}
-            </p>
-            {/* Plain text, as the model saw it: not Markdown, so nothing in it can load or run. */}
-            <p className="m-0 min-h-0 flex-1 overflow-y-auto border-t border-hairline pt-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
-              {section.content}
-            </p>
+            <p className="m-0 text-sm break-words text-muted">{source(section)}</p>
+            <SectionPath chunk={section} stages={stages} />
+            {/* One scroll area, so a long metadata list cannot squeeze out the text; keyed, so each section
+                starts at its top. */}
+            <div
+              key={section.chunkId}
+              className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto"
+            >
+              {section.metadata && <SectionMetadata metadata={section.metadata} />}
+              {/* Plain text, as the model saw it: not Markdown, so nothing in it can load or run. */}
+              <p className="m-0 border-t border-hairline pt-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
+                {section.content}
+              </p>
+            </div>
             <div className="flex gap-3.5 border-t border-hairline pt-2.5">
               <button
                 type="button"
@@ -183,8 +201,12 @@ function source(chunk: RetrievedChunk) {
   return `${chunk.documentName} · ${chunk.kbName}`
 }
 
-/** "#2", or undefined when the section was not found by dense search. */
-function dense(chunk: RetrievedChunk) {
-  const rank = chunk.provenance.denseRank
-  return rank === null ? undefined : `#${rank}`
+/** The table's stage columns, in order, with the section's value in each when there is a section. */
+function stageValues(stages: Stages, chunk?: RetrievedChunk) {
+  const provenance = chunk?.provenance
+  return [
+    { name: 'Dense', ran: true, value: rankText(provenance?.denseRank ?? null) },
+    { name: 'Keyword', ran: stages.fused, value: rankText(provenance?.keywordRank ?? null) },
+    { name: 'Re-rank', ran: stages.reranked, value: rerankText(provenance?.rerankScore ?? null) },
+  ].filter(({ ran }) => ran)
 }

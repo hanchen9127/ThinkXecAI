@@ -14,7 +14,8 @@ shows the results case by case, a setting chooses what is embedded for each sect
 base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
 decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
 database runs on ParadeDB, and the second RAG mode, Hybrid, joins vector and keyword search with a
-re-ranker, is tuned on the development split, and is the default for new agents. The decisions are ADR 068–090 in
+re-ranker, is tuned on the development split, and is the default for new agents. The chat
+shows how each retrieved section was found. The decisions are ADR 068–091 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -130,11 +131,14 @@ re-ranker, is tuned on the development split, and is the default for new agents.
   chosen; the agent's profile shows its mode after its model.
 - Every retrieval is logged before the model is called (ADR 074): the question it was made for, the
   mode, the strategy, the query, the filter, the knowledge bases searched, how long it took, and each
-  section returned with its text, names, rank, and how each stage ranked it. A row keeps the sections
-  as the model saw them after a document is changed or deleted, and goes with its chat. A retrieval
+  section returned with its text, names, rank, how each stage ranked it, and its document's metadata
+  (ADR 091): the type, effective dates, API versions, and error codes of its front matter, none of which
+  the model is shown. A row keeps the sections as they were at retrieval after a document is changed or
+  deleted, and goes with its chat. A retrieval
   that fails is not logged; if a row cannot be written, the run ends with "The agent could not finish
   this request: an unexpected error occurred." instead of answering without its record.
-- `GET /api/retrieval-log/session/{sessionId}` lists a chat's retrievals, oldest first.
+- `GET /api/retrieval-log/session/{sessionId}` lists a chat's retrievals, oldest first; a section's
+  `metadata` is null when its document has none of these fields.
 - The dense search can be limited by front matter (ADR 075): a date the document is in force on (the
   end date not included), an API version it covers, document types, and error codes (any one). The
   filter first selects the matching documents, and only their chunks are compared with the question, so
@@ -218,8 +222,10 @@ re-ranker, is tuned on the development split, and is the default for new agents.
 
 - A question shows what its retrieval returned on its band: "With 3 sections from Store policies and
   Shipping guide", or "No matching sections in …". Show opens a table of the sections (rank, title,
-  document and knowledge base, dense rank) without their text; a row opens the section in a side panel
-  from the right, with Previous and Next. An answered run's folded line starts with the count: "3
+  document and knowledge base) without their text, with a column for each stage that ran: Dense, and for
+  Hybrid Keyword and Re-rank (ADR 091). A row opens the section in a side panel from the right, with its
+  path to the final rank (each search's rank or "not found", the fused score, the re-rank score), its
+  document's metadata, its text, and Previous and Next. An answered run's folded line starts with the count: "3
   sections · 2 steps in 4.1 s". The chat loads the log with its messages and again when a run's first
   message arrives.
 
@@ -265,7 +271,7 @@ re-ranker, is tuned on the development split, and is the default for new agents.
 
 ### Quality
 
-- 1307 backend tests and 459 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1312 backend tests and 470 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

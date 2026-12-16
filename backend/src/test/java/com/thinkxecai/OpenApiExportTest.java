@@ -141,7 +141,11 @@ class OpenApiExportTest {
         assertThat(log.at("/properties/chunks/items/$ref").asText()).isEqualTo("#/components/schemas/RetrievedChunkVO");
         JsonNode chunk = schema("RetrievedChunkVO");
         assertThat(names(chunk.get("required"))).containsExactlyInAnyOrder("chunkId", "documentId", "kbId", "title",
-                "content", "documentName", "kbName", "rank", "provenance");
+                "content", "documentName", "kbName", "rank", "provenance", "metadata");
+        JsonNode documentMetadata = schema("DocumentMetadataVO");
+        assertThat(names(documentMetadata.get("required"))).containsExactlyInAnyOrder("docType", "effectiveFrom",
+                "effectiveTo", "apiVersions", "errorCodes");
+        assertThat(names(documentMetadata.at("/properties/docType/type"))).containsExactly("string", "null");
         // The benchmark import (ADR 077): every field present; only what a running or failed import lacks is null.
         JsonNode benchmarkImport = schema("BenchmarkImportVO");
         assertThat(names(benchmarkImport.get("required"))).containsExactlyInAnyOrder("id", "releaseId", "datasetId",

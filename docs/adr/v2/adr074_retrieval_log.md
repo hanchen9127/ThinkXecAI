@@ -1,6 +1,6 @@
 # ADR 074: Each retrieval is logged and shown with its question
 
-- **Status:** Accepted, 2026-12-03 (amends 059: a retrieval is shown with the question, not on the rail)
+- **Status:** Accepted, 2026-12-03 (amends 059: a retrieval is shown with the question, not on the rail). Amended by ADR 091 (the table and the side panel show every stage; a logged section keeps its document's metadata).
 
 ## Context
 

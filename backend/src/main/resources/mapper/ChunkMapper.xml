@@ -7,6 +7,21 @@
         id, kb_id, doc_id, title, content, section_no, heading_path, created_at
     </sql>
 
+    <!-- A found section's document metadata (ADR 091), from front matter whose known keys were checked at upload
+         (ADR 075). api_versions is a list or the text all_supported, which becomes a list of one. -->
+    <sql id="documentMetadata">
+        d.source_metadata ->> 'doc_type' AS doc_type,
+        (d.source_metadata ->> 'effective_from')::date AS effective_from,
+        (d.source_metadata ->> 'effective_to')::date AS effective_to,
+        CASE jsonb_typeof(d.source_metadata -> 'api_versions')
+            WHEN 'array' THEN ARRAY(SELECT jsonb_array_elements_text(d.source_metadata -> 'api_versions'))
+            WHEN 'string' THEN ARRAY[d.source_metadata ->> 'api_versions']
+        END AS api_versions,
+        CASE jsonb_typeof(d.source_metadata -> 'error_codes')
+            WHEN 'array' THEN ARRAY(SELECT jsonb_array_elements_text(d.source_metadata -> 'error_codes'))
+        END AS error_codes
+    </sql>
+
     <!--
         PgVectorTypeHandler binds float[] as the text literal "[0.1,0.2,...]", so it is cast with
         ::vector. headingPath (String[]) binds as text[] through StringArrayTypeHandler. chunk_bge_m3 has no
@@ -45,7 +60,7 @@
     -->
     <select id="searchSimilar" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
         SELECT nearest.id, nearest.kb_id, nearest.doc_id, nearest.title, nearest.heading_path, nearest.content,
-               d.name AS document_name, kb.name AS kb_name
+               d.name AS document_name, kb.name AS kb_name, <include refid="documentMetadata"/>
         FROM (
             SELECT id, kb_id, doc_id, title, heading_path, content,
                    embedding &lt;-&gt; #{queryEmbedding}::vector AS distance
@@ -70,7 +85,7 @@
          089). It is not returned. -->
     <select id="searchKeywords" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
         SELECT matched.id, matched.kb_id, matched.doc_id, matched.title, matched.heading_path, matched.content,
-               d.name AS document_name, kb.name AS kb_name
+               d.name AS document_name, kb.name AS kb_name, <include refid="documentMetadata"/>
         FROM (
             SELECT id, kb_id, doc_id, title, heading_path, content, pdb.score(id) AS score
             FROM chunk_bge_m3

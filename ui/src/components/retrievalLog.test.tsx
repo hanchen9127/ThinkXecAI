@@ -191,7 +191,7 @@ describe("a question's retrieval", () => {
     rows.forEach((row, i) => expect(within(row).getByText(`#${i + 1}`)).toBeVisible())
     expect(table).not.toHaveTextContent('Items can be returned')
     expect(within(band(question)).getByRole('button', { name: 'Hide' })).toBeInTheDocument()
-    // The headers are not read out, so each row says what its last column is.
+    // The headers are not read out, so each row names its values.
     expect(rows[1]).toHaveAccessibleDescription('returns.md · Store policies, dense #2')
   })
 
@@ -224,9 +224,7 @@ describe("a question's retrieval", () => {
     expect(
       within(panel).getByRole('heading', { name: 'Refunds to the original card' }),
     ).toBeInTheDocument()
-    expect(within(panel).getByText(/^returns\.md · Store policies/)).toHaveTextContent(
-      'returns.md · Store policies · dense #2',
-    )
+    expect(within(panel).getByText('returns.md · Store policies')).toBeInTheDocument()
     const text = within(panel).getByText(/^Refunds go back to the card used\./)
     expect(text).toHaveTextContent('Refunds go back to the card used. They take 5 days.')
     expect(text.className).toContain('whitespace-pre-wrap')
@@ -305,6 +303,228 @@ describe("a question's retrieval", () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Delivery times' })).toHaveFocus(),
     )
+  })
+})
+
+// A Hybrid retrieval: found by both searches, by keyword search only, and by dense search only.
+const provenance = (
+  denseRank: number | null,
+  keywordRank: number | null,
+  fusedScore: number | null,
+  rerankScore: number | null,
+) => ({ provenance: { denseRank, keywordRank, fusedScore, rerankScore } })
+const HYBRID = [
+  retrievedChunk(1, { title: 'Both', ...provenance(2, 1, 0.03252, 0.912) }),
+  retrievedChunk(2, { title: 'Keyword only', ...provenance(null, 3, 0.01587, 0.003) }),
+  retrievedChunk(3, { title: 'Dense only', ...provenance(1, null, 0.01639, 0) }),
+]
+const NOT_RERANKED = HYBRID.map((chunk) => ({
+  ...chunk,
+  provenance: { ...chunk.provenance, rerankScore: null },
+}))
+
+/** Opens the table; returns its header cells and each row's stage cells, as text. */
+async function openTable(chunks: RetrievedChunk[]) {
+  backend([logged(chunks)])
+  const question = await openChat()
+  await userEvent.click(await within(band(question)).findByRole('button', { name: 'Show' }))
+  const list = screen.getByRole('list', { name: 'Retrieved sections' })
+  const texts = (cells: ArrayLike<Element>) => Array.from(cells).map((cell) => cell.textContent)
+  const header = list.previousElementSibling
+  if (!header) throw new Error('The table has no header')
+  return {
+    columns: texts(header.children),
+    // After the rank and the title.
+    values: within(list)
+      .getAllByRole('button')
+      .map((row) => texts(row.children).slice(2)),
+  }
+}
+
+/** Opens a section's panel; returns its path's boxes as "Dense #2", and the panel. */
+async function openSection(chunks: RetrievedChunk[], title: string) {
+  await openTable(chunks)
+  await userEvent.click(screen.getByRole('button', { name: title }))
+  const panel = await screen.findByRole('dialog', { name: title })
+  const path = within(panel).getByRole('group', { name: 'How this section was found' })
+  const names = within(path).getAllByText(/^(Dense|Keyword|Fused|Re-rank|Final)$/)
+  return {
+    panel,
+    path: names.map((name) => `${name.textContent} ${name.nextElementSibling?.textContent}`),
+  }
+}
+
+describe('how a section was found', () => {
+  // Scenarios: A Hybrid retrieval; A section only one search found
+  it('shows a column per stage of a Hybrid retrieval, empty where a search missed', async () => {
+    const { columns, values } = await openTable(HYBRID)
+
+    expect(columns).toEqual(['#', 'Section', 'Dense', 'Keyword', 'Re-rank'])
+    expect(values).toEqual([
+      ['#2', '#1', '0.91'],
+      ['', '#3', '<0.01'],
+      ['#1', '', '0.00'],
+    ])
+    expect(screen.getByRole('button', { name: 'Both' })).toHaveAccessibleDescription(
+      'returns.md · Store policies, dense #2, keyword #1, re-rank 0.91',
+    )
+    expect(screen.getByRole('button', { name: 'Keyword only' })).toHaveAccessibleDescription(
+      'returns.md · Store policies, keyword #3, re-rank <0.01',
+    )
+  })
+
+  it('shows "<0.01" only for a positive score below it', async () => {
+    const scores = [0.01, 0.0099, 0.007]
+    const { values } = await openTable(
+      scores.map((score, i) => retrievedChunk(i + 1, provenance(i + 1, i + 1, 0.03, score))),
+    )
+
+    expect(values.map((row) => row[2])).toEqual(['0.01', '<0.01', '<0.01'])
+  })
+
+  // Scenario: Hybrid without re-ranking
+  it('has no Re-rank column or box when re-ranking was off', async () => {
+    const { path } = await openSection(NOT_RERANKED, 'Both')
+
+    expect(path).toEqual(['Dense #2', 'Keyword #1', 'Fused 0.0325', 'Final 1'])
+    const list = screen.getByRole('list', { name: 'Retrieved sections' })
+    expect(list.previousElementSibling).toHaveTextContent(/^#SectionDenseKeyword$/)
+  })
+
+  // Scenario: A Naive retrieval
+  it('has only the Dense column for a Naive retrieval', async () => {
+    const { columns, values } = await openTable(SECTIONS)
+
+    expect(columns).toEqual(['#', 'Section', 'Dense'])
+    expect(values).toEqual([['#1'], ['#2'], ['#3']])
+  })
+
+  // Scenario: The path of a Hybrid section
+  it('shows every stage to the final rank', async () => {
+    const { panel, path } = await openSection(HYBRID, 'Both')
+
+    // The arrows say nothing that the boxes' order does not.
+    const arrows = panel.querySelectorAll('svg')
+    expect(arrows).toHaveLength(3)
+    arrows.forEach((arrow) => expect(arrow).toHaveAttribute('aria-hidden', 'true'))
+    expect(path).toEqual(['Dense #2', 'Keyword #1', 'Fused 0.0325', 'Re-rank 0.91', 'Final 1'])
+  })
+
+  // Scenario: The path of a section one search missed
+  it('says which search did not find the section', async () => {
+    const { panel, path } = await openSection(HYBRID, 'Keyword only')
+
+    expect(path).toEqual([
+      'Dense not found',
+      'Keyword #3',
+      'Fused 0.0159',
+      'Re-rank <0.01',
+      'Final 2',
+    ])
+    await userEvent.click(within(panel).getByRole('button', { name: 'Next' }))
+    expect(within(panel).getByText('Keyword').nextElementSibling).toHaveTextContent('not found')
+  })
+
+  // Scenario: The path of a Naive section
+  it('goes from Dense to Final for a Naive section', async () => {
+    const { path } = await openSection(SECTIONS, 'Delivery times')
+
+    expect(path).toEqual(['Dense #3', 'Final 3'])
+  })
+})
+
+describe("a section's document metadata", () => {
+  const fieldsOf = (panel: HTMLElement) =>
+    within(panel)
+      .queryAllByRole('term')
+      .map((term) => `${term.textContent}: ${term.nextElementSibling?.textContent}`)
+
+  // Scenario: A section with metadata
+  it('lists the fields that have a value', async () => {
+    const { panel } = await openSection(
+      [
+        retrievedChunk(1, {
+          metadata: {
+            docType: 'policy',
+            effectiveFrom: '2026-03-01',
+            effectiveTo: null,
+            apiVersions: ['v1', 'v2'],
+            errorCodes: [],
+          },
+        }),
+        retrievedChunk(2, {
+          metadata: {
+            docType: null,
+            effectiveFrom: null,
+            effectiveTo: '2026-06-30',
+            apiVersions: ['all_supported'],
+            errorCodes: ['E1', 'E2'],
+          },
+        }),
+      ],
+      'Section 1',
+    )
+
+    expect(fieldsOf(panel)).toEqual([
+      'Document type: policy',
+      'Effective from: 2026-03-01',
+      'API versions: v1, v2',
+    ])
+    await userEvent.click(within(panel).getByRole('button', { name: 'Next' }))
+    expect(fieldsOf(panel)).toEqual([
+      'Effective to: 2026-06-30',
+      'API versions: All supported',
+      'Error codes: E1, E2',
+    ])
+  })
+
+  // Scenario: A section without metadata
+  it('has no list without metadata', async () => {
+    const { panel } = await openSection(SECTIONS, 'Return window')
+
+    expect(panel.querySelector('dl')).toBeNull()
+  })
+
+  it('has no list when every field is empty', async () => {
+    const { panel } = await openSection(
+      [
+        retrievedChunk(1, {
+          metadata: {
+            docType: '',
+            effectiveFrom: null,
+            effectiveTo: null,
+            apiVersions: [],
+            errorCodes: [],
+          },
+        }),
+      ],
+      'Section 1',
+    )
+
+    expect(panel.querySelector('dl')).toBeNull()
+  })
+
+  // jsdom has no layout: this pins that the list and the text share the one scroll area.
+  it('scrolls with the text, from the top for each section', async () => {
+    const metadata = {
+      docType: 'error_reference',
+      effectiveFrom: null,
+      effectiveTo: null,
+      apiVersions: [],
+      errorCodes: ['E1'],
+    }
+    const { panel } = await openSection(
+      [retrievedChunk(1, { metadata }), retrievedChunk(2, { metadata })],
+      'Section 1',
+    )
+    const scroller = () => panel.querySelectorAll('.overflow-y-auto')
+    expect(scroller()).toHaveLength(1)
+    const first = scroller()[0]
+    expect(first).toContainElement(panel.querySelector('dl'))
+    expect(first).toContainElement(within(panel).getByText('Text'))
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Next' }))
+    expect(scroller()[0]).not.toBe(first)
   })
 })
 

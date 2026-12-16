@@ -117,7 +117,7 @@ class NaiveRetrievalTest extends ServiceTestSupport {
         RetrievedChunk result = naive.retrieve(request(List.of(kb), 3)).get(0);
 
         assertThat(result).isEqualTo(new RetrievedChunk(chunk.getId(), doc, kb, "Database setup", List.of(),
-                "Database setup content", "install.md", "Product docs", 1, Provenance.dense(1)));
+                "Database setup content", "install.md", "Product docs", 1, Provenance.dense(1), null));
     }
 
     /** Uploads always give a title; the column does not require one. */

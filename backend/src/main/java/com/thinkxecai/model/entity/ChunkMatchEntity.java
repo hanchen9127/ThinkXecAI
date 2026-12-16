@@ -5,11 +5,13 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * One row of a similarity search (not a table): a chunk with the names of its document and knowledge base,
- * without its embedding, which retrieval does not need.
+ * One row of a similarity search (not a table): a chunk with the names of its document and knowledge base and
+ * the document's metadata (null where its front matter has no such key), without its embedding, which retrieval
+ * does not need.
  */
 @Data
 @NoArgsConstructor
@@ -26,5 +28,10 @@ public class ChunkMatchEntity {
     private String content;
     private String documentName;
     private String kbName;
+    private String docType;
+    private LocalDate effectiveFrom;
+    private LocalDate effectiveTo;
+    private String[] apiVersions;
+    private String[] errorCodes;
 
 }
