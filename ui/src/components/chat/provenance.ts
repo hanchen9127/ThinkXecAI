@@ -1,0 +1,22 @@
+import type { RetrievedChunk } from '../../api/api'
+
+/** Which stages a retrieval went through, read from its sections: the log names none (ADR 091). */
+export type Stages = { fused: boolean; reranked: boolean }
+
+export function stagesOf(chunks: RetrievedChunk[]): Stages {
+  return {
+    fused: chunks.some(({ provenance }) => provenance.fusedScore !== null),
+    reranked: chunks.some(({ provenance }) => provenance.rerankScore !== null),
+  }
+}
+
+/** "#2", or undefined when that search did not find the section. */
+export function rankText(rank: number | null) {
+  return rank === null ? undefined : `#${rank}`
+}
+
+/** "0.91"; "<0.01" for a smaller positive score, which "0.00" would show as none at all. */
+export function rerankText(score: number | null) {
+  if (score === null) return undefined
+  return score > 0 && score < 0.01 ? '<0.01' : score.toFixed(2)
+}
