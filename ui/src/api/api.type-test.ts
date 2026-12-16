@@ -10,6 +10,7 @@ import type {
   CreateAgentRequest,
   CreateChatMessageRequest,
   Document,
+  DocumentMetadata,
   RetrievalLogEntry,
   RetrievedChunk,
   TokenUsage,
@@ -58,4 +59,6 @@ export type ApiTypeChecks = [
   Expect<Equal<RetrievalLogEntry['chunks'], RetrievedChunk[]>>,
   Expect<Equal<RetrievalLogEntry['toolMessageId'], string | null>>,
   Expect<Equal<RetrievedChunk['provenance']['denseRank'], number | null>>,
+  Expect<Equal<RetrievedChunk['metadata'], DocumentMetadata | null>>,
+  Expect<Equal<DocumentMetadata['effectiveFrom'], string | null>>,
 ]

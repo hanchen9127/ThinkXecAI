@@ -56,7 +56,7 @@ class NewStrategyRunTest extends ServiceTestSupport {
                 public List<RetrievedChunk> retrieve(RetrievalRequest request) {
                     return List.of(new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), request.kbIds().get(0),
                             "Canned section", List.of(), "Found for: " + request.query() + ", k " + request.k(),
-                            "canned.md", "Canned KB", 1, Provenance.dense(1)));
+                            "canned.md", "Canned KB", 1, Provenance.dense(1), null));
                 }
             };
         }

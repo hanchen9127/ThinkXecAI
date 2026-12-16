@@ -2,13 +2,16 @@ package com.thinkxecai.service;
 
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.model.RetrievalLogEntry;
+import com.thinkxecai.model.vo.DocumentMetadataVO;
 import com.thinkxecai.model.vo.RetrievalLogVO;
+import com.thinkxecai.rag.retrieval.DocumentMetadata;
 import com.thinkxecai.rag.retrieval.MetadataFilter;
 import com.thinkxecai.rag.retrieval.Provenance;
 import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -36,12 +39,16 @@ class RetrievalLogFacadeServiceTest extends ServiceTestSupport {
         UUID kb = UUID.randomUUID();
         UUID first = userSays(session, "First question");
         RetrievedChunk section = new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), kb, "Return window",
-                List.of(), "Returns are accepted for 30 days.", "returns.md", "Store policies", 1, Provenance.dense(1));
+                List.of(), "Returns are accepted for 30 days.", "returns.md", "Store policies", 1, Provenance.dense(1),
+                new DocumentMetadata("policy", LocalDate.of(2026, 3, 1), LocalDate.of(2026, 9, 1), List.of("v1", "v2"),
+                        List.of("E42")));
+        RetrievedChunk plain = new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), kb, "Exchanges", List.of(),
+                "Exchanges are free.", "exchanges.md", "Store policies", 1, Provenance.dense(1), null);
         retrievalLog.record(RetrievalLogEntry.retrieval(session, first, "NAIVE", "naive", "First question",
                 MetadataFilter.NONE, List.of(kb), List.of(section), 84));
         UUID second = userSays(session, "Second question");
         retrievalLog.record(RetrievalLogEntry.retrieval(session, second, "NAIVE", "naive", "Second question",
-                MetadataFilter.NONE, List.of(kb), List.of(), 12));
+                MetadataFilter.NONE, List.of(kb), List.of(plain), 12));
 
         List<RetrievalLogVO> rows = service.listRetrievalLogBySession(session);
 
@@ -66,8 +73,11 @@ class RetrievalLogFacadeServiceTest extends ServiceTestSupport {
             assertThat(chunk.getRank()).isEqualTo(1);
             assertThat(chunk.getProvenance().getDenseRank()).isEqualTo(1);
             assertThat(chunk.getProvenance().getKeywordRank()).isNull();
+            assertThat(chunk.getMetadata()).isEqualTo(new DocumentMetadataVO("policy", LocalDate.of(2026, 3, 1),
+                    LocalDate.of(2026, 9, 1), List.of("v1", "v2"), List.of("E42")));
         });
-        assertThat(rows.get(1).getChunks()).isEmpty();
+        assertThat(rows.get(1).getChunks()).singleElement()
+                .satisfies(chunk -> assertThat(chunk.getMetadata()).isNull());
     }
 
     @Test

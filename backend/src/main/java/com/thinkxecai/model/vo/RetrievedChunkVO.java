@@ -23,5 +23,8 @@ public class RetrievedChunkVO {
     /** The final rank in the strategy's result, from 1. */
     private Integer rank;
     private ProvenanceVO provenance;
+    /** Null when the document has none of these fields (ADR 091). */
+    @Nullable
+    private DocumentMetadataVO metadata;
 
 }

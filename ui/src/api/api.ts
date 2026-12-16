@@ -259,6 +259,7 @@ export function listRagModes() {
 /** One retrieval a run made, with every section as the model saw it (ADR 074). */
 export type RetrievalLogEntry = Schemas['RetrievalLogVO']
 export type RetrievedChunk = Schemas['RetrievedChunkVO']
+export type DocumentMetadata = Schemas['DocumentMetadataVO']
 
 /** A session's retrievals, oldest first. */
 export function listRetrievalLog(sessionId: string) {

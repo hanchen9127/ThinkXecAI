@@ -3,6 +3,7 @@ package com.thinkxecai.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.exception.ChatSessionGoneException;
 import com.thinkxecai.model.RetrievalLogEntry;
+import com.thinkxecai.rag.retrieval.DocumentMetadata;
 import com.thinkxecai.rag.retrieval.MetadataFilter;
 import com.thinkxecai.rag.retrieval.Provenance;
 import com.thinkxecai.rag.retrieval.RetrievedChunk;
@@ -20,7 +21,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** The retrieval log's rows as stored and listed (ADR 074, spec retrieval-log). */
 class RetrievalLogServiceTest extends ServiceTestSupport {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    @Autowired
+    private ObjectMapper json;
 
     @Autowired
     private RetrievalLogService service;
@@ -34,7 +36,8 @@ class RetrievalLogServiceTest extends ServiceTestSupport {
     private static RetrievedChunk chunk(int rank, Provenance provenance) {
         return new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Section " + rank, List.of(),
                 "Text of section " + rank + ".\n\nWith a second paragraph.", "returns.md", "Store policies", rank,
-                provenance);
+                provenance, new DocumentMetadata("policy", LocalDate.of(2026, 3, 1), null,
+                        List.of("v1", "v2"), List.of("E42")));
     }
 
     private static RetrievalLogEntry naive(UUID session, UUID trigger, String query, List<RetrievedChunk> chunks) {
@@ -83,13 +86,31 @@ class RetrievalLogServiceTest extends ServiceTestSupport {
 
         String filters = jdbcTemplate.queryForObject(
                 "SELECT filters::text FROM retrieval_log WHERE session_id = ?", String.class, session);
-        assertThat(JSON.readTree(filters)).isEqualTo(JSON.readTree(
+        assertThat(json.readTree(filters)).isEqualTo(json.readTree(
                 "{\"effectiveAt\":null,\"apiVersion\":null,\"docTypes\":[],\"errorCodes\":[]}"));
         String stored = jdbcTemplate.queryForObject(
                 "SELECT chunks->0 #>> '{}' FROM retrieval_log WHERE session_id = ?", String.class, session);
-        assertThat(JSON.readTree(stored)).isEqualTo(JSON.valueToTree(section));
-        assertThat(JSON.readTree(stored).get("provenance")).isEqualTo(JSON.readTree(
+        assertThat(json.readTree(stored)).isEqualTo(json.valueToTree(section));
+        assertThat(json.readTree(stored).get("provenance")).isEqualTo(json.readTree(
                 "{\"denseRank\":1,\"keywordRank\":null,\"fusedScore\":null,\"rerankScore\":null}"));
+        assertThat(json.readTree(stored).get("metadata")).isEqualTo(json.readTree("""
+                {"docType":"policy","effectiveFrom":"2026-03-01","effectiveTo":null,
+                 "apiVersions":["v1","v2"],"errorCodes":["E42"]}"""));
+    }
+
+    // Scenario: A row from before the metadata was kept
+    @Test
+    void aRowWithoutMetadataIsListedWithNone() {
+        UUID session = insertChatSession(insertAgent("Research"), "chat");
+        RetrievedChunk section = chunk(1, Provenance.dense(1));
+        service.record(naive(session, insertUserMessage(session, "q"), "q", List.of(section)));
+        jdbcTemplate.update("UPDATE retrieval_log SET chunks = chunks #- '{0,metadata}' WHERE session_id = ?", session);
+
+        assertThat(countRows("retrieval_log", "session_id = ? AND chunks::text LIKE '%metadata%'", session)).isZero();
+        assertThat(service.listBySession(session).get(0).chunks()).singleElement().satisfies(listed -> {
+            assertThat(listed.chunkId()).isEqualTo(section.chunkId());
+            assertThat(listed.metadata()).isNull();
+        });
     }
 
     // Scenario: A fixed retrieval's row (data-tool fields stay empty)

@@ -35,7 +35,9 @@ final class Candidates {
             ranked.add(new RetrievedChunk(row.getId(), row.getDocId(), row.getKbId(), row.getTitle(),
                     row.getHeadingPath() == null ? null : List.of(row.getHeadingPath()),
                     row.getContent() == null ? "" : row.getContent(), row.getDocumentName(), row.getKbName(), rank,
-                    provenance.apply(rank)));
+                    provenance.apply(rank),
+                    DocumentMetadata.orNull(row.getDocType(), row.getEffectiveFrom(), row.getEffectiveTo(),
+                            row.getApiVersions(), row.getErrorCodes())));
         }
         return ranked;
     }

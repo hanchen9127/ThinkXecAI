@@ -14,6 +14,7 @@ export const retrievedChunk = (
   kbName: 'Store policies',
   rank,
   provenance: { denseRank: rank, keywordRank: null, fusedScore: null, rerankScore: null },
+  metadata: null,
   ...fields,
 })
 
