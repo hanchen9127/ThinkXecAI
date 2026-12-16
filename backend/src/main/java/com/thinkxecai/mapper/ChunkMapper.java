@@ -62,6 +62,13 @@ public interface ChunkMapper {
                                           @Param("query") String query, @Param("limit") int limit);
 
     /**
+     * Builds the keyword index again from the stored chunks, so {@link #searchKeywords} no longer counts deleted,
+     * replaced, or rolled-back ones in its scores (ADR 089). Writes and keyword searches wait until it is done, and
+     * it waits for writes in progress.
+     */
+    void rebuildKeywordIndex();
+
+    /**
      * The ids of the chunks titled {@code title} of the document in {@code kbId} whose front matter has
      * {@code doc_id = docId}: how benchmark evidence finds its chunk (ADR 077). Empty when there is none.
      */

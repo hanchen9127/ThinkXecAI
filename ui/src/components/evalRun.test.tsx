@@ -148,6 +148,36 @@ describe("a run's page", () => {
     expect(screen.queryByRole('region', { name: /^By question type/ })).toBeNull()
   })
 
+  it("names each strategy's settings after it", async () => {
+    backend({
+      'GET /eval/runs/r1': {
+        ...runningRun,
+        strategies: ['naive', 'hybrid'],
+        strategySettings: { naive: {}, hybrid: { candidates: 50, rerankCandidates: 30 } },
+      },
+    })
+    await openRun()
+
+    expect(screen.getByText(/^Release/)).toHaveTextContent(
+      'Strategies naive, hybrid (candidates 50, rerankCandidates 30) at k 3, 5, 10;',
+    )
+  })
+
+  it('shows only the strategies of a run from before settings were recorded', async () => {
+    backend({
+      'GET /eval/runs/r1': {
+        ...runningRun,
+        strategies: ['naive', 'hybrid'],
+        strategySettings: null,
+      },
+    })
+    await openRun()
+
+    expect(screen.getByText(/^Release/)).toHaveTextContent(
+      'Strategies naive, hybrid at k 3, 5, 10;',
+    )
+  })
+
   it('stops a run and then shows the report of the cases it finished', async () => {
     const { calls } = backend({
       'GET /eval/runs/r1': runningRun,

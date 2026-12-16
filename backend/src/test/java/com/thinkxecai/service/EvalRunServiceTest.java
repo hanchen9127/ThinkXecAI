@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -84,6 +85,12 @@ class EvalRunServiceTest extends ServiceTestSupport {
 
     @Autowired
     private ChunkMapper chunkMapper;
+
+    @Value("${thinkxecai.rag.hybrid.candidates}")
+    private int candidates;
+
+    @Value("${thinkxecai.rag.hybrid.rerank-candidates}")
+    private int rerankCandidates;
 
     @MockitoBean
     private EmbeddingModel embeddingModel;
@@ -177,6 +184,56 @@ class EvalRunServiceTest extends ServiceTestSupport {
                 new KbChunkCountVO(kbA.toString(), PREFIX + "a", 3), new KbChunkCountVO(kbB.toString(), PREFIX + "b", 1));
         assertThat(done.getCasesDone()).isEqualTo(4);
         assertThat(done.getFinishedAt()).isNotNull();
+    }
+
+    // Scenario: A Hybrid run names its counts (the run fails at its first case if no re-ranker runs; its settings are
+    // recorded before that)
+    @Test
+    void aRunRecordsItsStrategiesSettings() {
+        StartEvalRunRequest request = request(List.of(1)).toBuilder().strategies(List.of("naive", "hybrid")).build();
+
+        EvalRunVO started = service.startRun(request);
+
+        Map<String, Map<String, Integer>> expected = Map.of("naive", Map.of(),
+                "hybrid", Map.of("candidates", candidates, "rerankCandidates", rerankCandidates));
+        assertThat(started.getStrategySettings()).isEqualTo(expected);
+        assertThat(awaitFinished(started).getStrategySettings()).isEqualTo(expected);
+    }
+
+    // Scenario: A run from before settings were recorded (the migration itself: SchemaMigrationTest)
+    @Test
+    void aRunWithoutRecordedSettingsGivesNull() {
+        UUID earlier = jdbcTemplate.queryForObject("""
+                INSERT INTO eval_run (dataset_id, strategies, k_values, filters, status, cases_total, finished_at)
+                VALUES (?, '["hybrid"]', '[1]', '{}', 'COMPLETED', 1, now()) RETURNING id""", UUID.class, dataset);
+
+        assertThat(service.getRun(earlier).getStrategySettings()).isNull();
+        assertThat(service.getRun(earlier).getStrategies()).containsExactly("hybrid");
+    }
+
+    // Scenario: Updated and deleted sections do not shift a run. The scores are compared, which decide the order:
+    // whether two sections change places depends on what else is stored.
+    @Test
+    void aRunStartsFromAKeywordIndexWithoutUpdatedOrDeletedSections() {
+        chunkMapper.rebuildKeywordIndex();
+        Map<UUID, Double> clean = keywordScores();
+        assertThat(clean).containsOnlyKeys(a1, a2, a3);
+
+        jdbcTemplate.update("UPDATE chunk_bge_m3 SET embedding = embedding WHERE kb_id IN (?, ?)", kbA, kbB);
+        // In one statement, so the deleted sections share a part of the index with one that is still stored then.
+        jdbcTemplate.update("""
+                INSERT INTO chunk_bge_m3 (kb_id, doc_id, title, content, embedding)
+                SELECT kb_id, doc_id, 'added', 'other words', embedding
+                FROM chunk_bge_m3, generate_series(0, 20) WHERE id = ?""", a1);
+        jdbcTemplate.update("""
+                DELETE FROM chunk_bge_m3 WHERE title = 'added' AND kb_id = ?
+                AND id <> (SELECT id FROM chunk_bge_m3 WHERE title = 'added' AND kb_id = ? LIMIT 1)""", kbA, kbA);
+        jdbcTemplate.update("DELETE FROM chunk_bge_m3 WHERE title = 'added' AND kb_id = ?", kbA);
+        assertThat(keywordScores()).as("deleted sections still count").isNotEqualTo(clean);
+
+        assertThat(awaitFinished(service.startRun(request(List.of(1)))).getStatus()).isEqualTo(Status.COMPLETED);
+
+        assertThat(keywordScores()).isEqualTo(clean);
     }
 
     // Scenarios: Other knowledge bases compete; A partial case is measured on what aligned; Another section of the
@@ -464,6 +521,17 @@ class EvalRunServiceTest extends ServiceTestSupport {
     private StartEvalRunRequest request(List<Integer> kValues) {
         return StartEvalRunRequest.builder()
                 .datasetId(dataset).strategies(List.of("naive")).kValues(kValues).build();
+    }
+
+    /** The BM25 score of every section of knowledge base A that holds "content", as {@code searchKeywords} ranks. */
+    private Map<UUID, Double> keywordScores() {
+        Map<UUID, Double> scores = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT id, pdb.score(id) AS score FROM chunk_bge_m3
+                WHERE (title ||| 'content' OR content ||| 'content') AND kb_id = ANY(ARRAY[?::uuid])
+                ORDER BY score DESC, id LIMIT 50""",
+                row -> { scores.put(row.getObject("id", UUID.class), row.getDouble("score")); }, kbA);
+        return scores;
     }
 
     private EvalRunVO awaitFinished(EvalRunVO run) {

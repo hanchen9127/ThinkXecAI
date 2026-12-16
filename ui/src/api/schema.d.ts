@@ -924,6 +924,11 @@ export interface components {
             /** @enum {string} */
             status: "RUNNING" | "COMPLETED" | "FAILED" | "STOPPED";
             strategies: string[];
+            strategySettings: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            } | null;
         };
         EvidenceVO: {
             chunk: components["schemas"]["ChunkRefVO"] | null;

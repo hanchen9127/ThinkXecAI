@@ -78,6 +78,7 @@ export const completedRun: EvalRun = {
   releaseId: 'fixture-2026.1',
   manifestSha256: '3f9a0c21e',
   strategies: ['naive'],
+  strategySettings: { naive: {} },
   kValues: [3, 5, 10],
   filters: { questionTypes: null, splits: null, difficulties: null },
   embeddingIdentity: null,

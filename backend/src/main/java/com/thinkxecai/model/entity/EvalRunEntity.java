@@ -11,6 +11,7 @@ import java.util.UUID;
 /**
  * Mirrors the eval_run table (V10, ADR 079). JSONB columns are kept as raw JSON text: {@code strategies} and
  * {@code kValues} are arrays, {@code filters} is {@code {questionTypes, splits, difficulties}},
+ * {@code strategySettings} (V13, ADR 089) is {@code {"<strategy>": {"<setting>": number}}}, null on earlier runs.
  * {@code embeddingIdentity} and {@code kbChunkCounts} are null until the worker has read them.
  */
 @Data
@@ -24,6 +25,7 @@ public class EvalRunEntity {
     private String releaseId;
     private String manifestSha256;
     private String strategies;
+    private String strategySettings;
     private String kValues;
     private String filters;
     private String embeddingIdentity;

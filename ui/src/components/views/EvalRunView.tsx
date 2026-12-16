@@ -11,7 +11,7 @@ import { cx } from '../../utils/cx'
 import { errorMessage } from '../../utils/text'
 import { formatApiTimestamp } from '../../utils/time'
 import CaseResults from '../evaluation/CaseResults'
-import { RUN_STATUSES, describeFilters } from '../evaluation/evaluation'
+import { RUN_STATUSES, describeFilters, describeStrategies } from '../evaluation/evaluation'
 import RunReport from '../evaluation/RunReport'
 import LoadError from '../LoadError'
 
@@ -162,7 +162,7 @@ function RunHeader({
           </>
         )}
         {run.strategies.length === 1 ? 'Strategy' : 'Strategies'}{' '}
-        <span className="font-mono text-xs">{run.strategies.join(', ')}</span> at k{' '}
+        <span className="font-mono text-xs">{describeStrategies(run)}</span> at k{' '}
         <span className="font-mono text-xs">{run.kValues.join(', ')}</span>; filters:{' '}
         {describeFilters(run.filters).toLowerCase()}.
         {identity && (

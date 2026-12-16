@@ -10,6 +10,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -160,6 +161,12 @@ class HybridRetrievalTest {
         verify(dense).candidates(QUERY, KBS, FILTER, 41);
         verify(keyword).candidates(QUERY, KBS, FILTER, 41);
         assertThat(reranked).singleElement().satisfies(candidates -> assertThat(candidates).hasSize(22));
+    }
+
+    // Scenario: A Hybrid run names its counts (what the strategy reports)
+    @Test
+    void theCountsAreReportedAsSettings() {
+        assertThat(strategy(41, 22).settings()).isEqualTo(Map.of("candidates", 41, "rerankCandidates", 22));
     }
 
     /** Fewer re-ranked sections than an evaluation run's largest k would lower its recall unseen. */

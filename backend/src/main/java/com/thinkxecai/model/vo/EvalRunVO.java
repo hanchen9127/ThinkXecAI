@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A retrieval-only evaluation run as the API gives it (ADR 079): its status, and what it measured, so two runs can
@@ -32,6 +33,12 @@ public class EvalRunVO {
     @Nullable
     private String manifestSha256;
     private List<String> strategies;
+    /**
+     * Each strategy's settings when the run was accepted, by strategy name, empty for a strategy without any; null
+     * for a run from before they were recorded (ADR 089).
+     */
+    @Nullable
+    private Map<String, Map<String, Integer>> strategySettings;
     // Lombok copies @JsonProperty to the accessors; without it Jackson would name the property "kvalues".
     @JsonProperty("kValues")
     private List<Integer> kValues;

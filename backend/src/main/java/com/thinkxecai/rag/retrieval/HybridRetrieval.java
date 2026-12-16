@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Hybrid: dense and keyword candidates, fused by rank, the best of them re-ranked, the best k returned (ADR 087).
@@ -39,6 +40,11 @@ public class HybridRetrieval implements RetrievalStrategy {
     @Override
     public String name() {
         return NAME;
+    }
+
+    @Override
+    public Map<String, Integer> settings() {
+        return Map.of("candidates", candidates, "rerankCandidates", rerankCandidates);
     }
 
     @Override

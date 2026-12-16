@@ -14,7 +14,7 @@ shows the results case by case, a setting chooses what is embedded for each sect
 base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
 decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
 database runs on ParadeDB, and the second RAG mode, Hybrid, joins vector and keyword search and has a
-re-ranker choose the sections that answer best. The decisions are ADR 068–088 in
+re-ranker choose the sections that answer best. The decisions are ADR 068–089 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -43,6 +43,7 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–088 
   `pg_search` cannot be installed now stops startup in `V11`.
 - `V12` drops the approximate vector index (ADR 088). An existing database loses it on the first start;
   its sections and embeddings are unchanged, and nothing is embedded again.
+- `V13` adds each evaluation run's strategy settings (ADR 089); runs from before have none.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -184,6 +185,10 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–088 
   values, the filters, the embedding identity, and each knowledge base's chunk count.
   `POST /api/eval/runs/{id}/stop` stops it before its next case, keeping its results. The first failing
   case fails the run, naming the case.
+- Runs can be compared (ADR 089): each stores its strategies' settings, for Hybrid how many sections each search
+  gives and how many are re-ranked, as `strategySettings` in the API and on the run's page. Each run rebuilds
+  the keyword index first, so sections deleted or replaced before do not change its rankings; a run whose
+  rebuild fails ends `FAILED`, naming the index.
 - `GET /api/eval/runs/{id}/report` gives the mean of each metric per strategy and k, overall and by
   question type, with the measured and not-measured counts, computed from the stored results only.
 - One evaluation run or benchmark import runs at a time: each refuses the other with `409`.
@@ -253,7 +258,7 @@ re-ranker choose the sections that answer best. The decisions are ADR 068–088 
 
 ### Quality
 
-- 1292 backend tests and 457 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1298 backend tests and 459 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

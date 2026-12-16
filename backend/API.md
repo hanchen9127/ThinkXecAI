@@ -287,10 +287,11 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
 
 - **Listing runs.** `GET /eval/runs` lists every run, the latest started first, each as `GET …/{runId}` gives
   it; with `datasetId`, only that dataset's (`404` for an unknown dataset).
-- **What a run does.** It takes the dataset's cases that match the filters, in order of their external id.
-  For each case and each strategy it retrieves the question once, with the largest k, over every knowledge
-  base of the dataset and with no metadata filter, and scores every k from that one ranking. It creates no
-  chat and no retrieval-log entry.
+- **What a run does.** It first rebuilds the keyword index, so sections deleted or replaced before do not change
+  the rankings (ADR 089); uploads and keyword searches wait meanwhile. It then takes the
+  dataset's cases that match the filters, in order of their external id. For each case and each strategy it
+  retrieves the question once, with the largest k, over every knowledge base of the dataset and with no
+  metadata filter, and scores every k from that one ranking. It creates no chat and no retrieval-log entry.
 - **What counts as found.** A case's relevant sections are the chunks its document evidence aligned to
   (see Benchmark import); another section of the same document is a miss. A case with no aligned evidence
   is retrieved but not measured.
@@ -300,13 +301,16 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   MRR). `ndcg`: relevance 1 or 0, discounted by log2(rank + 1), over the best order of as many relevant
   sections as fit in k.
 - **A run.** `id`, `datasetId`, the dataset's `releaseId` and `manifestSha256` when it started (null for a
-  dataset not imported), `strategies`, `kValues` (ascending), `filters` (`questionTypes`, `splits`,
+  dataset not imported), `strategies`, `strategySettings` (each strategy's settings when the run was accepted, by
+  strategy name: `candidates` and `rerankCandidates` for `hybrid`, none for `naive`; null for a run from before
+  they were recorded), `kValues` (ascending), `filters` (`questionTypes`, `splits`,
   `difficulties`, each null when not given), `embeddingIdentity` (`provider`, `model`, `digest`,
   `dimensions`, `input`: the identity the run searched with), `knowledgeBases` (`kbId`, `kbName`, `chunks`
   when it started), `status`, `reason` (why it failed, else null), `casesTotal` (the cases chosen),
   `casesDone` (the cases whose results are stored), `startedAt`, and `finishedAt` (null while it runs).
   `embeddingIdentity` and `knowledgeBases` are null until the run has read them.
-- **Failure.** The first case whose retrieval fails, for example because the embedding service or the re-ranker does not
+- **Failure.** When the keyword index cannot be rebuilt, the run ends `FAILED` before its first case, with a reason
+  naming it. The first case whose retrieval fails, for example because the embedding service or the re-ranker does not
   answer or a knowledge base was embedded with another identity, ends the run `FAILED` with
   `Case <external id>: <cause>`; no further case is retrieved.
 - **Stop.** `POST …/stop` stops a running run before its next case; it ends `STOPPED` and keeps the
