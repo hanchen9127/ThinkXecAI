@@ -11,13 +11,17 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 /**
  * What the database tool's login may read, and that every startup makes it usable (ADR 093), against the real
@@ -78,7 +82,11 @@ class SampleReaderLoginTest extends MapperTestSupport {
             "SELECT rolpassword FROM pg_authid",
             "SELECT pg_read_file('/etc/passwd')",
             "SELECT pg_ls_dir('.')",
-            "SELECT set_config('role', 'postgres', true)"})
+            "SELECT set_config('role', 'postgres', true)",
+            "SELECT set_config('track_activities', 'on', true)",
+            "SELECT set_config('pg_stat_statements.track', 'all', true)",
+            "SELECT paradedb.search_with_query_input_ctid(1, paradedb.with_index('chunk_bge_m3_bm25', "
+                    + "paradedb.regex('content', '.+')), '(0,1)'::tid, NULL::record)"})
     void anythingElseIsRefused(String sql) {
         assertThat(query(tool, sql)).startsWith("REFUSED: Query failed: ERROR: permission denied");
     }
@@ -91,6 +99,64 @@ class SampleReaderLoginTest extends MapperTestSupport {
 
         assertThat(query(tool, "SELECT pg_terminate_backend(" + pid + ")"))
                 .startsWith("REFUSED: Query failed: ERROR: permission denied");
+    }
+
+    // Scenario: Another query of the tool
+    @Test
+    void anotherQueryOfTheToolCannotBeSeenOrEnded() throws Exception {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<String> other = executor.submit(() -> query(tool, "SELECT 'other chat' AS who, pg_sleep(3)"));
+            int pid = await().atMost(Duration.ofSeconds(3)).until(this::sleepingToolSession, Objects::nonNull);
+
+            assertThat(query(tool, "SELECT pid, query, state FROM pg_stat_activity WHERE pid = " + pid))
+                    .contains("| " + pid + " |").doesNotContain("other chat", "active");
+            for (String function : List.of("pg_terminate_backend", "pg_cancel_backend")) {
+                assertThat(query(tool, "SELECT " + function + "(" + pid + ")"))
+                        .startsWith("REFUSED: Query failed: ERROR: permission denied");
+            }
+            assertThat(query(tool, "SELECT current_setting('pg_stat_statements.track') AS track")).contains("| none |");
+
+            assertThat(other.get()).contains("other chat");
+        }
+    }
+
+    private Integer sleepingToolSession() {
+        return jdbcTemplate.queryForList("SELECT pid FROM pg_stat_activity WHERE usename = ? "
+                        + "AND datname = current_database() AND wait_event = 'PgSleep'",
+                Integer.class, SampleReaderLogin.USERNAME).stream().findFirst().orElse(null);
+    }
+
+    // Scenario: The database address names a user
+    @ParameterizedTest
+    @ValueSource(strings = {"user=postgres", "password=secret"})
+    void aDatabaseUrlWithALoginIsRefused(String login) {
+        String url = dataSource.determineUrl();
+        DataSourceProperties withLogin = new DataSourceProperties();
+        withLogin.setUrl(url + (url.contains("?") ? "&" : "?") + login);
+        SampleReaderLogin own = new SampleReaderLogin(jdbcTemplate, transactionTemplate, OWN_LOGIN, "one");
+
+        assertThatThrownBy(() -> new DatabaseTool(withLogin, own)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("must not name a user or password").hasMessageNotContaining("secret");
+    }
+
+    // Scenario: Two backends on two databases of one server
+    @Test
+    void aChangeFromAnotherDatabaseAtTheSameTimeDoesNotFailTheStart() throws Exception {
+        started("one");
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<DatabaseTool> starting = transactionTemplate.execute(status -> {
+                // Without the lock: a backend on another database holds one that is not seen here.
+                jdbcTemplate.execute("ALTER ROLE " + OWN_LOGIN + " LOGIN");
+                Future<DatabaseTool> second = executor.submit(() -> started("one"));
+                // In this thread, so on the connection that changed the login.
+                await().pollInSameThread().atMost(Duration.ofSeconds(10)).until(() -> Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                        SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted
+                                       AND pg_backend_pid() = ANY (pg_blocking_pids(pid)))""", Boolean.class)));
+                return second;
+            });
+
+            assertThat(readsSampleData(starting.get())).isTrue();
+        }
     }
 
     @Test

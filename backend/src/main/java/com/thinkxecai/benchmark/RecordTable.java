@@ -33,7 +33,8 @@ record RecordTable(String name, String source, List<Column> columns) {
     }
 
     enum Type {
-        TEXT("text"), TIME("a time with its zone"), NUMBER("a whole number"), FLAG("true or false"), JSON("JSON");
+        TEXT("text"), TIME("a time with its zone"), NUMBER("a whole number up to 2,147,483,647"),
+        AMOUNT("a whole number"), FLAG("true or false"), JSON("JSON");
 
         /** What a value of this type is, for "… is not …". */
         final String meaning;

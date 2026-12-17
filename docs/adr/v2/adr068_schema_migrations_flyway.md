@@ -1,6 +1,6 @@
 # ADR 068: Schema changes are Flyway migrations, applied at startup
 
-- **Status:** Accepted, 2026-11-28
+- **Status:** Accepted, 2026-11-28; amended by [ADR 093](adr093_sql_tool_login.md) (`dataBaseTool` no longer connects as the superuser, so it cannot read the migration history)
 
 ## Context
 

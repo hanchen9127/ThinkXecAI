@@ -31,21 +31,21 @@ final class RecordTables {
                     text("email").orEmpty(), text("name").orEmpty(), json("metadata").from("metadata_json"),
                     text("status"), time("created_at"), time("updated_at"), time("deleted_at").orEmpty()),
             table("payment", "payments", text("payment_id"), text("account_id"), text("environment"),
-                    text("customer_id").orEmpty(), number("amount"), text("currency"), text("status"),
+                    text("customer_id").orEmpty(), amount("amount"), text("currency"), text("status"),
                     text("api_version"), text("payment_method_profile_id").orEmpty(), text("failure_code").orEmpty(),
                     text("failure_category").orEmpty(), text("created_by_request_id").orEmpty(), time("created_at"),
                     time("updated_at"), time("succeeded_at").orEmpty(), time("terminal_at").orEmpty()),
             table("refund", "refunds", text("refund_id"), text("payment_id").orEmpty(), text("account_id"),
-                    text("environment"), number("amount"), text("currency"), text("status"), text("mode"),
+                    text("environment"), amount("amount"), text("currency"), text("status"), text("mode"),
                     text("failure_code").orEmpty(), text("created_by_request_id").orEmpty(), time("created_at"),
                     time("updated_at"), time("completed_at").orEmpty()),
             table("subscription", "subscriptions", text("subscription_id"), text("account_id"), text("environment"),
-                    text("customer_id").orEmpty(), text("status"), number("amount"), text("currency"),
+                    text("customer_id").orEmpty(), text("status"), amount("amount"), text("currency"),
                     text("billing_interval").from("interval"), time("trial_end_at").orEmpty(),
                     flag("cancel_at_period_end"), time("current_period_start"), time("current_period_end"),
                     time("created_at"), time("updated_at"), time("canceled_at").orEmpty()),
             table("invoice", "invoices", text("invoice_id"), text("subscription_id").orEmpty(), text("account_id"),
-                    text("environment"), text("status"), number("amount_due"), number("amount_paid"), text("currency"),
+                    text("environment"), text("status"), amount("amount_due"), amount("amount_paid"), text("currency"),
                     time("period_start"), time("period_end"), time("finalized_at").orEmpty(),
                     time("paid_at").orEmpty()),
             table("invoice_payment_attempt", "invoice_payment_attempts", text("invoice_id"), number("attempt_number"),
@@ -102,6 +102,11 @@ final class RecordTables {
 
     private static Column number(String name) {
         return new Column(name, name, Type.NUMBER, false);
+    }
+
+    /** Money in the currency's smallest unit, which may need more than 32 bits. */
+    private static Column amount(String name) {
+        return new Column(name, name, Type.AMOUNT, false);
     }
 
     private static Column flag(String name) {

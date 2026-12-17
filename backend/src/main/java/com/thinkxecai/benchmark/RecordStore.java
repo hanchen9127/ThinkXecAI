@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -74,11 +75,18 @@ public class RecordStore {
             });
             jdbcTemplate.batchUpdate(insert, batch);
         } catch (DataIntegrityViolationException e) {
-            // A repeated id, or a state the table does not know. The database's message may hold the record's values.
+            // The database's message may hold the record's values.
             log.warn("The table {} refused a record of the release", table.name(), e);
             throw new BizException(400, "the table " + table.name()
-                    + " refuses a record: a repeated id or an unknown state; see the backend log");
+                    + " refuses a record: " + (breaksARule(e) ? "a repeated id or an unknown state" : "a value it cannot store")
+                    + "; see the backend log");
         }
+    }
+
+    /** SQLSTATE class 23: a constraint of the table, here a primary key or a list of states. */
+    private static boolean breaksARule(DataIntegrityViolationException e) {
+        return e.getMostSpecificCause() instanceof SQLException cause && cause.getSQLState() != null
+                && cause.getSQLState().startsWith("23");
     }
 
     private static String insert(RecordTable table) {

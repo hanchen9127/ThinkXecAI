@@ -1,11 +1,15 @@
 package com.thinkxecai.benchmark;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.thinkxecai.benchmark.RecordTable.Column;
 import com.thinkxecai.benchmark.RecordTable.Type;
 import com.thinkxecai.exception.BizException;
+import lombok.extern.slf4j.Slf4j;
 import org.sqlite.SQLiteConnection;
 
 import java.io.BufferedReader;
@@ -27,6 +31,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 /**
  * Reads the records of a release, only the columns {@link RecordTables} names, as values PostgreSQL can store. The
@@ -34,20 +39,51 @@ import java.util.stream.Collectors;
  * written beside it. A record that does not fit is refused naming the kind of record, its number and the column, never
  * its value.
  */
+@Slf4j
 final class RecordReader implements AutoCloseable {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    /** Keeps every number inside a JSON column as it is written, however large or precise. */
+    private static final ObjectMapper JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES).build();
+
+    /** A text may hold it, but no PostgreSQL text or JSON. */
+    private static final char ZERO = '\0';
+    private static final String HAS_ZERO = " has a zero character, which PostgreSQL cannot store";
 
     private final RecordFiles files;
     private final Connection sqlite;
 
     RecordReader(RecordFiles files) {
         this.files = files;
+        this.sqlite = open(files.sqlite());
+    }
+
+    private static Connection open(byte[] content) {
+        Connection connection = null;
         try {
-            this.sqlite = DriverManager.getConnection("jdbc:sqlite::memory:");
-            sqlite.unwrap(SQLiteConnection.class).deserialize("main", files.sqlite());
+            connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+            connection.unwrap(SQLiteConnection.class).deserialize("main", content);
+            try (Statement statement = connection.createStatement()) {
+                // Reads the file's header, which deserialize does not check.
+                statement.executeQuery("PRAGMA schema_version").close();
+            }
+            return connection;
         } catch (SQLException e) {
-            throw new IllegalStateException("The release's SQLite file could not be opened", e);
+            closeQuietly(connection);
+            log.warn("The release's SQLite file could not be opened", e);
+            throw new BizException(400, "the release's SQLite file cannot be opened: it must be a whole SQLite database "
+                    + "that does not use a write-ahead log");
+        }
+    }
+
+    private static void closeQuietly(Connection connection) {
+        try {
+            if (connection != null) {
+                connection.close();
+            }
+        } catch (SQLException e) {
+            log.debug("Closing the release's SQLite file failed", e);
         }
     }
 
@@ -75,7 +111,8 @@ final class RecordReader implements AutoCloseable {
                 }
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("The release's table " + table.source() + " could not be read", e);
+            log.warn("The release's table {} could not be read", table.source(), e);
+            throw new BizException(400, "the release's table " + table.source() + " cannot be read; see the backend log");
         }
     }
 
@@ -158,12 +195,16 @@ final class RecordReader implements AutoCloseable {
             }
             throw refused(table, number, "has no " + column.field());
         }
+        if (raw instanceof String text && text.indexOf(ZERO) >= 0) {
+            throw refused(table, number, column.field() + HAS_ZERO);
+        }
         Object value = switch (column.type()) {
             case TEXT -> raw instanceof String ? raw : null;
-            case NUMBER -> wholeNumber(raw);
+            case NUMBER -> smallNumber(wholeNumber(raw));
+            case AMOUNT -> wholeNumber(raw);
             case FLAG -> flag(wholeNumber(raw));
             case TIME -> raw instanceof String text ? time(text) : null;
-            case JSON -> raw instanceof String text && isJson(text) ? text : null;
+            case JSON -> raw instanceof String text ? json(table, number, column, text) : null;
         };
         if (value == null) {
             throw refused(table, number, column.field() + " is not " + column.type().meaning);
@@ -173,6 +214,11 @@ final class RecordReader implements AutoCloseable {
 
     private static Long wholeNumber(Object raw) {
         return raw instanceof Integer || raw instanceof Long ? ((Number) raw).longValue() : null;
+    }
+
+    /** Null when it does not fit PostgreSQL's {@code INTEGER}. */
+    private static Long smallNumber(Long number) {
+        return number == null || number != number.intValue() ? null : number;
     }
 
     /** SQLite has no true and false, only 1 and 0. */
@@ -188,12 +234,24 @@ final class RecordReader implements AutoCloseable {
         }
     }
 
-    private static boolean isJson(String text) {
+    /** The text itself, or null when it is not JSON. */
+    private static String json(RecordTable table, int number, Column column, String text) {
         try {
-            return !JSON.readTree(text).isMissingNode();
+            JsonNode node = JSON.readTree(text);
+            if (hasZero(node)) {
+                throw refused(table, number, column.field() + HAS_ZERO);
+            }
+            return node.isMissingNode() ? null : text;
         } catch (JsonProcessingException e) {
-            return false;
+            return null;
         }
+    }
+
+    /** Whether a text or a field name anywhere in {@code node} has the character PostgreSQL cannot store. */
+    private static boolean hasZero(JsonNode node) {
+        return node.isTextual() && node.textValue().indexOf(ZERO) >= 0
+                || node.properties().stream().anyMatch(field -> field.getKey().indexOf(ZERO) >= 0)
+                || StreamSupport.stream(node.spliterator(), false).anyMatch(RecordReader::hasZero);
     }
 
     private static BizException refused(RecordTable table, int number, String problem) {

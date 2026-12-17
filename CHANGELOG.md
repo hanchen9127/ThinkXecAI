@@ -274,7 +274,9 @@ decisions are ADR 068–093 in [docs/adr/](docs/adr/README.md).
 - The database tool connects with a login of its own that can read only the sample tables, where it used the
   backend's login before and could read every table, chats and evaluation answers included (ADR 093). The
   backend creates it at startup, with nothing to configure. The backend's own login must be a
-  superuser, as the Compose setup's `postgres` user is, or the backend does not start.
+  superuser, as the Compose setup's `postgres` user is, and the database URL must not name a user or password,
+  or the backend does not start. Other logins that are not superusers can no longer use the schema `paradedb`
+  or end sessions in this database.
 
 ### Running it
 
@@ -291,7 +293,7 @@ decisions are ADR 068–093 in [docs/adr/](docs/adr/README.md).
 
 ### Quality
 
-- 1359 backend tests and 472 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1379 backend tests and 472 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

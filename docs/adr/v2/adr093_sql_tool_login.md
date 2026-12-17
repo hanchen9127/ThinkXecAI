@@ -23,6 +23,15 @@ Two things make that step due. The database holds the benchmark's questions with
 
 **The backend creates the login at startup**, after the migrations: it creates it if missing, and sets its password and its rights on the sample tables each time. A PostgreSQL login belongs to the server, not to one database, so a migration that has already run would not bring it back when a database is restored on another server.
 
+**Some rights are taken from every login that is not a superuser** (added 2026-12-17, in review). PostgreSQL and its extensions give every login more than this one should have, and a right that every login has cannot be taken from a single one. At each startup, in this database, the backend closes:
+
+- the schema `paradedb`, whose functions search the keyword index of the documents' sections without asking whether the caller may read them. Through them the tool could find out what the documents say;
+- `pg_terminate_backend` and `pg_cancel_backend`. Every call of the tool uses this one login, and a login may end its own sessions, so one chat's query could end another's.
+
+For the same reason the login's queries are not shown in `pg_stat_activity` and not counted in `pg_stat_statements`. Only a superuser can change these two settings.
+
+**The database URL may not name a user or password:** the driver would prefer them to the tool's own login, so the backend does not start with such a URL.
+
 Owner, 2026-12-17, for limiting the tool's login. The password and the creation at startup follow from it.
 
 ## Trade-offs
@@ -30,5 +39,7 @@ Owner, 2026-12-17, for limiting the tool's login. The password and the creation 
 - An agent can no longer query the application's own tables with this tool, which worked before. The tool is described as being for the sample data, and the application's tables are readable through its API.
 - The names of other tables and their columns stay visible in PostgreSQL's catalog, which every login can read. Their content is not. This was checked on the project's database image, together with the refusals: other tables, server files, ending the application's connections, other logins' queries, and switching to the superuser.
 - A new sample table must be added to the list of tables the login may read.
+- Other logins that are not superusers, if someone adds any to this database, lose the same rights; the schema `paradedb` can be granted to one that needs it. The backend connects as a superuser and is not affected.
+- The extension's schema `pdb` stays open, because PostgreSQL then refuses even plain queries of the sample tables. Its functions that take an index or list the indexes were tried as this login, and all were refused. A new version of `pg_search` may bring other functions, so the refusals are tests that run against the image in use.
 - Whoever knows the database password can work out this one. They could already read everything.
 - The application itself still connects as superuser.

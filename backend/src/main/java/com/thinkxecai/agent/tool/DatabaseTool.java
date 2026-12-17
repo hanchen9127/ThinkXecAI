@@ -2,6 +2,7 @@ package com.thinkxecai.agent.tool;
 
 import com.thinkxecai.model.ToolFailureKind;
 import lombok.extern.slf4j.Slf4j;
+import org.postgresql.Driver;
 import org.postgresql.core.BaseConnection;
 import org.postgresql.core.NativeQuery;
 import org.postgresql.core.Parser;
@@ -25,7 +26,7 @@ import java.util.Set;
  * enforcing; the checks here only keep a query inside it:
  * <ul>
  *   <li>The connection's login ({@link SampleReaderLogin}) may read the sample tables and nothing else: no other
- *       table, no server file, no other connection.</li>
+ *       table, no server file, no other connection, not even another call's of this tool.</li>
  *   <li>Exactly one statement, counted with the JDBC driver's own parser on the exact text it will
  *       send: JDBC escape processing is off (rewriting {@code {fn ...}} first could change the split),
  *       and the connection's own {@code standard_conforming_strings} is used. With the extended query
@@ -69,7 +70,7 @@ public class DatabaseTool implements Tool {
     private final Properties connectionProperties;
 
     DatabaseTool(DataSourceProperties dataSource, SampleReaderLogin login) {
-        this.url = dataSource.determineUrl();
+        this.url = withoutLogin(dataSource.determineUrl());
         this.connectionProperties = new Properties();
         connectionProperties.setProperty("user", login.username());
         connectionProperties.setProperty("password", login.password());
@@ -78,6 +79,16 @@ public class DatabaseTool implements Tool {
         connectionProperties.setProperty("maxResultBuffer", MAX_RESULT_BUFFER);
         connectionProperties.setProperty("preferQueryMode", "extended");
         connectionProperties.setProperty("ApplicationName", "thinkxecai-database-tool");
+    }
+
+    /** The driver prefers a user in the URL to the one it is given, so the tool would run as that user. */
+    private static String withoutLogin(String url) {
+        Properties inUrl = Driver.parseURL(url, new Properties());
+        if (inUrl != null && (inUrl.getProperty("user") != null || inUrl.getProperty("password") != null)) {
+            throw new IllegalStateException("The database URL must not name a user or password, which would replace the "
+                    + "database tool's own login; set spring.datasource.username and spring.datasource.password instead.");
+        }
+        return url;
     }
 
     @Override

@@ -219,7 +219,8 @@ as `GET …/{importId}` gives it.
   already in that knowledge base. Each case is stored once per dataset.
 - **Records.** The release's business and runtime records (accounts, payments, API requests, and so on) are
   stored first, all or none, in the tables of the schema `payment_platform` (ADR 092); a record that does not
-  fit fails the import, naming its kind, its number, and the column. Only a fixed list of tables and columns is
+  fit fails the import, naming its kind, its number, and the column, or only its table when the table refuses
+  it, as for a repeated id. Only a fixed list of tables and columns is
   stored. One release's records are held at a time: to import another, clear them first
   ([CONFIGURATION.md](CONFIGURATION.md#importing-another-benchmark-release)). Nothing reads them yet.
 - **Alignment.** Each piece of a case's document evidence is matched to the one chunk of its document whose

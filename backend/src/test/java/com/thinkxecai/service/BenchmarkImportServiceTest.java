@@ -191,9 +191,9 @@ class BenchmarkImportServiceTest extends ServiceTestSupport {
                 new UnalignedEvidenceVO("FX-Q-008", "doc:FX-DOC-010#c009", Reason.NOT_IN_CHUNK_INDEX));
         assertThat(report.getRecords()).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(Map.entry("account", 2),
                 Map.entry("plan_change", 1), Map.entry("feature_flag", 2), Map.entry("api_key", 2),
-                Map.entry("customer", 2), Map.entry("payment", 3), Map.entry("refund", 1),
-                Map.entry("subscription", 1), Map.entry("invoice", 2), Map.entry("invoice_payment_attempt", 1),
-                Map.entry("event", 2), Map.entry("webhook_endpoint", 1), Map.entry("webhook_delivery", 2),
+                Map.entry("customer", 2), Map.entry("payment", 3), Map.entry("refund", 2),
+                Map.entry("subscription", 2), Map.entry("invoice", 2), Map.entry("invoice_payment_attempt", 1),
+                Map.entry("event", 2), Map.entry("webhook_endpoint", 2), Map.entry("webhook_delivery", 3),
                 Map.entry("webhook_delivery_attempt", 2), Map.entry("api_request", 2), Map.entry("usage_bucket", 1),
                 Map.entry("service_incident", 2)));
 

@@ -245,7 +245,13 @@ At each start the backend also creates the login `thinkxecai_sample_reader` if i
 password and rights again (ADR 093). The database query tool connects with it, and it can read only the
 sample tables. Its password is derived from `THINKXECAI_DB_PASSWORD`, so there is nothing to configure. The
 backend's own login must be a superuser, as the `postgres` user of the Compose setup is and as installing
-`vector` already requires; otherwise the backend does not start.
+`vector` already requires; otherwise the backend does not start. Nor does it start when the database URL
+names a user or password (`?user=...`), which would replace the tool's login: set the Spring properties
+`spring.datasource.username` and `spring.datasource.password` instead.
+
+In the same step, logins that are not superusers lose two rights in this database that every login has by
+default: using the schema `paradedb`, and ending or cancelling sessions. This matters only if you add logins
+of your own.
 
 ### Importing another benchmark release
 

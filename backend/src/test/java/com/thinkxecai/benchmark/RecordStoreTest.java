@@ -13,6 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -124,7 +125,7 @@ class RecordStoreTest extends MapperTestSupport {
 
         store();
 
-        assertThat(count("payment_platform.refund r", "true")).isEqualTo(1);
+        assertThat(count("payment_platform.refund r", "true")).isEqualTo(2);
         assertThat(count("payment_platform.refund r", "r::text LIKE '%extra_fx%'")).isZero();
     }
 
@@ -149,6 +150,11 @@ class RecordStoreTest extends MapperTestSupport {
             "UPDATE feature_flags SET enabled = 2 WHERE environment = 'sandbox'|feature_flag record 2: enabled is not true or false",
             "UPDATE api_keys SET scopes_json = '[broken'|api_key record 1: scopes_json is not JSON",
             "UPDATE accounts SET name = x'00ff'|account record 1: name is not text",
+            "UPDATE accounts SET name = char(65, 0)|account record 1: name has a zero character, which PostgreSQL cannot store",
+            "UPDATE api_keys SET scopes_json = '{\"a\": [\"\\u0000\"]}'|api_key record 1: scopes_json has a zero character, which PostgreSQL cannot store",
+            "UPDATE api_keys SET scopes_json = '{\"\\u0000\": 1}'|api_key record 1: scopes_json has a zero character, which PostgreSQL cannot store",
+            "UPDATE api_keys SET scopes_json = '[\"\\ud800\"]'|the table api_key refuses a record: a value it cannot store; see the backend log",
+            "UPDATE webhook_endpoints SET secret_version = 2147483648|webhook_endpoint record 1: secret_version is not a whole number up to 2,147,483,647",
             "UPDATE refunds SET status = 'lost'|the table refund refuses a record: a repeated id or an unknown state; see the backend log",
             "UPDATE payments SET payment_id = 'pay_fx_1'|the table payment refuses a record: a repeated id or an unknown state; see the backend log"})
     void aRecordThatDoesNotFitLeavesNoneStored(String change, String problem) {
@@ -159,8 +165,8 @@ class RecordStoreTest extends MapperTestSupport {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "\"latency_ms\": 1000|\"latency_ms\": \"slow\"|api_request record 2: latency_ms is not a whole number",
-            "\"latency_ms\": 1000|\"latency_ms\": 99999999999999999999|api_request record 2: latency_ms is not a whole number",
+            "\"latency_ms\": 1000|\"latency_ms\": \"slow\"|api_request record 2: latency_ms is not a whole number up to 2,147,483,647",
+            "\"latency_ms\": 1000|\"latency_ms\": 99999999999999999999|api_request record 2: latency_ms is not a whole number up to 2,147,483,647",
             "\"latency_ms\": 1000, |''|api_request record 2: has no latency_ms",
             "\"http_status\": 200|\"http_status\": null|api_request record 2: has no http_status",
             "\"route\": \"/v2/rides/{id}\"|\"route\": 7|api_request record 2: route is not text"})
@@ -177,6 +183,68 @@ class RecordStoreTest extends MapperTestSupport {
             Path requests = release.resolve(REQUESTS);
             Files.writeString(requests, Files.readString(requests) + "\n" + line + "\n");
             assertRefused("api_request record 3: is not a JSON object");
+        }
+    }
+
+    // Scenario: The SQLite file cannot be opened
+    @Test
+    void aSqliteFileThatCannotBeOpenedIsNamedSo() throws IOException {
+        Path sqlite = release.resolve(BenchmarkFixture.RECORDS);
+        byte[] writeAheadLog = Files.readAllBytes(sqlite);
+        // The header's two format versions; 2 is a database that uses a write-ahead log.
+        writeAheadLog[18] = 2;
+        writeAheadLog[19] = 2;
+        for (byte[] content : List.of(new byte[0], "no database, only text".getBytes(StandardCharsets.UTF_8), writeAheadLog)) {
+            Files.write(sqlite, content);
+            assertRefused("the release's SQLite file cannot be opened: it must be a whole SQLite database that does not "
+                    + "use a write-ahead log");
+        }
+    }
+
+    @Test
+    void numbersInsideJsonAreStoredAsWritten() throws IOException {
+        replaceInRequests("\"request_details\": {}", "\"request_details\": {\"exact\": 12345678901234567890.1234567890}");
+        BenchmarkFixture.rehash(release);
+
+        store();
+
+        assertThat(jdbcTemplate.queryForList("SELECT request_details ->> 'exact' FROM payment_platform.api_request WHERE request_details ? 'exact'",
+                String.class)).containsExactly("12345678901234567890.1234567890");
+    }
+
+    /** The database is held outside the Java heap until it is closed. */
+    @Test
+    void aClosedReaderHoldsNoDatabase() {
+        RecordReader reader = new RecordReader(ReleaseReader.read(release, new MarkdownParserServiceImpl()).records());
+        reader.close();
+
+        assertThatThrownBy(() -> reader.read(RecordTables.ALL.get(0), record -> { })).isInstanceOf(BizException.class);
+    }
+
+    /** One release's records are held at a time, whatever an import does. */
+    @Test
+    void theTablesCannotNameASecondRelease() {
+        store();
+
+        for (boolean onlyOne : new boolean[]{true, false}) {
+            assertThatThrownBy(() -> jdbcTemplate.update(
+                    "INSERT INTO payment_platform.loaded_release (only_one, release_id) VALUES (?, 'another')", onlyOne))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+    }
+
+    /** So that {@link #everyRecordKeepsItsValues()} compares both cases of every column that may be empty. */
+    @Test
+    void theFixtureHasEveryOptionalColumnBothEmptyAndFilled() {
+        store();
+
+        for (RecordTable table : RecordTables.ALL) {
+            table.columns().stream().filter(RecordTable.Column::optional).forEach(column -> {
+                for (String condition : List.of(" IS NULL", " IS NOT NULL")) {
+                    assertThat(count("payment_platform." + table.name(), column.name() + condition))
+                            .as(table.name() + "." + column.name() + condition).isPositive();
+                }
+            });
         }
     }
 
