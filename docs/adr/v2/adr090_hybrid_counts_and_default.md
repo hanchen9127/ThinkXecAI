@@ -72,9 +72,11 @@ Owner, 2026-12-16.
 - **The re-ranker's own gain is not proven.** Over Naive, recall at 10 rises by 0.18 (95% interval 0.09 to 0.27), and
   over the earlier Hybrid by 0.10 (0.03 to 0.18). Over fusion alone with 20 sections it is 0.01 (−0.06 to 0.08), and
   nDCG 0.02 (−0.02 to 0.06), which can be chance, for about 0.17 s a question.
+  *Measured on the test split on 2026-12-17: a gain is shown there, 0.058 of recall at 10 (0.027 to 0.090) over fusion
+  alone with 20 sections, and 0.030 (0.006 to 0.054) with 50 ([results](../../evaluation/hybrid-vs-naive.md)).*
 - The setup was chosen among many on 60 questions, so its figures are likely a little too good. The test split, not
-  looked at here, confirms or corrects them. *Measured on 2026-12-17: it confirms them, the re-ranker's gain included
-  ([results](../../evaluation/hybrid-vs-naive.md)).*
+  looked at here, confirms or corrects them. *Measured on 2026-12-17: the lead over Naive is 0.145 of recall at 10
+  (0.104 to 0.188), against 0.18 here.*
 - For 13 of the 60 questions the best section that only keyword search found is not among the 20 re-ranked, and so is
   never returned. For one of them it was part of the answer.
 - A model reads about three times as much section text per question as with k 3, in Naive too.

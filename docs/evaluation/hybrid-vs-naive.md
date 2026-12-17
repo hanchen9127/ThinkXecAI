@@ -7,14 +7,15 @@ fixed before Hybrid was first run on the test split. No setting was changed afte
 
 ## In short
 
-- **Hybrid finds more than Naive.** In the first 10 sections it finds 0.532 of the evidence against 0.387: 0.145 more
-  (95% interval 0.104 to 0.188). All four metrics rise.
+- **Hybrid finds more than Naive.** Its first 10 sections hold, on average, 0.532 of a question's evidence against
+  0.387: 0.145 more (95% interval 0.104 to 0.188). All four metrics rise.
 - **The re-ranker adds to it.** With it, recall is 0.030 higher (0.006 to 0.054) than without it at the same setting,
   and 0.058 higher (0.027 to 0.090) than with 20 sections from each search, which had been nearly as good on dev.
 - **Most of the gain comes from adding keyword search.** Without the re-ranker, Hybrid is still 0.115 (0.073 to 0.158)
   ahead of Naive.
-- **Not every question type gains.** For multi-document questions no gain over Naive is shown, and for simple
-  retrieval the re-ranker does not help: it makes the order slightly worse.
+- **Not every question type clearly gains.** Over Naive, no gain is shown for multi-document questions in any
+  metric, nor for temporal ones in recall or precision. For simple retrieval no gain from the re-ranker is shown: it
+  pushed the evidence of 3 of the 55 questions out of the first 10 sections.
 
 ## Setup
 
@@ -29,6 +30,19 @@ fixed before Hybrid was first run on the test split. No setting was changed afte
   embeddings from bge-m3, 240 test cases of which 239 are measured, retrieval only, no metadata filter.
 - **Runs:** each setup ran twice and gave the same rankings. Naive gave the baseline's figures for every question.
 - **Time per question:** about 0.2 s with the re-ranker, on an RTX 5080 Laptop GPU, and 0.03 s without it or in Naive.
+
+## Terms
+
+- **k:** how many sections are returned; a question is scored on its first k. Both modes use 10.
+- **Recall:** the part of a question's relevant sections that are among the first k.
+- **Precision:** the part of the first k sections that are relevant.
+- **MRR:** 1 divided by the rank of the first relevant section, 0 when there is none: 1 for first place, 0.5 for
+  second.
+- **nDCG:** the order of the whole list, 1 when all relevant sections come first.
+- **Dev and test split:** the benchmark's questions in two parts. Settings are chosen on the 60 dev questions and
+  checked on the test questions.
+
+Every figure is the mean over the questions, so each question counts the same however many relevant sections it has.
 
 ## Overall
 
@@ -61,9 +75,12 @@ fixed before Hybrid was first run on the test split. No setting was changed afte
 
 ## Differences at k = 10
 
-Each figure is the mean difference per question, with its 95% interval in brackets (both setups answer the same
-questions; 10,000 resamples of the questions). **Bold** marks an interval that does not include 0. Where it does, no
-difference is shown: that is not proof that there is none.
+Each figure is the mean difference per question, the first setup named minus the second, so a plus means that the first
+is better. Its 95% interval is in brackets (both setups answer the same questions; 10,000 resamples of the questions).
+The last column counts the questions whose recall is better, worse or the same with the first setup.
+
+**Bold** marks an interval that does not include 0. Where it does, no difference is shown: that is not proof that there
+is none.
 
 ### Hybrid 50 / 20 against Naive
 
@@ -216,15 +233,17 @@ Hybrid 20 against Hybrid 50, both without re-ranking:
 
 ## Reading the figures
 
-- **The order of the sections improves more than their number.** At k 10 MRR rises from 0.267 to 0.425: the first
-  relevant section comes much higher in the list.
+- **Most of the gain is already in the first 3 sections.** Recall at 3 rises from 0.193 to 0.334, nearly as much as
+  recall at 10 does.
 - **The gain is largest where Naive is weak.** Recall at 10 rises most for tool-use diagnostic (0.229 to 0.450),
   multi-source (0.247 to 0.440) and multi-hop questions (0.313 to 0.490).
 - **The re-ranker can push an answer out.** At k 10 it lost the evidence of 3 of the 55 simple-retrieval questions and
   gained none there. Across all questions recall rises for 24, falls for 5 and stays the same for 210.
 - **The dev result holds.** Hybrid's lead over Naive was 0.179 on dev and is 0.145 here, inside the interval that dev
-  gave (0.09 to 0.27). On dev the re-ranker's gain over 20 sections without it could have been chance; here it is not.
+  gave (0.09 to 0.27). On dev the interval of the re-ranker's gain over 20 sections without it
+  included 0 (−0.06 to 0.08); here it does not (0.027 to 0.090).
 - **Results by question type are indications only.** Two types have 20 questions, and with this many comparisons a few
-  intervals leave out 0 by chance.
-- **Nearly half of the evidence is still missed** at k 10. These figures cover document search only: evidence in
-  records is not scored, and neither is the answer a model would write.
+  intervals leave out 0 by chance. Some bold figures rest on only 4 or 5 questions that changed, such as the re-ranker's
+  recall for multi-document, multi-hop and tool-use diagnostic questions: too few for a reliable interval.
+- **On average, nearly half of a question's evidence is still missed** at k 10. These figures cover
+  document search only: evidence in records is not scored, and neither is the answer a model would write.
