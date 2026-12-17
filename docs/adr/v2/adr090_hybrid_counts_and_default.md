@@ -73,7 +73,8 @@ Owner, 2026-12-16.
   over the earlier Hybrid by 0.10 (0.03 to 0.18). Over fusion alone with 20 sections it is 0.01 (−0.06 to 0.08), and
   nDCG 0.02 (−0.02 to 0.06), which can be chance, for about 0.17 s a question.
 - The setup was chosen among many on 60 questions, so its figures are likely a little too good. The test split, not
-  looked at here, confirms or corrects them.
+  looked at here, confirms or corrects them. *Measured on 2026-12-17: it confirms them, the re-ranker's gain included
+  ([results](../../evaluation/hybrid-vs-naive.md)).*
 - For 13 of the 60 questions the best section that only keyword search found is not among the 20 re-ranked, and so is
   never returned. For one of them it was part of the answer.
 - A model reads about three times as much section text per question as with k 3, in Naive too.

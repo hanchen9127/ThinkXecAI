@@ -14,9 +14,9 @@ shows the results case by case, a setting chooses what is embedded for each sect
 base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
 decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
 database runs on ParadeDB, and the second RAG mode, Hybrid, joins vector and keyword search with a
-re-ranker, is tuned on the development split, and is the default for new agents. The chat
-shows how each retrieved section was found. The decisions are ADR 068–091 in
-[docs/adr/](docs/adr/README.md).
+re-ranker, is tuned on the development split, is the default for new agents, and finds more than
+Naive on the test split. The chat shows how each retrieved section was found. The decisions are
+ADR 068–091 in [docs/adr/](docs/adr/README.md).
 
 ### Database
 
@@ -186,6 +186,10 @@ shows how each retrieved section was found. The decisions are ADR 068–091 in
   [docs/evaluation/naive-baseline.md](docs/evaluation/naive-baseline.md): 240 cases, retrieval only,
   overall and by question type at k 3, 5, and 10 (recall at 10: 0.3870; MRR at 10: 0.2666). Later
   strategies are compared against it.
+- Hybrid on the test split is recorded in
+  [docs/evaluation/hybrid-vs-naive.md](docs/evaluation/hybrid-vs-naive.md), with and without re-ranking, overall
+  and by question type. Recall at 10 is 0.5323 against Naive's 0.3870 (a gain of 0.145, 95% interval 0.104 to
+  0.188); the re-ranker's own part of it is 0.030 (0.006 to 0.054).
 - `POST /api/eval/runs` starts a retrieval-only evaluation run over a dataset's cases, chosen by question
   type, split, and difficulty, with one or more strategies and k values (ADR 079). Each case's question
   is retrieved once per strategy, at the largest k, over every knowledge base of the dataset, with no
