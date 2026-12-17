@@ -21,9 +21,11 @@ import java.util.Properties;
 import java.util.Set;
 
 /**
- * Lets the model read the database with SQL (ISSUE-005, ADR 028, ADR 030). The database does the
+ * Lets the model read the sample shop tables with SQL (ISSUE-005, ADR 028, 030, 093). The database does the
  * enforcing; the checks here only keep a query inside it:
  * <ul>
+ *   <li>The connection's login ({@link SampleReaderLogin}) may read the sample tables and nothing else: no other
+ *       table, no server file, no other connection.</li>
  *   <li>Exactly one statement, counted with the JDBC driver's own parser on the exact text it will
  *       send: JDBC escape processing is off (rewriting {@code {fn ...}} first could change the split),
  *       and the connection's own {@code standard_conforming_strings} is used. With the extended query
@@ -41,9 +43,7 @@ import java.util.Set;
  *       refuses results over 16 MB before they fill memory; at most 200 rows, 1,000 characters per
  *       value and 20,000 characters in total are returned, each cut marked.</li>
  * </ul>
- * Known limit, accepted for now: the application connects as a superuser, so superuser functions that
- * do not write (reading server files, ending other connections) still work, and the application's own
- * tables are visible. A dedicated read-only role is a v2 candidate.
+ * Known limit: the names of other tables and their columns, not their content, can be read from PostgreSQL's catalog.
  */
 @Slf4j
 @Component
@@ -68,13 +68,11 @@ public class DatabaseTool implements Tool {
     private final String url;
     private final Properties connectionProperties;
 
-    public DatabaseTool(DataSourceProperties dataSource) {
+    DatabaseTool(DataSourceProperties dataSource, SampleReaderLogin login) {
         this.url = dataSource.determineUrl();
         this.connectionProperties = new Properties();
-        connectionProperties.setProperty("user", dataSource.determineUsername());
-        if (dataSource.determinePassword() != null) {
-            connectionProperties.setProperty("password", dataSource.determinePassword());
-        }
+        connectionProperties.setProperty("user", login.username());
+        connectionProperties.setProperty("password", login.password());
         connectionProperties.setProperty("connectTimeout", String.valueOf(TIMEOUT_SECONDS));
         connectionProperties.setProperty("socketTimeout", String.valueOf(SOCKET_TIMEOUT_SECONDS));
         connectionProperties.setProperty("maxResultBuffer", MAX_RESULT_BUFFER);
@@ -94,7 +92,7 @@ public class DatabaseTool implements Tool {
 
     @Override
     public String getDescription() {
-        return "Runs read-only SQL queries against the PostgreSQL database, including the sample e-commerce tables.";
+        return "Runs read-only SQL queries on the sample e-commerce tables in the PostgreSQL database.";
     }
 
     @Override
@@ -103,8 +101,9 @@ public class DatabaseTool implements Tool {
     }
 
     @org.springframework.ai.tool.annotation.Tool(name = "databaseQuery",
-            description = "Run one read-only SQL SELECT statement on the PostgreSQL database and get the rows back as a table. "
-                    + "The sample e-commerce tables are named t_* (users, products, orders, payments, shipments, comments). "
+            description = "Run one read-only SQL SELECT statement on the sample e-commerce tables in the PostgreSQL database and get "
+                    + "the rows back as a table. The tables are named t_* (users, products, orders, payments, shipments, "
+                    + "comments); no other table can be read. "
                     + "At most 200 rows and 20,000 characters are returned, long values are shortened, "
                     + "and a query is stopped after 5 seconds.")
     public String databaseQuery(@ToolParam(description = "One PostgreSQL SELECT statement") String sql) {
