@@ -1,6 +1,6 @@
 # ADR 028: The database enforces the read-only query tool
 
-- **Status:** Accepted, 2026-10-14; amended by [ADR 030](adr030_sql_tool_single_statement_own_connection.md)
+- **Status:** Accepted, 2026-10-14; amended by [ADR 030](adr030_sql_tool_single_statement_own_connection.md) and ADR 093 (a login of its own instead of the superuser)
 
 ## Context
 

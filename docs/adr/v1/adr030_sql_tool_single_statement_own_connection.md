@@ -1,6 +1,6 @@
 # ADR 030: The SQL tool runs exactly one statement, on a connection of its own
 
-- **Status:** Accepted, 2026-10-16 (amends ADR 028)
+- **Status:** Accepted, 2026-10-16 (amends ADR 028); amended by ADR 093 (a login of its own instead of the superuser)
 
 ## Context
 
