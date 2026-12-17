@@ -70,29 +70,55 @@ class RecordSchemaTest extends MapperTestSupport {
         assertThat(actual).isEqualTo(expected);
     }
 
-    /** A data tool looks records up by their account, usually over time, or by the record they belong to. */
+    /** A data tool looks records up by their own id, their account, usually over time, or the record they belong to. */
     @Test
-    void theLookUpsAreIndexed() {
+    void theLookUpsAreIndexedAndNoIdRepeats() {
+        Map<String, String> expected = new TreeMap<>();
+        for (String primaryKey : List.of(
+                "loaded_release(only_one)",
+                "account(account_id)",
+                "plan_change(plan_change_id)",
+                "feature_flag(account_id, environment, feature_name)",
+                "api_key(key_id)",
+                "customer(customer_id)",
+                "payment(payment_id)",
+                "refund(refund_id)",
+                "subscription(subscription_id)",
+                "invoice(invoice_id)",
+                "invoice_payment_attempt(invoice_id, attempt_number)",
+                "event(event_id)",
+                "webhook_endpoint(endpoint_id)",
+                "webhook_delivery(delivery_id)",
+                "webhook_delivery_attempt(attempt_id)",
+                "api_request(request_id)",
+                "usage_bucket(evidence_id)",
+                "service_incident(incident_id)")) {
+            expected.put(primaryKey, "btree primary key");
+        }
+        for (String index : List.of(
+                "plan_change(account_id)",
+                "api_key(account_id, environment)",
+                "customer(account_id, environment, created_at)",
+                "payment(account_id, environment, created_at)",
+                "refund(payment_id)",
+                "subscription(account_id, environment)",
+                "invoice(subscription_id)",
+                "event(account_id, environment, occurred_at)",
+                "webhook_endpoint(account_id, environment)",
+                "webhook_delivery(event_id)",
+                "webhook_delivery(endpoint_id)",
+                "webhook_delivery_attempt(delivery_id)",
+                "api_request(account_id, environment, started_at)",
+                "usage_bucket(account_id, environment, bucket_start)")) {
+            expected.put(index, "btree");
+        }
+
         assertThat(textPairs("""
-                SELECT c.relname || substring(pg_get_indexdef(i.indexrelid) FROM '\\(.*\\)$'), am.amname
+                SELECT c.relname || substring(pg_get_indexdef(i.indexrelid) FROM '\\(.*\\)$'),
+                       am.amname || CASE WHEN i.indisprimary THEN ' primary key' ELSE '' END
                 FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_class x ON x.oid = i.indexrelid
                 JOIN pg_am am ON am.oid = x.relam
-                WHERE c.relnamespace = ?::regnamespace AND NOT i.indisprimary""", "payment_platform").keySet())
-                .containsExactlyInAnyOrder(
-                        "plan_change(account_id)",
-                        "api_key(account_id, environment)",
-                        "customer(account_id, environment, created_at)",
-                        "payment(account_id, environment, created_at)",
-                        "refund(payment_id)",
-                        "subscription(account_id, environment)",
-                        "invoice(subscription_id)",
-                        "event(account_id, environment, occurred_at)",
-                        "webhook_endpoint(account_id, environment)",
-                        "webhook_delivery(event_id)",
-                        "webhook_delivery(endpoint_id)",
-                        "webhook_delivery_attempt(delivery_id)",
-                        "api_request(account_id, environment, started_at)",
-                        "usage_bucket(account_id, environment, bucket_start)");
+                WHERE c.relnamespace = ?::regnamespace""", "payment_platform")).isEqualTo(expected);
     }
 
     /** The query's two columns as keys and values. */

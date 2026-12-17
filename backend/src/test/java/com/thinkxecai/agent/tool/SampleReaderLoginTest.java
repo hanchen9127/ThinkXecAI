@@ -86,7 +86,10 @@ class SampleReaderLoginTest extends MapperTestSupport {
             "SELECT set_config('track_activities', 'on', true)",
             "SELECT set_config('pg_stat_statements.track', 'all', true)",
             "SELECT paradedb.search_with_query_input_ctid(1, paradedb.with_index('chunk_bge_m3_bm25', "
-                    + "paradedb.regex('content', '.+')), '(0,1)'::tid, NULL::record)"})
+                    + "paradedb.regex('content', '.+')), '(0,1)'::tid, NULL::record)",
+            "SELECT * FROM pdb.indexes()",
+            "SELECT * FROM pdb.index_segments('chunk_bge_m3_bm25')",
+            "SELECT * FROM pdb.verify_index('chunk_bge_m3_bm25', true)"})
     void anythingElseIsRefused(String sql) {
         assertThat(query(tool, sql)).startsWith("REFUSED: Query failed: ERROR: permission denied");
     }
@@ -148,15 +151,33 @@ class SampleReaderLoginTest extends MapperTestSupport {
                 // Without the lock: a backend on another database holds one that is not seen here.
                 jdbcTemplate.execute("ALTER ROLE " + OWN_LOGIN + " LOGIN");
                 Future<DatabaseTool> second = executor.submit(() -> started("one"));
-                // In this thread, so on the connection that changed the login.
-                await().pollInSameThread().atMost(Duration.ofSeconds(10)).until(() -> Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
-                        SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted
-                                       AND pg_backend_pid() = ANY (pg_blocking_pids(pid)))""", Boolean.class)));
+                awaitSomeoneWaitingForThisTransaction();
                 return second;
             });
 
             assertThat(readsSampleData(starting.get())).isTrue();
         }
+    }
+
+    @Test
+    void aBackendWaitsForAnotherOneStartingOnTheSameDatabase() throws Exception {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<DatabaseTool> starting = transactionTemplate.execute(status -> {
+                jdbcTemplate.execute("SELECT pg_advisory_xact_lock(" + SampleReaderLogin.LOCK + ")");
+                Future<DatabaseTool> second = executor.submit(() -> started("one"));
+                awaitSomeoneWaitingForThisTransaction();
+                return second;
+            });
+
+            assertThat(readsSampleData(starting.get())).isTrue();
+        }
+    }
+
+    private void awaitSomeoneWaitingForThisTransaction() {
+        // In this thread, so on the transaction's own connection.
+        await().pollInSameThread().atMost(Duration.ofSeconds(10)).until(() -> Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted
+                               AND pg_backend_pid() = ANY (pg_blocking_pids(pid)))""", Boolean.class)));
     }
 
     @Test

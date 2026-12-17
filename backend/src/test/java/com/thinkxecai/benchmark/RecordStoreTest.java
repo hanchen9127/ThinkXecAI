@@ -34,6 +34,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -210,6 +212,27 @@ class RecordStoreTest extends MapperTestSupport {
 
         assertThat(jdbcTemplate.queryForList("SELECT request_details ->> 'exact' FROM payment_platform.api_request WHERE request_details ? 'exact'",
                 String.class)).containsExactly("12345678901234567890.1234567890");
+    }
+
+    /** As deep as Jackson reads, on a small stack, so that the test does not depend on how warm the JVM is. */
+    @Test
+    void deeplyNestedJsonIsRead() throws Exception {
+        String nested = "[".repeat(999) + "]".repeat(999);
+        BenchmarkFixture.changeRecords(release, "UPDATE api_keys SET scopes_json = '" + nested + "'");
+        BenchmarkFixture.rehash(release);
+        RecordFiles files = ReleaseReader.read(release, new MarkdownParserServiceImpl()).records();
+        RecordTable apiKeys = RecordTables.ALL.stream().filter(table -> table.name().equals("api_key")).findFirst().orElseThrow();
+
+        FutureTask<List<Object[]>> reading = new FutureTask<>(() -> {
+            List<Object[]> records = new ArrayList<>();
+            try (RecordReader reader = new RecordReader(files)) {
+                reader.read(apiKeys, records::add);
+            }
+            return records;
+        });
+        new Thread(null, reading, "small stack", 256 * 1024).start();
+
+        assertThat(reading.get(30, TimeUnit.SECONDS)).hasSize(2).allSatisfy(record -> assertThat(record).contains(nested));
     }
 
     /** The database is held outside the Java heap until it is closed. */

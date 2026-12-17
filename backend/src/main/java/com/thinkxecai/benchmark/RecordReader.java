@@ -28,10 +28,10 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import java.util.stream.StreamSupport;
 
 /**
  * Reads the records of a release, only the columns {@link RecordTables} names, as values PostgreSQL can store. The
@@ -249,9 +249,21 @@ final class RecordReader implements AutoCloseable {
 
     /** Whether a text or a field name anywhere in {@code node} has the character PostgreSQL cannot store. */
     private static boolean hasZero(JsonNode node) {
-        return node.isTextual() && node.textValue().indexOf(ZERO) >= 0
-                || node.properties().stream().anyMatch(field -> field.getKey().indexOf(ZERO) >= 0)
-                || StreamSupport.stream(node.spliterator(), false).anyMatch(RecordReader::hasZero);
+        if (node.isTextual()) {
+            return node.textValue().indexOf(ZERO) >= 0;
+        }
+        for (Map.Entry<String, JsonNode> field : node.properties()) {
+            if (field.getKey().indexOf(ZERO) >= 0) {
+                return true;
+            }
+        }
+        // Plain loops: streams use so much stack that the deepest JSON Jackson reads, 1,000 levels, would overflow it.
+        for (JsonNode child : node) {
+            if (hasZero(child)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static BizException refused(RecordTable table, int number, String problem) {

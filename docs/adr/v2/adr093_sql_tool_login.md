@@ -40,6 +40,6 @@ Owner, 2026-12-17, for limiting the tool's login. The password and the creation 
 - The names of other tables and their columns stay visible in PostgreSQL's catalog, which every login can read. Their content is not. This was checked on the project's database image, together with the refusals: other tables, server files, ending the application's connections, other logins' queries, and switching to the superuser.
 - A new sample table must be added to the list of tables the login may read.
 - Other logins that are not superusers, if someone adds any to this database, lose the same rights; the schema `paradedb` can be granted to one that needs it. The backend connects as a superuser and is not affected.
-- The extension's schema `pdb` stays open, because PostgreSQL then refuses even plain queries of the sample tables. Its functions that take an index or list the indexes were tried as this login, and all were refused. A new version of `pg_search` may bring other functions, so the refusals are tests that run against the image in use.
+- The extension's other schema, `pdb`, stays open: with it closed too, PostgreSQL refuses even plain queries of the sample tables. Its functions that take an index or list the indexes were tried as this login, and all were refused. A new version of `pg_search` may bring others, so tests try the main ones of both schemas against the image in use.
 - Whoever knows the database password can work out this one. They could already read everything.
 - The application itself still connects as superuser.

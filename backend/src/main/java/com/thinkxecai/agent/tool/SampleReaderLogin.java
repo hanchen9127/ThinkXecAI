@@ -39,8 +39,8 @@ class SampleReaderLogin {
             "t_order_header", "t_order_item", "t_payment", "t_shipment", "t_comment_topic", "t_comment",
             "t_comment_topic_mapping", "t_comment_summary_daily", "t_system_kv");
 
-    /** Any number, the same in every backend: those starting at once on one database take turns. */
-    private static final long LOCK = 93_000_001L;
+    /** Any number, the same in every backend: those starting at once on one database take turns. Seen by the tests. */
+    static final long LOCK = 93_000_001L;
 
     /** The lock holds within one database but the login belongs to the server, so a backend on another can interfere. */
     private static final int ATTEMPTS = 5;
