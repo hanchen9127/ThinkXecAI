@@ -34,7 +34,7 @@ progress ([status](#project-status)).
   keeping its sections' ids (ADR 081).
 - **Evaluation** *(in progress)*. A benchmark kept outside the repository is imported from a local path:
   its documents become knowledge bases and its questions evaluation cases, each pointing at the chunks
-  that answer it. A retrieval-only run scores each strategy's ranking against those chunks (recall,
+  that answer it, and its business and runtime records fill typed tables for the data tools to come (ADR 092). A retrieval-only run scores each strategy's ranking against those chunks (recall,
   precision, MRR, and nDCG at several k), overall and by question type, in a report computed only from its stored results.
   The Evaluation section of the UI imports a release and shows its alignment report, lists each dataset's
   cases with their evidence, starts and stops runs, and shows a run's report with each case's ranking and
@@ -44,7 +44,7 @@ progress ([status](#project-status)).
   how each section reached its place (its rank in each search, its fused and re-rank scores) and its
   document's type, effective dates, API versions, and error codes (ADR 091).
 - **Guarded tools.** The database tool runs one SELECT in a read-only transaction with a 5-second limit
-  and a 200-row cap; the email tool sends through Gmail only to an allowlist. Each tool result records
+  and a 200-row cap, under a login that can read only the sample tables (ADR 093); the email tool sends through Gmail only to an allowlist. Each tool result records
   why a call failed: an unknown tool, wrong arguments, refused by a rule, or a tool error.
 - **Live trace UI.** A React chat view shows each run as a trace of its steps and tool results as they
   arrive over SSE, with a timer, a Stop button, Try again, and the sections each answer was based on.
