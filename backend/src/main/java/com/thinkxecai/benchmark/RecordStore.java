@@ -11,7 +11,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -49,6 +51,14 @@ public class RecordStore {
                 RecordTables.ALL.forEach(table -> store(table, reader));
             }
         });
+    }
+
+    /** How many records of each kind are stored, by table name. */
+    Map<String, Integer> counts() {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        RecordTables.ALL.forEach(table -> counts.put(table.name(),
+                jdbcTemplate.queryForObject("SELECT count(*) FROM payment_platform." + table.name(), Integer.class)));
+        return counts;
     }
 
     private void store(RecordTable table, RecordReader reader) {

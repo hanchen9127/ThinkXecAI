@@ -45,6 +45,7 @@ export const completedImport: BenchmarkImport = {
     cases: 8,
     alignedCases: 6,
     partialCases: 2,
+    records: { account: 320, payment: 12040 },
     unaligned: [
       { caseId: 'c3', evidenceId: 'e-2', reason: 'NO_CHUNK_WITH_HEADING' },
       { caseId: 'c5', evidenceId: 'e-1', reason: 'DOCUMENT_NOT_IMPORTED' },

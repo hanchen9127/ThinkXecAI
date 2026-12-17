@@ -693,6 +693,9 @@ export interface components {
             knowledgeBases: number;
             /** Format: int32 */
             partialCases: number;
+            records: {
+                [key: string]: number;
+            } | null;
             unaligned: components["schemas"]["UnalignedEvidenceVO"][];
         };
         BenchmarkImportVO: {

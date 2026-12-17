@@ -6,8 +6,9 @@ import { UNALIGNED_REASONS } from './evaluation'
 type Report = NonNullable<BenchmarkImport['report']>
 
 /**
- * A completed import's report (element 3 A): five figures, then each piece of evidence that did not
- * align. The report names cases by id; their external ids come from the dataset's case list.
+ * A completed import's report (element 3 A): six figures, then each piece of evidence that did not
+ * align. "Records" is the sum over all kinds, left out when the report is from before records were
+ * imported. The report names cases by id; their external ids come from the dataset's case list.
  */
 export default function ImportReport({
   report,
@@ -20,6 +21,7 @@ export default function ImportReport({
   const figures: [string, number][] = [
     ['Knowledge bases', report.knowledgeBases],
     ['Documents', report.documents],
+    ...(report.records ? [['Records', sum(report.records)] satisfies [string, number]] : []),
     ['Cases', report.cases],
     ['Aligned', report.alignedCases],
     ['Partial', report.partialCases],
@@ -27,7 +29,7 @@ export default function ImportReport({
 
   return (
     <div className="flex flex-col gap-5">
-      <dl className="m-0 grid grid-cols-5 gap-3 border-b border-hairline pb-4.5">
+      <dl className="m-0 grid auto-cols-fr grid-flow-col gap-3 border-b border-hairline pb-4.5">
         {figures.map(([label, value]) => (
           <div key={label} className="flex flex-col-reverse">
             <dt className="text-xs text-muted">{label}</dt>
@@ -38,7 +40,7 @@ export default function ImportReport({
                   : 'm-0 text-2xl font-semibold'
               }
             >
-              {value}
+              {value.toLocaleString('en')}
             </dd>
           </div>
         ))}
@@ -76,6 +78,10 @@ export default function ImportReport({
       )}
     </div>
   )
+}
+
+function sum(counts: Record<string, number>): number {
+  return Object.values(counts).reduce((total, count) => total + count, 0)
 }
 
 /** Case id → external id, read from the dataset's cases; empty until they arrive. */

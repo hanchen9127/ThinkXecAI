@@ -175,7 +175,7 @@ class BenchmarkImportServiceTest extends ServiceTestSupport {
                         tuple("tickets", "search_tickets", "fixture-bench-v1 · tickets"));
     }
 
-    // Scenarios: The report lists every unaligned piece; An imported dataset names its release
+    // Scenarios: The report lists every unaligned piece; The report counts the records; An imported dataset names its release
     @Test
     void theReportCountsTheReleaseAndListsEveryUnalignedPiece() throws IOException {
         BenchmarkImportVO done = awaitFinished(service.startImport());
@@ -189,6 +189,13 @@ class BenchmarkImportServiceTest extends ServiceTestSupport {
         assertThat(report.getUnaligned()).containsExactly(
                 new UnalignedEvidenceVO("FX-Q-007", "doc:FX-DOC-006#c004", Reason.NO_CHUNK_WITH_HEADING),
                 new UnalignedEvidenceVO("FX-Q-008", "doc:FX-DOC-010#c009", Reason.NOT_IN_CHUNK_INDEX));
+        assertThat(report.getRecords()).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(Map.entry("account", 2),
+                Map.entry("plan_change", 1), Map.entry("feature_flag", 2), Map.entry("api_key", 2),
+                Map.entry("customer", 2), Map.entry("payment", 3), Map.entry("refund", 1),
+                Map.entry("subscription", 1), Map.entry("invoice", 2), Map.entry("invoice_payment_attempt", 1),
+                Map.entry("event", 2), Map.entry("webhook_endpoint", 1), Map.entry("webhook_delivery", 2),
+                Map.entry("webhook_delivery_attempt", 2), Map.entry("api_request", 2), Map.entry("usage_bucket", 1),
+                Map.entry("service_incident", 2)));
 
         Map<String, Object> dataset = jdbcTemplate.queryForMap(
                 "SELECT id, source, manifest_sha256 FROM eval_dataset WHERE release_id = ?", RELEASE_ID);
@@ -380,6 +387,20 @@ class BenchmarkImportServiceTest extends ServiceTestSupport {
         assertThat(sizes()).isEqualTo(before);
         assertThat(count("payment_platform.payment", "true")).isEqualTo(3);
         assertThat(embeddingCalls.get()).isEqualTo(calls);
+    }
+
+    // Scenario: A report from before records were imported
+    @Test
+    void aReportStoredBeforeRecordsWereImportedHasNoRecordCounts() {
+        UUID id = jdbcTemplate.queryForObject("""
+                INSERT INTO benchmark_import (release_id, status, report, finished_at)
+                VALUES ('fixture-old', 'COMPLETED', '{"knowledgeBases": 5, "documents": 10, "cases": 8,
+                        "alignedCases": 6, "partialCases": 2, "unaligned": []}', now()) RETURNING id""", UUID.class);
+
+        BenchmarkImportReportVO report = service.getImport(id).getReport();
+
+        assertThat(report.getDocuments()).isEqualTo(10);
+        assertThat(report.getRecords()).isNull();
     }
 
     // Scenario: A value of the wrong type fails the import

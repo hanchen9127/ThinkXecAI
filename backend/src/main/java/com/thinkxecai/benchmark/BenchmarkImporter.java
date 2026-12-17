@@ -100,7 +100,7 @@ public class BenchmarkImporter {
             }
 
             step = "storing the report";
-            importMapper.complete(importId, json(report(release, aligned)));
+            importMapper.complete(importId, json(report(release, aligned, recordStore.counts())));
         } catch (RuntimeException e) {
             String reason = "Failed while " + step + ": " + FailureReason.of(e);
             log.warn("Benchmark import {} failed while {}", importId, step, e);
@@ -157,7 +157,8 @@ public class BenchmarkImporter {
                 .build();
     }
 
-    private static BenchmarkImportReportVO report(Release release, Map<String, ExpectedEvidence> aligned) {
+    private static BenchmarkImportReportVO report(Release release, Map<String, ExpectedEvidence> aligned,
+                                                  Map<String, Integer> records) {
         List<UnalignedEvidenceVO> unaligned = new ArrayList<>();
         int alignedCases = 0;
         for (Map.Entry<String, ExpectedEvidence> entry : aligned.entrySet()) {
@@ -174,7 +175,7 @@ public class BenchmarkImporter {
                 .knowledgeBases(release.corpora().size())
                 .documents(release.corpora().stream().mapToInt(corpus -> corpus.documents().size()).sum())
                 .cases(aligned.size()).alignedCases(alignedCases).partialCases(aligned.size() - alignedCases)
-                .unaligned(unaligned)
+                .unaligned(unaligned).records(records)
                 .build();
     }
 
