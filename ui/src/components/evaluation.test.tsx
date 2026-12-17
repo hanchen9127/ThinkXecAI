@@ -213,6 +213,27 @@ describe('the evaluation home', () => {
     ])
   })
 
+  it('shows how many records an import stored, as the sum over all kinds', async () => {
+    backend({ 'GET /benchmark/import': [completedImport] })
+    renderApp('/evaluation')
+
+    const report = await screen.findByRole('region', { name: 'Latest import' })
+    expect(within(report).getByText('Records').nextElementSibling).toHaveTextContent(/^12,360$/)
+  })
+
+  it('shows no "Records" for an import from before records were imported', async () => {
+    backend({
+      'GET /benchmark/import': [
+        { ...completedImport, report: { ...completedImport.report!, records: null } },
+      ],
+    })
+    renderApp('/evaluation')
+
+    const report = await screen.findByRole('region', { name: 'Latest import' })
+    expect(within(report).getByText('Documents').nextElementSibling).toHaveTextContent('4')
+    expect(within(report).queryByText('Records')).not.toBeInTheDocument()
+  })
+
   it('shows why an import failed', async () => {
     backend({
       'GET /benchmark/import': [

@@ -2,6 +2,7 @@ package com.thinkxecai.service.impl;
 
 import com.thinkxecai.benchmark.BenchmarkFixture;
 import com.thinkxecai.benchmark.BenchmarkImporter;
+import com.thinkxecai.benchmark.RecordStore;
 import com.thinkxecai.mapper.BenchmarkImportMapper;
 import com.thinkxecai.mapper.EvalDatasetMapper;
 import com.thinkxecai.model.entity.BenchmarkImportEntity;
@@ -111,7 +112,7 @@ class BenchmarkImportStartTest {
 
     private BenchmarkImportFacadeServiceImpl service(Executor executor) {
         return new BenchmarkImportFacadeServiceImpl(release.toString(), executor, new BackgroundWork(), importer,
-                importMapper, mock(EvalDatasetMapper.class), new MarkdownParserServiceImpl());
+                importMapper, mock(EvalDatasetMapper.class), new MarkdownParserServiceImpl(), mock(RecordStore.class));
     }
 
     private static BenchmarkImportEntity copy(BenchmarkImportEntity row) {

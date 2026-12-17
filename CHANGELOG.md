@@ -15,8 +15,9 @@ base can be embedded again in place. The Naive baseline on the test split is rec
 decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
 database runs on ParadeDB, and the second RAG mode, Hybrid, joins vector and keyword search with a
 re-ranker, is tuned on the development split, is the default for new agents, and finds more than
-Naive on the test split. The chat shows how each retrieved section was found. The decisions are
-ADR 068–091 in [docs/adr/](docs/adr/README.md).
+Naive on the test split. The chat shows how each retrieved section was found. A benchmark import also
+stores the release's business and runtime records, and the database tool reads only the sample tables. The
+decisions are ADR 068–093 in [docs/adr/](docs/adr/README.md).
 
 ### Database
 
@@ -46,6 +47,8 @@ ADR 068–091 in [docs/adr/](docs/adr/README.md).
   its sections and embeddings are unchanged, and nothing is embedded again.
 - `V13` adds each evaluation run's strategy settings (ADR 089); runs from before have none.
 - `V14` makes `HYBRID` the RAG mode of an agent created without one (ADR 090); stored agents keep theirs.
+- `V15` adds the schema `payment_platform` for a benchmark release's records (ADR 092); an existing database
+  gains it empty.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -181,6 +184,12 @@ ADR 068–091 in [docs/adr/](docs/adr/README.md).
 - A failed import keeps what it finished, and importing the same release again continues from there; a
   second import of a completed release adds nothing. One import runs at a time, one backend runs imports
   per database, and a release id already imported from a different manifest is refused with `409`.
+- An import also stores the release's business and runtime records, 17 kinds, in typed tables (ADR 092). Their
+  files are checked against the manifest like the others, a record that does not fit fails the import before
+  any document is stored, and what would tell a question's answer is left out. The report counts each kind,
+  and the Evaluation page shows the sum as "Records". A release imported before gets its records when it is
+  imported again. One release's records are held at a time; importing another is refused with `409` until
+  they are cleared ([how](backend/CONFIGURATION.md#importing-another-benchmark-release)).
 - A CI check fails a pull request whose code, database, or ADR files contain a benchmark id.
 - The Naive baseline on the test split is recorded in
   [docs/evaluation/naive-baseline.md](docs/evaluation/naive-baseline.md): 240 cases, retrieval only,
@@ -260,6 +269,15 @@ ADR 068–091 in [docs/adr/](docs/adr/README.md).
   Agentic only, so Naive and Hybrid stay document-retrieval baselines; packs listed on an agent in those
   modes will be kept and offered again when it switches back to Agentic.
 
+### Tools
+
+- The database tool connects with a login of its own that can read only the sample tables, where it used the
+  backend's login before and could read every table, chats and evaluation answers included (ADR 093). The
+  backend creates it at startup, with nothing to configure. The backend's own login must be a
+  superuser, as the Compose setup's `postgres` user is, and the database URL must not name a user or password,
+  or the backend does not start. Other logins that are not superusers can no longer use the schema `paradedb`
+  or end sessions in this database.
+
 ### Running it
 
 - `docker compose --profile app up -d` builds the backend and frontend images on every run, and the app
@@ -275,7 +293,7 @@ ADR 068–091 in [docs/adr/](docs/adr/README.md).
 
 ### Quality
 
-- 1312 backend tests and 470 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1384 backend tests and 472 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

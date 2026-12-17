@@ -158,7 +158,10 @@ class OpenApiExportTest {
         assertThat(benchmarkImport.at("/properties/report/oneOf/0/$ref").asText())
                 .isEqualTo("#/components/schemas/BenchmarkImportReportVO");
         assertThat(names(schema("BenchmarkImportReportVO").get("required"))).containsExactlyInAnyOrder("knowledgeBases",
-                "documents", "cases", "alignedCases", "partialCases", "unaligned");
+                "documents", "cases", "alignedCases", "partialCases", "unaligned", "records");
+        assertThat(names(schema("BenchmarkImportReportVO").at("/properties/records/type"))).containsExactly("object", "null");
+        assertThat(schema("BenchmarkImportReportVO").at("/properties/records/additionalProperties/type").asText())
+                .isEqualTo("integer");
         JsonNode unaligned = schema("UnalignedEvidenceVO");
         assertThat(names(unaligned.get("required"))).containsExactlyInAnyOrder("caseId", "evidenceId", "reason");
         assertThat(names(unaligned.at("/properties/reason/enum"))).containsExactly("NOT_IN_CHUNK_INDEX",

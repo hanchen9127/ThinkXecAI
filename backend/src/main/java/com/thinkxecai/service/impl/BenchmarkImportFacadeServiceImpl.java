@@ -3,6 +3,7 @@ package com.thinkxecai.service.impl;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.benchmark.BenchmarkImporter;
+import com.thinkxecai.benchmark.RecordStore;
 import com.thinkxecai.benchmark.Release;
 import com.thinkxecai.benchmark.ReleaseReader;
 import com.thinkxecai.exception.BizException;
@@ -46,13 +47,14 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
     private final BenchmarkImportMapper importMapper;
     private final EvalDatasetMapper datasetMapper;
     private final MarkdownParserService markdown;
+    private final RecordStore recordStore;
     private final BackgroundWork work;
 
     public BenchmarkImportFacadeServiceImpl(@Value("${thinkxecai.benchmark.dataset-path:}") String datasetPath,
                                             @Qualifier("benchmarkImportExecutor") Executor executor,
                                             BackgroundWork work, BenchmarkImporter importer,
                                             BenchmarkImportMapper importMapper, EvalDatasetMapper datasetMapper,
-                                            MarkdownParserService markdown) {
+                                            MarkdownParserService markdown, RecordStore recordStore) {
         this.datasetPath = datasetPath;
         this.executor = executor;
         this.work = work;
@@ -60,6 +62,7 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
         this.importMapper = importMapper;
         this.datasetMapper = datasetMapper;
         this.markdown = markdown;
+        this.recordStore = recordStore;
     }
 
     @Override
@@ -75,6 +78,7 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
                         throw new BizException(409, "Release " + release.releaseId() + " is already imported from "
                                 + "a different manifest; a changed release needs a new release id.");
                     }
+                    refuseBesideAnotherReleasesRecords(release.releaseId());
                     BenchmarkImportEntity started = BenchmarkImportEntity.builder().releaseId(release.releaseId())
                             .datasetId(existing == null ? null : existing.getId()).build();
                     importMapper.insertRunning(started);
@@ -96,6 +100,14 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
             throw e;
         }
         return accepted;
+    }
+
+    /** One release's records are held at a time (ADR 092). */
+    private void refuseBesideAnotherReleasesRecords(String releaseId) {
+        recordStore.storedRelease().filter(stored -> !stored.equals(releaseId)).ifPresent(stored -> {
+            throw new BizException(409, "The records of release " + stored + " are stored, and only one release's "
+                    + "records are held at a time; clear them before importing another release.");
+        });
     }
 
     @Override

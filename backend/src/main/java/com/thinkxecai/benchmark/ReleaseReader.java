@@ -29,8 +29,9 @@ import java.util.stream.Stream;
 /**
  * Reads a benchmark release from its folder and checks it against its own hashes before anything is created
  * (ADR 077): the one release manifest must match its checksum file, and every file the import reads (each corpus
- * document, the chunk index, the case file) must match the SHA-256 the manifest lists for its path, and each
- * document's front matter must carry the {@code doc_id} the chunk index gives it, the id the upload stores it under.
+ * document, the chunk index, the case file, the record files) must match the SHA-256 the manifest lists for its path,
+ * and each document's front matter must carry the {@code doc_id} the chunk index gives it, the id the upload stores it
+ * under.
  * No hash is pinned here. Any problem is a {@code 400} naming the file by its path in the release, never an
  * absolute path.
  */
@@ -43,6 +44,8 @@ public final class ReleaseReader {
     // Package-private for the tests.
     static final String CHUNK_INDEX = "data/index/knowledge_chunks.jsonl";
     static final String CASES = "benchmark/resolved/resolved_blueprints.jsonl";
+
+    private static final String RECORDS = "data/generated/canonical/";
 
     /** Characters Windows refuses in a file name; the backslash and colon would also change what the path names. */
     private static final String NOT_IN_A_NAME = "\\:*?\"<>|";
@@ -97,7 +100,26 @@ public final class ReleaseReader {
                 corpora.add(new Release.Corpus(corpus, toolName(corpus, chunkIndex), List.copyOf(documents))));
 
         return new Release(releaseId, manifestSha256, List.copyOf(corpora), chunkIndex,
-                cases(checked(base, CASES, listed)));
+                cases(checked(base, CASES, listed)), recordFiles(base, manifestPath, listed));
+    }
+
+    /** The one SQLite file, whatever it is called, and the JSON Lines files. Nothing else there is read. */
+    private static RecordFiles recordFiles(Path base, String manifestPath, Map<String, String> listed) {
+        List<String> sqlite = listed.keySet().stream().filter(ReleaseReader::isRecordDatabase).sorted().toList();
+        if (sqlite.size() != 1) {
+            throw refused(manifestPath + (sqlite.isEmpty() ? " lists no .sqlite file directly under " + RECORDS
+                    : " lists more than one .sqlite file directly under " + RECORDS + ": " + sqlite));
+        }
+        Map<String, byte[]> runtime = new LinkedHashMap<>();
+        for (String path : RecordTables.RUNTIME_FILES) {
+            runtime.put(path, checked(base, path, listed));
+        }
+        return new RecordFiles(checked(base, sqlite.get(0), listed), runtime);
+    }
+
+    private static boolean isRecordDatabase(String path) {
+        return path.startsWith(RECORDS) && path.endsWith(".sqlite") && isPlainName(path.substring(RECORDS.length()))
+                && path.indexOf('/', RECORDS.length()) < 0;
     }
 
     private static String sha256(byte[] bytes) {

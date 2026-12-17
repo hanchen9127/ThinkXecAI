@@ -7,7 +7,6 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.flywaydb.core.api.exception.FlywayValidateException;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,8 +17,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -37,11 +34,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @SpringBootTest
 class SchemaMigrationTest {
-
-    private static final String DATABASE_PREFIX = "thinkxecai_migration_";
-
-    /** A throwaway database this old was left by a killed run; a younger one may belong to a run still going. */
-    private static final Duration LEFTOVER_AGE = Duration.ofHours(1);
 
     /** The last migration version that makes up the v1 schema; an existing v1 database is baselined here. */
     private static final String V1_LAST_VERSION = "3";
@@ -66,40 +58,20 @@ class SchemaMigrationTest {
     @Value("${spring.datasource.password}")
     private String password;
 
-    private String databaseName;
+    private ThrowawayDatabase database;
     private DriverManagerDataSource throwaway;
     private JdbcTemplate throwawayJdbc;
 
-    /**
-     * A run killed between CREATE and DROP leaves its database behind; a later run removes it. Only
-     * databases older than {@link #LEFTOVER_AGE} are dropped, read from the creation time in their
-     * name, so a run going on at the same time keeps its own.
-     */
-    @BeforeAll
-    static void dropDatabasesLeftByAnEarlierRun(@Autowired JdbcTemplate jdbcTemplate) {
-        long cutoff = Instant.now().minus(LEFTOVER_AGE).toEpochMilli();
-        jdbcTemplate.queryForList(
-                        "SELECT datname FROM pg_database WHERE datname LIKE ?",
-                        // "_" matches any character in LIKE; escaped, only this exact prefix matches.
-                        String.class, DATABASE_PREFIX.replace("_", "\\_") + "%")
-                .stream()
-                .filter(name -> createdMillis(name) < cutoff)
-                .forEach(name -> dropDatabase(jdbcTemplate, name));
-    }
-
     @BeforeEach
     void createThrowawayDatabase() {
-        // 21 + 13 + 1 + 16 = 51 characters, within PostgreSQL's 63, so the name is never truncated.
-        databaseName = DATABASE_PREFIX + Instant.now().toEpochMilli() + "_"
-                + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
-        jdbcTemplate.execute("CREATE DATABASE " + quoted(databaseName));
-        throwaway = new DriverManagerDataSource(throwawayUrl(), username, password);
+        database = ThrowawayDatabase.create(applicationUrl, username, password);
+        throwaway = new DriverManagerDataSource(database.url(), username, password);
         throwawayJdbc = new JdbcTemplate(throwaway);
     }
 
     @AfterEach
     void dropThrowawayDatabase() {
-        dropDatabase(jdbcTemplate, databaseName);
+        database.drop();
     }
 
     @Test
@@ -576,12 +548,6 @@ class SchemaMigrationTest {
         populator.execute(throwaway);
     }
 
-    private String throwawayUrl() {
-        int slash = applicationUrl.lastIndexOf('/');
-        int query = applicationUrl.indexOf('?', slash);
-        return applicationUrl.substring(0, slash + 1) + databaseName + (query < 0 ? "" : applicationUrl.substring(query));
-    }
-
     private UUID insertAgent() {
         return throwawayJdbc.queryForObject(
                 "INSERT INTO agent (name, model) VALUES ('kept', 'deepseek-chat') RETURNING id", UUID.class);
@@ -626,26 +592,6 @@ class SchemaMigrationTest {
             return 0;
         }
         return throwawayJdbc.queryForObject("SELECT count(*) FROM flyway_schema_history", Long.class);
-    }
-
-    private static void dropDatabase(JdbcTemplate jdbcTemplate, String name) {
-        jdbcTemplate.execute("DROP DATABASE IF EXISTS " + quoted(name) + " WITH (FORCE)");
-    }
-
-    /** A database name as a quoted SQL identifier, so no name can end the statement early. */
-    private static String quoted(String name) {
-        return '"' + name.replace("\"", "\"\"") + '"';
-    }
-
-    /** The creation time in a throwaway database's name, or 0 for a name from before it carried one. */
-    private static long createdMillis(String databaseName) {
-        String rest = databaseName.substring(DATABASE_PREFIX.length());
-        int underscore = rest.indexOf('_');
-        try {
-            return underscore < 0 ? 0 : Long.parseLong(rest.substring(0, underscore));
-        } catch (NumberFormatException noTime) {
-            return 0;
-        }
     }
 
     private static List<String> versionsOf(MigrationInfo[] migrations) {

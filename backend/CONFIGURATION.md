@@ -238,6 +238,41 @@ does not preload it) stops startup in `V11`, and the log shows the extension's o
 question with every section of the knowledge bases it searches: about 20 ms for 10,000 sections in memory, and
 longer in proportion to their number. The stored sections and their embeddings are unchanged.
 
+`V15` adds the schema `payment_platform`, whose tables hold the records of an imported benchmark release
+(ADR 092). An existing database gains them empty; importing its release again fills them and adds nothing else.
+
+At each start the backend also creates the login `thinkxecai_sample_reader` if it is missing, and sets its
+password and rights again (ADR 093). The database query tool connects with it, and it can read only the
+sample tables. Its password is derived from `THINKXECAI_DB_PASSWORD`, so there is nothing to configure. The
+backend's own login must be a superuser, as the `postgres` user of the Compose setup is and as installing
+`vector` already requires; otherwise the backend does not start. Nor does it start when the database URL
+names a user or password (`?user=...`), which would replace the tool's login: set the Spring properties
+`spring.datasource.username` and `spring.datasource.password` instead.
+
+In the same step, logins that are not superusers lose two rights in this database that every login has by
+default: using the schema `paradedb`, and ending or cancelling sessions. This matters only if you add logins
+of your own.
+
+### Importing another benchmark release
+
+One release's records are held at a time, because two releases may use the same ids. Importing another release
+is refused with `409` until the stored records are cleared. This deletes the records only; datasets,
+knowledge bases, and runs stay, and importing the first release again brings its records back once the others
+are cleared. Open `psql`:
+
+```bash
+docker exec -it thinkxecai-postgres psql -U postgres -d thinkxecai
+```
+
+and run:
+
+```sql
+SELECT format('TRUNCATE %s', string_agg(format('%I.%I', schemaname, tablename), ', '))
+FROM pg_tables WHERE schemaname = 'payment_platform' \gexec
+```
+
+### Starting over
+
 To start over (this deletes all data, and the re-ranker's model, which is then downloaded again):
 
 ```bash

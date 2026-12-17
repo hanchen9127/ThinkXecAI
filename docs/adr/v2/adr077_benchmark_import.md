@@ -1,6 +1,6 @@
 # ADR 077: The benchmark is imported from a local path, in the background, and resumes after a failure
 
-- **Status:** Accepted, 2026-12-06.
+- **Status:** Accepted, 2026-12-06. Amended by ADR 092 (the import also reads records, and refuses another release while one release's records are stored).
 
 ## Context
 

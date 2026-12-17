@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.mockito.Mockito.when;
@@ -59,7 +60,8 @@ class BenchmarkImportControllerTest {
                 .status(BenchmarkImportVO.Status.COMPLETED)
                 .report(BenchmarkImportReportVO.builder().knowledgeBases(5).documents(10).cases(8).alignedCases(6)
                         .partialCases(2).unaligned(List.of(new UnalignedEvidenceVO("FX-Q-007", "doc:FX-DOC-006#c004",
-                                EvidenceAligner.Reason.NO_CHUNK_WITH_HEADING))).build())
+                                EvidenceAligner.Reason.NO_CHUNK_WITH_HEADING)))
+                        .records(Map.of("payment", 3)).build())
                 .startedAt(LocalDateTime.of(2026, 12, 6, 10, 0, 0))
                 .finishedAt(LocalDateTime.of(2026, 12, 6, 10, 3, 0)).build());
 
@@ -72,6 +74,7 @@ class BenchmarkImportControllerTest {
                 .andExpect(jsonPath("$.data.report.unaligned[0].caseId").value("FX-Q-007"))
                 .andExpect(jsonPath("$.data.report.unaligned[0].evidenceId").value("doc:FX-DOC-006#c004"))
                 .andExpect(jsonPath("$.data.report.unaligned[0].reason").value("NO_CHUNK_WITH_HEADING"))
+                .andExpect(jsonPath("$.data.report.records.payment").value(3))
                 .andExpect(jsonPath("$.data.finishedAt").value("2026-12-06T10:03:00"));
     }
 

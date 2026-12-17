@@ -29,7 +29,9 @@ import static org.mockito.Mockito.when;
 /**
  * The read-only guarantee comes from the database, so it is tested against the real one (ISSUE-005,
  * ADR 030). Tests run without the test transaction, as the agent loop does. Attacks target a table and
- * a sequence the test creates and drops itself, so a broken guard cannot damage the seeded sample data.
+ * a sequence the test creates and drops itself, so a broken guard cannot damage the seeded sample data. The tool's
+ * login owns them, so only the guard under test stops a write, not a missing right. What the login may read is
+ * tested in {@link SampleReaderLoginTest}.
  */
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class DatabaseToolTest extends MapperTestSupport {
@@ -50,6 +52,8 @@ class DatabaseToolTest extends MapperTestSupport {
         jdbcTemplate.execute("CREATE TABLE database_tool_probe (k TEXT PRIMARY KEY, v TEXT)");
         jdbcTemplate.execute("CREATE SEQUENCE database_tool_probe_seq");
         jdbcTemplate.update("INSERT INTO database_tool_probe VALUES ('a', '1'), ('b', '2'), ('c', '3')");
+        jdbcTemplate.execute("ALTER TABLE database_tool_probe OWNER TO " + SampleReaderLogin.USERNAME);
+        jdbcTemplate.execute("ALTER SEQUENCE database_tool_probe_seq OWNER TO " + SampleReaderLogin.USERNAME);
     }
 
     /** The tool's answer, or its failure kind and text (ADR 064). */
