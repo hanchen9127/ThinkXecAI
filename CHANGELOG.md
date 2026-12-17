@@ -14,9 +14,9 @@ shows the results case by case, a setting chooses what is embedded for each sect
 base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
 decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
 database runs on ParadeDB, and the second RAG mode, Hybrid, joins vector and keyword search with a
-re-ranker, is tuned on the development split, and is the default for new agents. The chat
-shows how each retrieved section was found. The decisions are ADR 068–091 in
-[docs/adr/](docs/adr/README.md).
+re-ranker, is tuned on the development split, is the default for new agents, and finds more than
+Naive on the test split. The chat shows how each retrieved section was found. The decisions are
+ADR 068–091 in [docs/adr/](docs/adr/README.md).
 
 ### Database
 
@@ -111,10 +111,10 @@ shows how each retrieved section was found. The decisions are ADR 068–091 in
   the "knowledge search is not available" notice; it never falls back to Naive. Evaluation runs can measure it
   as the strategy `hybrid`.
 - Hybrid is the default for new agents, and both modes attach 10 sections instead of 3 (ADR 090). On the
-  benchmark's development split Hybrid finds 0.478 of the evidence in its first 10 sections, against Naive's
-  0.299, in about 0.2 s a question. **A behaviour change:** Naive agents read more text with each question, and
-  without an NVIDIA GPU a new agent needs `THINKXECAI_HYBRID_RERANK_CANDIDATES=0`, which turns re-ranking off, or
-  its answers end with the "knowledge search is not available" notice.
+  benchmark's development split Hybrid finds, on average, 0.478 of a question's evidence in its first 10
+  sections, against Naive's 0.299, in about 0.2 s a question. **A behaviour change:** Naive agents read more
+  text with each question, and without an NVIDIA GPU a new agent needs `THINKXECAI_HYBRID_RERANK_CANDIDATES=0`, which
+  turns re-ranking off, or its answers end with the "knowledge search is not available" notice.
 - Retrieval strategies and RAG modes are two registries of named components checked at startup, so a
   new way of retrieving is one new component (PR #24, ADR 070).
 - Naive mode: before an agent's first step, its question is searched in all of its knowledge bases at
@@ -160,8 +160,8 @@ shows how each retrieved section was found. The decisions are ADR 068–091 in
   `E-1001`. The question is plain text, never query syntax. It keeps to the requested
   knowledge bases and takes the same front-matter filter as the dense search, inside the index's own
   query, so better matches elsewhere never take the places. On the
-  benchmark's development split, keyword search alone found 0.438 of the evidence in its first 10 sections,
-  against the dense search's 0.299.
+  benchmark's development split, keyword search alone found, on average, 0.438 of a question's evidence in its first
+  10 sections, against the dense search's 0.299.
 - A re-ranker scores how well each candidate section answers the question and keeps the best, for Hybrid
   retrieval (ADR 086). It sends every section's heading path and text in one request to
   `bge-reranker-v2-m3`, which runs locally, and equal scores keep the candidates' order. When the service cannot
@@ -186,6 +186,10 @@ shows how each retrieved section was found. The decisions are ADR 068–091 in
   [docs/evaluation/naive-baseline.md](docs/evaluation/naive-baseline.md): 240 cases, retrieval only,
   overall and by question type at k 3, 5, and 10 (recall at 10: 0.3870; MRR at 10: 0.2666). Later
   strategies are compared against it.
+- Hybrid on the test split is recorded in
+  [docs/evaluation/hybrid-vs-naive.md](docs/evaluation/hybrid-vs-naive.md), with and without re-ranking, overall
+  and by question type. Recall at 10 is 0.5323 against Naive's 0.3870 (a gain of 0.145, 95% interval 0.104 to
+  0.188); the re-ranker's own part of it is 0.030 (0.006 to 0.054).
 - `POST /api/eval/runs` starts a retrieval-only evaluation run over a dataset's cases, chosen by question
   type, split, and difficulty, with one or more strategies and k values (ADR 079). Each case's question
   is retrieved once per strategy, at the largest k, over every knowledge base of the dataset, with no

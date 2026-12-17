@@ -152,6 +152,8 @@ frees both.
   what to start instead: `docker compose --profile app up -d frontend` starts the backend and PostgreSQL with
   it, and `docker compose up -d postgres` only PostgreSQL. `--scale reranker=0` also leaves the service out, but
   still downloads its image, and starts nothing when that fails.
+  Without the re-ranker Hybrid finds a little less: recall at 10 is 0.502 instead of 0.532, against Naive's 0.387
+  ([results](../docs/evaluation/hybrid-vs-naive.md)).
 - **The first start** downloads the image (about 3 GB, 8 GB on disk) and the model (2.3 GB, kept in the volume
   `thinkxecai-reranker-data`). A download that drops is picked up again by itself. Follow it with
   `docker compose logs -f reranker`.

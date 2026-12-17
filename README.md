@@ -150,9 +150,9 @@ version 2.
   (ADR 068–076)
 - [x] Phase 16 — Benchmark import, retrieval evaluation, and the measured Naive baseline
   ([results](docs/evaluation/naive-baseline.md); ADR 077–083)
-- [ ] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters, and the trace of how
-  each section was found (ADR 084–091).
-  The mode is built, tuned, and the default for new agents; measuring it against Naive on the test split comes next
+- [x] Phase 17 — Hybrid: keyword search (BM25), rank fusion, a re-ranker, metadata filters, and the trace of how
+  each section was found. On the test split its first 10 sections hold, on average, 0.532 of a question's
+  evidence, against Naive's 0.387 ([results](docs/evaluation/hybrid-vs-naive.md); ADR 084–091)
 - [ ] Phase 18 — Agentic: the model searches with its own tools, plus typed read-only data tools
 - [ ] Phase 19 — Answer, trajectory, and multi-turn evaluation
 - [ ] Phase 20 — Feedback from real chats, a comparison of the three modes, release 2.0.0
