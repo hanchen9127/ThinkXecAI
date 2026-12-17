@@ -36,9 +36,10 @@ fixed before Hybrid was first run on the test split. No setting was changed afte
 - **k:** how many sections are returned; a question is scored on its first k. Both modes use 10.
 - **Recall:** the part of a question's relevant sections that are among the first k.
 - **Precision:** the part of the first k sections that are relevant.
-- **MRR:** 1 divided by the rank of the first relevant section, 0 when there is none: 1 for first place, 0.5 for
-  second.
-- **nDCG:** the order of the whole list, 1 when all relevant sections come first.
+- **MRR:** 1 divided by the rank of the first relevant section among the first k, 0 when there is none: 1 for first
+  place, 0.5 for second.
+- **nDCG:** how many of the relevant sections are among the first k and how high they stand; 1 when the first k are as
+  good as they can be.
 - **Dev and test split:** the benchmark's questions in two parts. Settings are chosen on the 60 dev questions and
   checked on the test questions.
 

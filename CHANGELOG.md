@@ -111,10 +111,10 @@ ADR 068–091 in [docs/adr/](docs/adr/README.md).
   the "knowledge search is not available" notice; it never falls back to Naive. Evaluation runs can measure it
   as the strategy `hybrid`.
 - Hybrid is the default for new agents, and both modes attach 10 sections instead of 3 (ADR 090). On the
-  benchmark's development split Hybrid finds 0.478 of the evidence in its first 10 sections, against Naive's
-  0.299, in about 0.2 s a question. **A behaviour change:** Naive agents read more text with each question, and
-  without an NVIDIA GPU a new agent needs `THINKXECAI_HYBRID_RERANK_CANDIDATES=0`, which turns re-ranking off, or
-  its answers end with the "knowledge search is not available" notice.
+  benchmark's development split Hybrid finds, on average, 0.478 of a question's evidence in its first 10
+  sections, against Naive's 0.299, in about 0.2 s a question. **A behaviour change:** Naive agents read more
+  text with each question, and without an NVIDIA GPU a new agent needs `THINKXECAI_HYBRID_RERANK_CANDIDATES=0`, which
+  turns re-ranking off, or its answers end with the "knowledge search is not available" notice.
 - Retrieval strategies and RAG modes are two registries of named components checked at startup, so a
   new way of retrieving is one new component (PR #24, ADR 070).
 - Naive mode: before an agent's first step, its question is searched in all of its knowledge bases at
@@ -160,8 +160,8 @@ ADR 068–091 in [docs/adr/](docs/adr/README.md).
   `E-1001`. The question is plain text, never query syntax. It keeps to the requested
   knowledge bases and takes the same front-matter filter as the dense search, inside the index's own
   query, so better matches elsewhere never take the places. On the
-  benchmark's development split, keyword search alone found 0.438 of the evidence in its first 10 sections,
-  against the dense search's 0.299.
+  benchmark's development split, keyword search alone found, on average, 0.438 of a question's evidence in its first
+  10 sections, against the dense search's 0.299.
 - A re-ranker scores how well each candidate section answers the question and keeps the best, for Hybrid
   retrieval (ADR 086). It sends every section's heading path and text in one request to
   `bge-reranker-v2-m3`, which runs locally, and equal scores keep the candidates' order. When the service cannot
