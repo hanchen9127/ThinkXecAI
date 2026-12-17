@@ -2,6 +2,7 @@ package com.thinkxecai.service;
 
 import com.thinkxecai.benchmark.BenchmarkFixture;
 import com.thinkxecai.config.FixedEmbeddingIdentityConfig;
+import com.thinkxecai.db.OwnDatabase;
 import com.thinkxecai.model.CaseSplit;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.request.StartEvalRunRequest;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -49,6 +51,7 @@ import static org.mockito.Mockito.when;
  * stubbed with a bag-of-words vector, so a question lands near the sections that share its words. Imports and runs
  * commit on their own threads, so this test removes what it created.
  */
+@ContextConfiguration(initializers = OwnDatabase.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class EvalEndToEndTest extends ServiceTestSupport {
 
@@ -100,6 +103,7 @@ class EvalEndToEndTest extends ServiceTestSupport {
         jdbcTemplate.update("DELETE FROM knowledge_base WHERE name LIKE 'fixture-%'");
         jdbcTemplate.update("DELETE FROM eval_dataset WHERE release_id LIKE 'fixture-%'");
         jdbcTemplate.update("DELETE FROM benchmark_import WHERE release_id LIKE 'fixture-%'");
+        OwnDatabase.clearRecords(jdbcTemplate);
     }
 
     // Scenarios: A run starts in the background; A completed run says what it measured; The report by question type;

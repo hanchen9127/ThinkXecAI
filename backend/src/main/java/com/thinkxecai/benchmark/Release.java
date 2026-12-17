@@ -11,13 +11,15 @@ import java.util.Map;
  * @param corpora        by corpus name
  * @param chunkIndex     the chunk index by evidence id
  * @param cases          in the order of the case file
+ * @param records        the files with the business and runtime records
  */
 public record Release(
         String releaseId,
         String manifestSha256,
         List<Corpus> corpora,
         Map<String, IndexChunk> chunkIndex,
-        List<BenchmarkCase> cases) {
+        List<BenchmarkCase> cases,
+        RecordFiles records) {
 
     /** A corpus folder: its documents, by path, and the search tool name the chunk index gives them. */
     public record Corpus(String name, String toolName, List<Document> documents) {

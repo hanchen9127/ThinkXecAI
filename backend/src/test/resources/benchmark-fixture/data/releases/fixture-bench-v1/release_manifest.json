@@ -97,6 +97,35 @@
           "bytes" : 19888
         }
       ]
+    },
+    {
+      "group_id" : "records",
+      "visibility" : "agent_via_typed_tools",
+      "description" : "The fixture's runtime records; its SQLite file is built and added when the fixture is copied",
+      "file_count" : 4,
+      "total_bytes" : 3557,
+      "artifacts" : [
+        {
+          "path" : "data/generated/canonical/runtime/api_requests.jsonl",
+          "sha256" : "842849c194c7e4d78b01d6ef7a4aecb4ce3c2fe7ad77e042e00dbb10d5fa2596",
+          "bytes" : 1239
+        },
+        {
+          "path" : "data/generated/canonical/runtime/usage_buckets.jsonl",
+          "sha256" : "330bd2cac7054d521672b7323ecbd08269e71821302ca37daa918ddfa547fb06",
+          "bytes" : 386
+        },
+        {
+          "path" : "data/generated/canonical/runtime/webhook_delivery_attempts.jsonl",
+          "sha256" : "5e93f045c5d980af53c3983838c5f05f5157751d456021e3f5c9b5a31adcca81",
+          "bytes" : 1100
+        },
+        {
+          "path" : "data/generated/canonical/runtime/service_incidents.jsonl",
+          "sha256" : "00810c0487a3e0b8803f9400a1d0b5886c443a111107cee470a4ef6a6cb3a3cd",
+          "bytes" : 832
+        }
+      ]
     }
   ]
 }

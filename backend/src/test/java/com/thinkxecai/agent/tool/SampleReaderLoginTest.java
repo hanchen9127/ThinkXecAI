@@ -73,6 +73,7 @@ class SampleReaderLoginTest extends MapperTestSupport {
             "SELECT * FROM eval_case",
             "SELECT * FROM agent",
             "SELECT * FROM chat_message",
+            "SELECT * FROM payment_platform.account",
             "SELECT query_to_xml('SELECT * FROM eval_case', true, true, '')",
             "SELECT rolpassword FROM pg_authid",
             "SELECT pg_read_file('/etc/passwd')",

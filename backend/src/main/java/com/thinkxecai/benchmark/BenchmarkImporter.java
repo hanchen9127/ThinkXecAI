@@ -32,9 +32,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Runs one benchmark import after its release was checked (ADR 077): finds or creates the dataset and one knowledge
- * base per corpus, uploads each document through the normal upload path unless its {@code doc_id} is already there,
- * stores each case unless it is already there, aligns every case's document evidence, and stores the report.
+ * Runs one benchmark import after its release was checked (ADR 077): finds or creates the dataset, stores the records
+ * first, because a bad one then fails the import in seconds (ADR 092), finds or creates one knowledge base per corpus,
+ * uploads each document through the normal upload path unless its {@code doc_id} is already there, stores each case
+ * unless it is already there, aligns every case's document evidence, and stores the report.
  * Everything finished stays when a step fails, and the import is marked FAILED with a reason the caller may see;
  * the next import of the same release continues from what is stored.
  */
@@ -53,6 +54,7 @@ public class BenchmarkImporter {
     private final ChunkMapper chunkMapper;
     private final DocumentFacadeService documentFacadeService;
     private final TransactionTemplate transactionTemplate;
+    private final RecordStore recordStore;
 
     /** Never throws: the outcome is stored on the import. */
     public void run(UUID importId, Release release) {
@@ -60,6 +62,9 @@ public class BenchmarkImporter {
         try {
             EvalDatasetEntity dataset = dataset(release);
             importMapper.updateDataset(importId, dataset.getId());
+
+            step = "storing the records";
+            recordStore.store(release.releaseId(), release.records());
 
             Map<String, UUID> kbByCorpus = new HashMap<>();
             for (Release.Corpus corpus : release.corpora()) {

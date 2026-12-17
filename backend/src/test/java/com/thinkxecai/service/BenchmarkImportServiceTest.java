@@ -6,6 +6,7 @@ import com.thinkxecai.benchmark.BenchmarkCase;
 import com.thinkxecai.benchmark.BenchmarkCaseParser;
 import com.thinkxecai.benchmark.BenchmarkFixture;
 import com.thinkxecai.benchmark.EvidenceAligner.Reason;
+import com.thinkxecai.db.OwnDatabase;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.model.vo.BenchmarkImportReportVO;
 import com.thinkxecai.model.vo.BenchmarkImportVO;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -53,8 +55,9 @@ import static org.mockito.Mockito.when;
 /**
  * The benchmark import end to end (spec benchmark-import), on copies of the project's fixture, with the embedding
  * model mocked. Imports commit on their own thread, so these tests are not rolled back: they clean up after
- * themselves by release id and knowledge-base name.
+ * themselves by release id and knowledge-base name. They have a database of their own ({@link OwnDatabase}).
  */
+@ContextConfiguration(initializers = OwnDatabase.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BenchmarkImportServiceTest extends ServiceTestSupport {
 
@@ -123,6 +126,7 @@ class BenchmarkImportServiceTest extends ServiceTestSupport {
         jdbcTemplate.update("DELETE FROM knowledge_base WHERE name LIKE 'fixture-%'");
         jdbcTemplate.update("DELETE FROM eval_dataset WHERE release_id LIKE 'fixture-%'");
         jdbcTemplate.update("DELETE FROM benchmark_import WHERE release_id LIKE 'fixture-%' OR release_id = 'left-running'");
+        OwnDatabase.clearRecords(jdbcTemplate);
     }
 
     // Scenarios: An import completes in the background; Corpora become knowledge bases
@@ -362,10 +366,56 @@ class BenchmarkImportServiceTest extends ServiceTestSupport {
         assertThat(again.getReport().getAlignedCases()).isEqualTo(6);
     }
 
+    // Scenario: A release imported before records were
+    @Test
+    void aReleaseWhoseRecordsAreMissingGetsThemWhenImportedAgain() {
+        awaitFinished(service.startImport());
+        List<Integer> before = sizes();
+        OwnDatabase.clearRecords(jdbcTemplate);
+        int calls = embeddingCalls.get();
+
+        BenchmarkImportVO again = awaitFinished(service.startImport());
+
+        assertThat(again.getStatus()).isEqualTo(Status.COMPLETED);
+        assertThat(sizes()).isEqualTo(before);
+        assertThat(count("payment_platform.payment", "true")).isEqualTo(3);
+        assertThat(embeddingCalls.get()).isEqualTo(calls);
+    }
+
+    // Scenario: A value of the wrong type fails the import
+    @Test
+    void aRecordThatDoesNotFitFailsTheImportBeforeAnyDocument() {
+        BenchmarkFixture.changeRecords(RELEASE, "UPDATE refunds SET created_at = 'yesterday'");
+        BenchmarkFixture.rehash(RELEASE);
+
+        BenchmarkImportVO done = awaitFinished(service.startImport());
+
+        assertThat(done.getStatus()).isEqualTo(Status.FAILED);
+        assertThat(done.getReason())
+                .isEqualTo("Failed while storing the records: refund record 1: created_at is not a time with its zone");
+        assertThat(recordCount()).isZero();
+        assertThat(embeddingCalls.get()).isZero();
+    }
+
+    // Scenario: Another release while records are stored
+    @Test
+    void anotherReleaseIsRefusedWhileRecordsAreStored() {
+        awaitFinished(service.startImport());
+        List<Integer> before = sizes();
+        BenchmarkFixture.renameRelease(RELEASE, "fixture-bench-v2");
+
+        assertThatThrownBy(() -> service.startImport())
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409))
+                .hasMessageStartingWith("The records of release fixture-bench-v1 are stored");
+        assertThat(sizes()).isEqualTo(before);
+        assertThat(count("benchmark_import", "true")).isEqualTo(1);
+    }
+
     // Scenario: Another release becomes another dataset
     @Test
     void anotherReleaseBecomesAnotherDataset() {
         BenchmarkImportVO first = awaitFinished(service.startImport());
+        OwnDatabase.clearRecords(jdbcTemplate);
         List<Integer> firstSizes = datasetSizes(RELEASE_ID);
         BenchmarkFixture.renameRelease(RELEASE, "fixture-bench-v2");
 
@@ -493,14 +543,20 @@ class BenchmarkImportServiceTest extends ServiceTestSupport {
         }
     }
 
-    /** Knowledge bases, documents, chunks, datasets, cases, and corpus rows of every fixture release. */
+    /** Knowledge bases, documents, chunks, datasets, cases, corpus rows, and records of every fixture release. */
     private List<Integer> sizes() {
         return List.of(count("knowledge_base", "name LIKE 'fixture-%'"),
                 count("document d JOIN knowledge_base k ON k.id = d.kb_id", "k.name LIKE 'fixture-%'"),
                 count("chunk_bge_m3 c JOIN knowledge_base k ON k.id = c.kb_id", "k.name LIKE 'fixture-%'"),
                 count("eval_dataset", "release_id LIKE 'fixture-%'"),
                 count("eval_case c JOIN eval_dataset d ON d.id = c.dataset_id", "d.release_id LIKE 'fixture-%'"),
-                count("eval_dataset_kb k JOIN eval_dataset d ON d.id = k.dataset_id", "d.release_id LIKE 'fixture-%'"));
+                count("eval_dataset_kb k JOIN eval_dataset d ON d.id = k.dataset_id", "d.release_id LIKE 'fixture-%'"),
+                recordCount());
+    }
+
+    private int recordCount() {
+        return jdbcTemplate.queryForList("SELECT tablename FROM pg_tables WHERE schemaname = 'payment_platform'", String.class)
+                .stream().mapToInt(table -> count("payment_platform." + table, "true")).sum();
     }
 
     /** Knowledge bases, documents, chunks, and cases of one release's dataset. */

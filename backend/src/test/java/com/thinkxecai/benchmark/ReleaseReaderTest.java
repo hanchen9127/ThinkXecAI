@@ -108,6 +108,66 @@ class ReleaseReaderTest {
         assertRefused(ReleaseReader.CHUNK_INDEX + " does not match its hash in the release manifest");
     }
 
+    // Scenario: A changed record file is refused
+    @Test
+    void aChangedRecordFileIsRefused() throws IOException {
+        for (String path : RecordTables.RUNTIME_FILES) {
+            BenchmarkFixture.copyTo(release);
+            append(path, "\n");
+            assertRefused(path + " does not match its hash in the release manifest");
+        }
+        BenchmarkFixture.copyTo(release);
+        BenchmarkFixture.changeRecords(release, "DELETE FROM refunds");
+        assertRefused(BenchmarkFixture.RECORDS + " does not match its hash in the release manifest");
+    }
+
+    // Scenario: The SQLite file has any name
+    @Test
+    void theSqliteFileIsFoundByItsEnding() throws IOException {
+        byte[] sqlite = Files.readAllBytes(release.resolve(BenchmarkFixture.RECORDS));
+        Files.move(release.resolve(BenchmarkFixture.RECORDS), release.resolve("data/generated/canonical/other.sqlite"));
+        replaceInManifest("canonical/fixture.sqlite", "canonical/other.sqlite");
+
+        assertThat(ReleaseReader.read(release, MARKDOWN).records().sqlite()).isEqualTo(sqlite);
+    }
+
+    // Scenario: No record file, or too many
+    @Test
+    void aReleaseWithoutOneSqliteFileIsRefused() throws IOException {
+        Files.copy(release.resolve(BenchmarkFixture.RECORDS), release.resolve("data/generated/canonical/other.sqlite"));
+        addToManifest("data/generated/canonical/other.sqlite");
+        assertRefused(BenchmarkFixture.MANIFEST + " lists more than one .sqlite file directly under "
+                + "data/generated/canonical/: [data/generated/canonical/fixture.sqlite, data/generated/canonical/other.sqlite]");
+
+        BenchmarkFixture.copyTo(release);
+        // A SQLite file anywhere else, such as beside the audit journal, is not the release's record file.
+        Files.createDirectories(release.resolve("data/generated/canonical/audit"));
+        Files.move(release.resolve(BenchmarkFixture.RECORDS),
+                release.resolve("data/generated/canonical/audit/fixture.sqlite"));
+        replaceInManifest("canonical/fixture.sqlite", "canonical/audit/fixture.sqlite");
+        assertRefused(BenchmarkFixture.MANIFEST + " lists no .sqlite file directly under data/generated/canonical/");
+    }
+
+    @Test
+    void aSqlitePathAFileSystemCouldReadOutsideTheFolderIsNotTheRecordFile() throws IOException {
+        com.fasterxml.jackson.databind.JsonNode manifest = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                Files.readString(release.resolve(BenchmarkFixture.MANIFEST))
+                        .replace("canonical/fixture.sqlite", "canonical/..\\\\fixture.sqlite"));
+        BenchmarkFixture.writeManifest(release, manifest);
+
+        assertRefused(BenchmarkFixture.MANIFEST + " lists no .sqlite file directly under data/generated/canonical/");
+    }
+
+    // Scenario: No record file, or too many
+    @Test
+    void aMissingRuntimeFileIsRefused() throws IOException {
+        for (String path : RecordTables.RUNTIME_FILES) {
+            BenchmarkFixture.copyTo(release);
+            Files.delete(release.resolve(path));
+            assertRefused(path + " is missing");
+        }
+    }
+
     @Test
     void noManifestIsRefused() throws IOException {
         Files.delete(release.resolve(BenchmarkFixture.MANIFEST));
@@ -267,6 +327,12 @@ class ReleaseReaderTest {
         ((com.fasterxml.jackson.databind.node.ArrayNode) manifest.withArray("artifact_groups").get(0).withArray("artifacts"))
                 .addObject().put("path", path).put("sha256", "").put("bytes", 0);
         BenchmarkFixture.writeManifest(release, manifest);
+        BenchmarkFixture.rehash(release);
+    }
+
+    private void replaceInManifest(String from, String to) throws IOException {
+        Path manifest = release.resolve(BenchmarkFixture.MANIFEST);
+        Files.writeString(manifest, Files.readString(manifest).replace(from, to));
         BenchmarkFixture.rehash(release);
     }
 

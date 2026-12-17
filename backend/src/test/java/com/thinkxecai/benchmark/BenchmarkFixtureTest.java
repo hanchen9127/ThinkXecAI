@@ -38,6 +38,7 @@ class BenchmarkFixtureTest {
         List<String> listed = listedPaths(BenchmarkFixture.SOURCE);
         List<String> expected = new ArrayList<>(List.of(
                 "data/index/knowledge_chunks.jsonl", "benchmark/resolved/resolved_blueprints.jsonl"));
+        expected.addAll(RecordTables.RUNTIME_FILES);
         try (Stream<Path> documents = Files.walk(BenchmarkFixture.SOURCE.resolve("data/knowledge"))) {
             documents.filter(Files::isRegularFile)
                     .forEach(file -> expected.add(BenchmarkFixture.SOURCE.relativize(file).toString().replace('\\', '/')));

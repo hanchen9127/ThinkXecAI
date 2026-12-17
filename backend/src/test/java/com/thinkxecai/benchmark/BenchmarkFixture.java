@@ -14,6 +14,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.HexFormat;
 import java.util.stream.Stream;
 
@@ -21,6 +25,7 @@ import java.util.stream.Stream;
  * The project's benchmark fixture: a small release in the benchmark's file layout, written for these tests, with ids
  * of its own format. Its bytes are exact ({@code -text} in {@code .gitattributes}), because its manifest lists their
  * SHA-256. Tests copy it, change the copy, and {@link #rehash} it, so each scenario gets an intact release of its own.
+ * A copy also gets the SQLite file with the records, built from a script, so that no binary file is committed.
  */
 public final class BenchmarkFixture {
 
@@ -30,6 +35,10 @@ public final class BenchmarkFixture {
     public static final String RELEASE_ID = "fixture-bench-v1";
     public static final String MANIFEST = "data/releases/" + RELEASE_ID + "/release_manifest.json";
     public static final String CHECKSUM = "data/releases/" + RELEASE_ID + "/release_manifest.sha256";
+
+    /** The copy's SQLite file. An import finds it by its ending, not by this name. */
+    public static final String RECORDS = "data/generated/canonical/fixture.sqlite";
+    private static final Path RECORDS_SCRIPT = Path.of("src", "test", "resources", "benchmark-fixture-records.sql");
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -47,9 +56,29 @@ public final class BenchmarkFixture {
                     Files.copy(file, to, StandardCopyOption.REPLACE_EXISTING);
                 }
             }
+            Files.deleteIfExists(target.resolve(RECORDS));
+            changeRecords(target, Files.readString(RECORDS_SCRIPT, StandardCharsets.UTF_8));
+            ObjectNode manifest = (ObjectNode) JSON.readTree(target.resolve(MANIFEST).toFile());
+            manifest.withArray("artifact_groups").forEach(group -> {
+                if (group.get("group_id").asText().equals("records")) {
+                    ((ObjectNode) group).withArray("artifacts").addObject().put("path", RECORDS);
+                }
+            });
+            writeManifest(target, manifest);
+            rehash(target);
             return target;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Runs {@code sql} on the copy's SQLite file; the caller rehashes the release. */
+    public static void changeRecords(Path root, String sql) {
+        try (Connection sqlite = DriverManager.getConnection("jdbc:sqlite:" + root.resolve(RECORDS));
+             Statement statement = sqlite.createStatement()) {
+            statement.executeUpdate(sql);
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
         }
     }
 
