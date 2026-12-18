@@ -44,6 +44,9 @@ DELETE /agents/{agentId}
   applies from the agent's next answer.
 - `allowedTools` may only name optional tools (`dataBaseTool`, `emailTool`); anything else is rejected with
   `400`. Fixed tools are given to every agent.
+- `allowedToolPacks` may only name data tool packs that `GET /tool-packs` lists (`payment_platform`), at most 50;
+  anything else, or a null entry, is rejected with `400`, and a name given twice is kept once. A pack's tools are
+  offered only in a mode that offers packs; Naive and Hybrid keep the list and offer none (ADR 083).
 
 ## Chat sessions
 
@@ -70,7 +73,8 @@ DELETE /chat-messages/{chatMessageId}
 
 - `POST /chat-messages` accepts user messages only; sending one starts the agent.
 - A tool message's `metadata.toolResponse.failure` is `null` on success, or `UNKNOWN_TOOL`,
-  `INVALID_ARGUMENTS`, `REFUSED`, or `TOOL_ERROR`.
+  `INVALID_ARGUMENTS`, `REFUSED`, `TOOL_ERROR`, or `TRUNCATED`. `TRUNCATED` marks a data tool call whose list
+  was cut at 50 records: the call worked and its result holds the 50 newest.
 - An assistant message from a model call carries `metadata.usage`
   `{ promptTokens, completionTokens, totalTokens }` when the provider reported it; a usage of all zeros
   counts as not reported. The numbers are the provider's own: Qwen counts its thinking inside
@@ -164,6 +168,18 @@ Returns every tool a person sees, fixed ones first (not `terminate`), as
 `{ name, callName, label, description, type }`: `name` is what an agent's `allowedTools` stores, `callName`
 what the model calls, and `label` what the UI shows.
 
+## Tool packs
+
+```
+GET    /tool-packs
+```
+
+Lists the data tool packs an agent can be given, by name, as `{ name, label, description, tools }`, each tool
+as `{ name, group, description }`. The pack `payment_platform` has 20 read-only lookups of the records a
+benchmark import stores, in four groups (ADR 094): `query_accounts`, `query_payments`, `query_webhooks`, and
+`get_runtime_state`. Each takes the account and environment (all but `get_service_status`) and an optional
+`asOf` no later than the run's clock, and returns at most 50 records as they were at that time.
+
 ## RAG modes
 
 ```
@@ -181,14 +197,18 @@ GET    /retrieval-log/session/{sessionId}
 Lists a chat's retrievals, oldest first. Each entry has:
 
 - `triggerMessageId`: the user message it was made for;
-- `kind` (`RETRIEVAL`), `mode`, `strategy`, `query`, `filters`, `kbIds`, `durationMs`;
+- `kind` (`RETRIEVAL` for a search, `DATA_TOOL` for a data tool call), `mode`, `strategy`, `query`, `filters`,
+  `kbIds`, `durationMs`;
 - `chunks`: the sections as the model saw them, each with its ids, `title`, `content`, `documentName`,
   `kbName`, `rank`, a `provenance` of `denseRank`, `keywordRank`, `fusedScore`, `rerankScore` (null where a
   stage did not run or a search did not find the section), and the document's `metadata` at retrieval:
   `docType`, `effectiveFrom`, `effectiveTo` (each null when not given), `apiVersions` (`["all_supported"]`
   for every version), and `errorCodes` (each an empty list when not given). `metadata` is null when the
   document has none of them, and for a retrieval logged before they were kept (ADR 091);
-- `toolMessageId`, `toolName`, `recordIds`: for data tools, null for now.
+- `toolMessageId`, `toolName`, `recordIds`: for a `DATA_TOOL` entry, the tool message that holds the result,
+  the tool, and the evidence ids of the records returned (`sql:payment:…`, `runtime:req:…`); its `query` is the
+  call's arguments as JSON with the time used as `asOf`, and `filters`, `kbIds` and `chunks` are empty. A call
+  refused before it ran has no entry. Null for a `RETRIEVAL` entry.
 
 ## Benchmark import
 
