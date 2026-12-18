@@ -294,7 +294,7 @@ decisions are ADR 068–094 in [docs/adr/](docs/adr/README.md).
   later change is undone where the record's own timestamps give the earlier state, and shown as "not known"
   where they do not. Lists return at most 50 records, newest first, and say when they were cut. API requests,
   delivery attempts, and usage are kept only for the retention of the plan the account had then, and of its
-  plan at the run's time, from `THINKXECAI_DATA_TOOLS_RETENTION`; without an entry for that plan, those lookups fail naming the setting.
+  plan at the run's time, from `THINKXECAI_DATA_TOOLS_RETENTION`; without an entry for either plan, those lookups fail naming the plan and the setting.
 - Each data tool call that ran is logged with its arguments, its time, and the evidence ids of the records it
   returned, as a `DATA_TOOL` row of the retrieval log beside the tool message.
 
@@ -314,7 +314,7 @@ decisions are ADR 068–094 in [docs/adr/](docs/adr/README.md).
 
 ### Quality
 
-- 1484 backend tests and 475 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1488 backend tests and 475 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

@@ -6,12 +6,15 @@ INSERT INTO payment_platform.account VALUES
   ('acct_fixture_a', 'Harbour Ferries', 'eu', 'v2', 'active', 'pro', '2025-10-01T00:00:00Z', '2025-10-01T00:00:00Z', '2026-03-05T00:00:00Z'),
   ('acct_fixture_b', 'Hill Ferries', 'us', 'v1', 'not_enabled', 'basic', '2025-10-01T00:00:00Z', '2025-10-01T00:00:00Z', '2025-10-01T00:00:00Z'),
   ('acct_fixture_c', 'Cliff Ferries', 'us', 'v1', 'active', 'enterprise', '2025-10-01T00:00:00Z', '2025-10-01T00:00:00Z', '2025-10-01T00:00:00Z'),
+  ('acct_fixture_d', 'Dune Ferries', 'us', 'v1', 'active', 'enterprise', '2025-10-01T00:00:00Z', '2025-10-01T00:00:00Z', '2026-03-10T00:00:00Z'),
   ('acct_fixture_late', 'Late Ferries', 'us', 'v1', 'active', 'basic', '2026-04-01T00:00:00Z', '2026-04-01T00:00:00Z', '2026-04-01T00:00:00Z');
 
 INSERT INTO payment_platform.plan_change VALUES
   ('pc_fixture_1', 'acct_fixture_a', 'basic', 'pro', '2026-03-04T00:00:00Z', '2026-03-05T00:00:00Z', 'effective'),
   -- requested on 2026-03-01 for 2026-03-20, and canceled at a time the records do not give.
-  ('pc_fixture_2', 'acct_fixture_b', 'basic', 'pro', '2026-03-01T00:00:00Z', '2026-03-20T00:00:00Z', 'canceled');
+  ('pc_fixture_2', 'acct_fixture_b', 'basic', 'pro', '2026-03-01T00:00:00Z', '2026-03-20T00:00:00Z', 'canceled'),
+  -- account d moved to a plan with no retention period on 2026-03-10.
+  ('pc_fixture_3', 'acct_fixture_d', 'basic', 'enterprise', '2026-03-09T00:00:00Z', '2026-03-10T00:00:00Z', 'effective');
 
 INSERT INTO payment_platform.feature_flag VALUES
   ('acct_fixture_a', 'production', 'beta_dashboard', false, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
@@ -80,8 +83,8 @@ INSERT INTO payment_platform.webhook_delivery_attempt VALUES
   ('att_fixture_3', 'whd_fixture_1', 'evt_fixture_1', 'we_fixture_2', 3, '2026-03-02T10:20:00Z', 200, 80, 'ok', NULL, 1, '2026-03-02T10:20:00Z', '{"verified": true}', NULL, 'delivered');
 
 -- 51 requests of account a, one a minute from 09:00 to 09:50 on 2026-03-02; every tenth failed with a 500. Request
--- old_1 was made on 2026-02-20, ten days before 2026-03-02; request 2 started at 09:59 and failed at 10:00:30;
--- account c has one request.
+-- old_1 was made on 2026-02-20, ten days before 2026-03-02, and mid_1 on 2026-02-25; request 2 started at 09:59
+-- and failed at 10:00:30; accounts c and d have one request each.
 INSERT INTO payment_platform.api_request
 SELECT 'req_fixture_w' || lpad(n::text, 2, '0'), 'acct_fixture_a', 'production', 'payments', 'eu', 'POST', '/v1/payments', 'v2',
        '2026-03-02T09:00:00Z'::timestamptz + make_interval(mins => n),
@@ -92,6 +95,8 @@ FROM generate_series(0, 50) AS n;
 INSERT INTO payment_platform.api_request VALUES
   ('req_fixture_1', 'acct_fixture_a', 'production', 'payments', 'eu', 'POST', '/v1/payments', 'v2', '2026-03-02T09:59:59Z', '2026-03-02T10:00:05Z', 200, NULL, 6000, 'payment', 'pay_fixture_1', NULL, '{"idempotent": false}'),
   ('req_fixture_2', 'acct_fixture_a', 'production', 'payments', 'eu', 'POST', '/v1/payments', 'v2', '2026-03-02T09:59:00Z', '2026-03-02T10:00:30Z', 500, 'internal_error', 90000, NULL, NULL, NULL, '{}'),
+  ('req_fixture_mid_1', 'acct_fixture_a', 'production', 'payments', 'eu', 'GET', '/v1/payments/{id}', 'v2', '2026-02-25T09:00:00Z', '2026-02-25T09:00:01Z', 200, NULL, 50, 'payment', 'pay_fixture_6', NULL, '{}'),
+  ('req_fixture_d_1', 'acct_fixture_d', 'production', 'payments', 'us', 'GET', '/v1/payments', 'v1', '2026-03-04T09:00:00Z', '2026-03-04T09:00:01Z', 200, NULL, 50, NULL, NULL, NULL, '{}'),
   ('req_fixture_old_1', 'acct_fixture_a', 'production', 'payments', 'eu', 'GET', '/v1/payments/{id}', 'v2', '2026-02-20T09:00:00Z', '2026-02-20T09:00:01Z', 200, NULL, 50, 'payment', 'pay_fixture_6', NULL, '{}'),
   ('req_fixture_c_1', 'acct_fixture_c', 'production', 'payments', 'us', 'GET', '/v1/payments', 'v1', '2026-03-02T09:00:00Z', '2026-03-02T09:00:01Z', 200, NULL, 50, NULL, NULL, NULL, '{}');
 

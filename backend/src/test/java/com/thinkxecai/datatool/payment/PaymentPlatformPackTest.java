@@ -462,6 +462,21 @@ class PaymentPlatformPackTest extends MapperTestSupport {
             assertThat(callWithClock("get_request", "2026-03-02T00:00:00Z", "2026-03-06T00:00:00Z",
                     "requestId", "req_fixture_old_1").records())
                     .as("basic's 7 days at the tool's time, though pro's 30 at the run's would keep it").isEmpty();
+            assertThat(only(callWithClock("get_request", "2026-03-02T00:00:00Z", "2026-03-06T00:00:00Z",
+                    "requestId", "req_fixture_mid_1")))
+                    .as("within basic's 7 days of the tool's time and pro's 30 of the run's")
+                    .containsEntry(EVIDENCE, "runtime:req:req_fixture_mid_1");
+        }
+
+        @Test
+        void aLaterPlanWithoutARetentionFailsNamingIt() {
+            assertThat(only(call("get_request", "2026-03-05T00:00:00Z", "accountId", "acct_fixture_d",
+                    "requestId", "req_fixture_d_1"))).containsEntry(EVIDENCE, "runtime:req:req_fixture_d_1");
+            assertThatThrownBy(() -> callWithClock("get_request", "2026-03-05T00:00:00Z", "2026-03-12T00:00:00Z",
+                    "accountId", "acct_fixture_d", "requestId", "req_fixture_d_1"))
+                    .isInstanceOfSatisfying(ToolCallFailure.class,
+                            e -> assertThat(e.kind()).isEqualTo(ToolFailureKind.TOOL_ERROR))
+                    .hasMessageContaining("enterprise").hasMessageContaining(RetentionPeriods.SETTING);
         }
 
         @Test
