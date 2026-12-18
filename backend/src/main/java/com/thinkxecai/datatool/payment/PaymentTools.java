@@ -73,7 +73,10 @@ final class PaymentTools {
             + " FROM payment_platform.subscription s WHERE s.account_id = :a AND s.environment = :e"
             + " AND s.created_at <= :t AND s.subscription_id = :id";
 
-    /** An invoice exists once its period has ended (it is billed in arrears), as a draft until it is finalized. */
+    /**
+     * An invoice exists once its period has ended (it is billed in arrears) or, if earlier, once it was finalized; it
+     * is a draft until it is finalized.
+     */
     private static final String INVOICE = "SELECT 'sql:invoice:' || i.invoice_id AS \"evidenceId\", i.invoice_id,"
             + " i.subscription_id,"
             + " CASE WHEN i.paid_at <= :t THEN 'paid'"
@@ -84,7 +87,7 @@ final class PaymentTools {
             + ", i.currency, i.period_start, i.period_end, "
             + until("i.finalized_at", "finalized_at") + ", " + until("i.paid_at", "paid_at")
             + " FROM payment_platform.invoice i WHERE i.account_id = :a AND i.environment = :e"
-            + " AND i.period_end <= :t AND i.invoice_id = :id";
+            + " AND LEAST(i.period_end, i.finalized_at) <= :t AND i.invoice_id = :id";
 
     private static final String INVOICE_ATTEMPTS = "SELECT 'sql:invoice_attempt:' || x.invoice_id || ':' ||"
             + " x.attempt_number AS \"evidenceId\", x.invoice_id, x.attempt_number, x.payment_id, x.scheduled_at,"
@@ -119,7 +122,7 @@ final class PaymentTools {
                 PlatformTool.scoped("get_payment", GROUP,
                         "A payment at the tool's time: amount, customer, status, failure, and when it settled.",
                         List.of(id("paymentId", "The payment, for example pay_123.")),
-                        (arguments, time) -> byId(db, GET_PAYMENT, arguments, time, "paymentId")),
+                        (arguments, time, now) -> byId(db, GET_PAYMENT, arguments, time, "paymentId")),
                 PlatformTool.scoped("list_payments", GROUP,
                         "The account's payments created in a window, newest first.",
                         List.of(DataToolParameter.optionalEnum("status",
@@ -128,7 +131,7 @@ final class PaymentTools {
                                 DataToolParameter.optional("customerId", DataToolParameter.Type.ID,
                                         "Only this customer's payments."),
                                 PlatformTool.FROM_PARAMETER, PlatformTool.TO_PARAMETER),
-                        (arguments, time) -> {
+                        (arguments, time, now) -> {
                             MapSqlParameterSource params = PlatformTool.scope(arguments, time);
                             PlatformTool.optionalText(params, "status", arguments, "status");
                             PlatformTool.optionalText(params, "customer", arguments, "customerId");
@@ -138,26 +141,26 @@ final class PaymentTools {
                 PlatformTool.scoped("get_refund", GROUP,
                         "A refund at the tool's time: its payment, amount, mode, status and completion.",
                         List.of(id("refundId", "The refund, for example re_123.")),
-                        (arguments, time) -> byId(db, REFUND, arguments, time, "refundId")),
+                        (arguments, time, now) -> byId(db, REFUND, arguments, time, "refundId")),
                 PlatformTool.scoped("get_subscription", GROUP,
                         "A subscription at the tool's time: its customer, status, price, trial and current period.",
                         List.of(id("subscriptionId", "The subscription, for example sub_123.")),
-                        (arguments, time) -> byId(db, SUBSCRIPTION, arguments, time, "subscriptionId")),
+                        (arguments, time, now) -> byId(db, SUBSCRIPTION, arguments, time, "subscriptionId")),
                 PlatformTool.scoped("get_invoice_timeline", GROUP,
                         "An invoice at the tool's time, then its payment attempts made by then, in time order.",
                         List.of(id("invoiceId", "The invoice, for example in_123.")),
-                        (arguments, time) -> invoiceTimeline(db, arguments, time)),
+                        (arguments, time, now) -> invoiceTimeline(db, arguments, time)),
                 PlatformTool.scoped("get_customer", GROUP,
                         "A customer at the tool's time: email, name, metadata and status.",
                         List.of(id("customerId", "The customer, for example cus_123.")),
-                        (arguments, time) -> byId(db, GET_CUSTOMER, arguments, time, "customerId")),
+                        (arguments, time, now) -> byId(db, GET_CUSTOMER, arguments, time, "customerId")),
                 PlatformTool.scoped("list_customers", GROUP,
                         "The account's customers in the environment, newest first.",
                         List.of(DataToolParameter.optional("email", DataToolParameter.Type.TEXT,
                                         "Only the customer with this email, ignoring case."),
                                 DataToolParameter.optionalEnum("status", List.of("active", "deleted"),
                                         "Only customers with this status at the tool's time.")),
-                        (arguments, time) -> {
+                        (arguments, time, now) -> {
                             MapSqlParameterSource params = PlatformTool.scope(arguments, time);
                             PlatformTool.optionalText(params, "email", arguments, "email");
                             PlatformTool.optionalText(params, "status", arguments, "status");

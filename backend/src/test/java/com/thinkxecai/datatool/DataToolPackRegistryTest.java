@@ -88,6 +88,54 @@ class DataToolPackRegistryTest {
         assertThat(registry.callbacksFor(List.of("payment_platform"))).isEmpty();
     }
 
+    @Test
+    void aPackWithoutALabelOrDescriptionStopsStartup() {
+        assertRefused("blank has no label or description", described("blank", " ", "A pack."));
+        assertRefused("blank has no label or description", described("blank", "Blank", ""));
+    }
+
+    @Test
+    void aToolWithoutAGroupOrDescriptionStopsStartup() {
+        assertRefused("no_group has no group or description", TestPacks.pack("p", new TestPacks.EchoRecord("no_group") {
+            @Override
+            public String group() {
+                return " ";
+            }
+        }));
+        assertRefused("no_text has no group or description", TestPacks.pack("p", new TestPacks.EchoRecord("no_text") {
+            @Override
+            public String description() {
+                return "";
+            }
+        }));
+    }
+
+    /** A pack named {@code name} with this label and description and one tool. */
+    private static DataToolPack described(String name, String label, String description) {
+        DataToolPack pack = TestPacks.pack(name, new TestPacks.EchoRecord());
+        return new DataToolPack() {
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public String label() {
+                return label;
+            }
+
+            @Override
+            public String description() {
+                return description;
+            }
+
+            @Override
+            public List<DataTool> tools() {
+                return pack.tools();
+            }
+        };
+    }
+
     private void assertRefused(String problem, DataToolPack... packs) {
         assertThatThrownBy(() -> new DataToolPackRegistry(Arrays.asList(packs), tools, objectMapper))
                 .isInstanceOf(IllegalStateException.class)

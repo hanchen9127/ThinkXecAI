@@ -41,10 +41,10 @@ final class PlatformTool implements DataTool {
     private static final Duration DEFAULT_WINDOW = Duration.ofHours(24);
     private static final DateTimeFormatter UTC_TIME = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
 
-    /** The query of a tool, given its arguments and the time it reads at. */
+    /** The query of a tool, given its arguments, the time it reads at, and the run clock's time. */
     @FunctionalInterface
     interface Query {
-        DataToolResult run(DataToolArguments arguments, OffsetDateTime time);
+        DataToolResult run(DataToolArguments arguments, OffsetDateTime time, OffsetDateTime now);
     }
 
     private final String name;
@@ -100,7 +100,8 @@ final class PlatformTool implements DataTool {
 
     @Override
     public DataToolResult run(DataToolArguments arguments, DataToolCall call) {
-        return query.run(arguments, call.time().withOffsetSameInstant(ZoneOffset.UTC));
+        return query.run(arguments, call.time().withOffsetSameInstant(ZoneOffset.UTC),
+                call.now().withOffsetSameInstant(ZoneOffset.UTC));
     }
 
     /** {@code :a}, {@code :e} and {@code :t}, and {@code :lim} for a list. */

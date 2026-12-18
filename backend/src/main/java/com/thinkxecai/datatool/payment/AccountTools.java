@@ -61,9 +61,14 @@ final class AccountTools {
             + " FROM payment_platform.feature_flag f WHERE f.account_id = :a AND f.environment = :e"
             + " ORDER BY f.feature_name LIMIT :lim";
 
+    /**
+     * Plan changes requested by the time. One in effect later was scheduled then; one canceled and due later has no
+     * time of its cancellation, so its status then is not known.
+     */
     private static final String PLAN_CHANGES = "SELECT 'sql:account_plan:' || c.plan_change_id AS \"evidenceId\","
             + " c.plan_change_id, c.from_plan, c.to_plan, c.requested_at, c.effective_at,"
-            + " CASE WHEN c.status = 'effective' AND c.effective_at > :t THEN 'scheduled' ELSE c.status END AS status"
+            + " CASE WHEN c.status = 'effective' AND c.effective_at > :t THEN 'scheduled'"
+            + " WHEN c.status = 'canceled' AND c.effective_at > :t THEN '" + NOT_KNOWN + "' ELSE c.status END AS status"
             + " FROM payment_platform.plan_change c WHERE c.account_id = :a AND c.requested_at <= :t"
             + " ORDER BY c.requested_at DESC, c.plan_change_id DESC LIMIT :lim";
 
@@ -75,25 +80,25 @@ final class AccountTools {
                 PlatformTool.scoped("get_account", GROUP,
                         "An account at the tool's time: its name, region, default API version, production status, and"
                                 + " the plan it had then.",
-                        List.of(), (arguments, time) -> PlatformTool.single(db.read(reader ->
+                        List.of(), (arguments, time, now) -> PlatformTool.single(db.read(reader ->
                                 reader.rows(ACCOUNT, PlatformTool.scope(arguments, time))))),
                 PlatformTool.scoped("list_api_keys", GROUP,
                         "The account's API keys in the environment, newest first, with each key's status then.",
                         List.of(DataToolParameter.optionalEnum("status", List.of("active", "expiring", "revoked"),
                                 "Only keys with this status.")),
-                        (arguments, time) -> {
+                        (arguments, time, now) -> {
                             MapSqlParameterSource params = PlatformTool.scope(arguments, time);
                             PlatformTool.optionalText(params, "status", arguments, "status");
                             return DataToolResult.capped(db.read(reader -> reader.rows(API_KEYS, params)));
                         }),
                 PlatformTool.scoped("get_feature_flags", GROUP,
                         "The account's feature flags in the environment, by name, with each flag's setting then.",
-                        List.of(), (arguments, time) -> DataToolResult.capped(db.read(reader ->
+                        List.of(), (arguments, time, now) -> DataToolResult.capped(db.read(reader ->
                                 reader.rows(FLAGS, PlatformTool.scope(arguments, time))))),
                 PlatformTool.scoped("get_plan_timeline", GROUP,
                         "The account's plan changes requested by the tool's time, in time order, each scheduled or"
                                 + " in effect then.",
-                        List.of(), (arguments, time) -> PlatformTool.inTimeOrder(db.read(reader ->
+                        List.of(), (arguments, time, now) -> PlatformTool.inTimeOrder(db.read(reader ->
                                 reader.rows(PLAN_CHANGES, PlatformTool.scope(arguments, time))),
                                 DataToolResult.ROW_CAP)));
     }

@@ -3,7 +3,11 @@ package com.thinkxecai.agent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.agent.model.ChatClientRegistry;
+import com.thinkxecai.datatool.DataTool;
+import com.thinkxecai.datatool.DataToolPackRegistry;
 import com.thinkxecai.datatool.TestPacks;
+import com.thinkxecai.model.vo.ToolVO;
+import com.thinkxecai.service.ToolFacadeService;
 import com.thinkxecai.rag.mode.RagModeRegistry;
 import com.thinkxecai.service.ServiceTestSupport;
 import org.junit.jupiter.api.Test;
@@ -39,6 +43,12 @@ class DataToolRunTest extends ServiceTestSupport {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private DataToolPackRegistry dataToolPacks;
+
+    @Autowired
+    private ToolFacadeService tools;
 
     @MockitoBean
     private ChatClientRegistry chatClientRegistry;
@@ -134,6 +144,25 @@ class DataToolRunTest extends ServiceTestSupport {
         assertThat(ragModes.get("NAIVE").offersDataToolPacks()).isFalse();
         assertThat(ragModes.get("HYBRID").offersDataToolPacks()).isFalse();
         assertThat(ragModes.get(TestPacks.MODE).offersDataToolPacks()).isTrue();
+    }
+
+    // Scenarios: An agent with a pack in a mode that offers packs; Every group has its tools (offered)
+    @Test
+    void thePaymentPlatformPacksToolsAreOfferedBesideTheFixedAndOptionalTools() {
+        ScriptedChatModel model = new ScriptedChatModel().thenReply("Answer");
+        UUID session = chat(TestPacks.MODE, "payment_platform", model);
+        jdbcTemplate.update("UPDATE agent SET allowed_tools = '[\"emailTool\"]'::jsonb WHERE id = ?", agentOf(session));
+
+        runner.run(agentOf(session), session, ask(session, "Look it up"), () -> false);
+
+        List<String> offered = offeredTools(model, 0);
+        List<String> packTools = dataToolPacks.list().stream().filter(pack -> pack.name().equals("payment_platform"))
+                .findFirst().orElseThrow().tools().stream().map(DataTool::name).toList();
+        assertThat(packTools).hasSize(20);
+        assertThat(offered).containsAll(packTools).doesNotHaveDuplicates();
+        assertThat(offered).contains(tools.listFixedTools().stream().map(ToolVO::getCallName).toArray(String[]::new));
+        assertThat(offered).contains(tools.listOptionalTools().stream().filter(tool -> tool.getName().equals("emailTool"))
+                .map(ToolVO::getCallName).findFirst().orElseThrow());
     }
 
     @Test

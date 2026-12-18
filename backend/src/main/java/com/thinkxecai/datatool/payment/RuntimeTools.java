@@ -19,7 +19,8 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 
 /**
  * The group {@code get_runtime_state}: API requests, delivery attempts and usage, kept only for the retention of the
- * plan the account had at the tool's time (ADR 094 §4), and the service's incidents, which belong to no account.
+ * account's plan, at the tool's time and at the run's (ADR 094 §4), and the service's incidents, which belong to no
+ * account.
  */
 final class RuntimeTools {
 
@@ -102,7 +103,7 @@ final class RuntimeTools {
                         "An API request kept by the plan's log retention: route, status, error code, latency, and the"
                                 + " object it returned.",
                         List.of(PaymentTools.id("requestId", "The request, for example req_123.")),
-                        (arguments, time) -> retained(db, retention, arguments, time, params -> {
+                        (arguments, time, now) -> retained(db, retention, arguments, time, now, params -> {
                             PlatformDatabase.text(params, "id", arguments.text("requestId"));
                             return params;
                         }, GET_REQUEST, PlatformTool::single)),
@@ -118,7 +119,7 @@ final class RuntimeTools {
                                         "Only requests to this route, for example /v1/payments."),
                                 DataToolParameter.optional("failedOnly", DataToolParameter.Type.BOOLEAN,
                                         "Only requests answered with an HTTP status of 400 or more.")),
-                        (arguments, time) -> retained(db, retention, arguments, time, params -> {
+                        (arguments, time, now) -> retained(db, retention, arguments, time, now, params -> {
                             PlatformTool.window(params, arguments, time);
                             params.addValue("status", arguments.has("httpStatus") ? arguments.number("httpStatus")
                                     : null, Types.INTEGER);
@@ -132,7 +133,7 @@ final class RuntimeTools {
                         "A webhook delivery's attempts made by the tool's time and kept by the plan's log retention, in"
                                 + " time order: HTTP status, latency, error, signature check and next retry.",
                         List.of(PaymentTools.id("deliveryId", "The delivery, for example whd_123.")),
-                        (arguments, time) -> retained(db, retention, arguments, time, params -> {
+                        (arguments, time, now) -> retained(db, retention, arguments, time, now, params -> {
                             PlatformDatabase.text(params, "id", arguments.text("deliveryId"));
                             return params;
                         }, DELIVERY_ATTEMPTS, rows -> PlatformTool.inTimeOrder(rows, DataToolResult.ROW_CAP))),
@@ -140,7 +141,7 @@ final class RuntimeTools {
                         "The account's usage buckets in a window that had ended by the tool's time and are kept by the"
                                 + " plan's log retention, newest first: requests, errors, rate limiting and bursts.",
                         List.of(PlatformTool.FROM_PARAMETER, PlatformTool.TO_PARAMETER),
-                        (arguments, time) -> retained(db, retention, arguments, time, params -> {
+                        (arguments, time, now) -> retained(db, retention, arguments, time, now, params -> {
                             PlatformTool.window(params, arguments, time);
                             return params;
                         }, USAGE, DataToolResult::capped)),
@@ -155,7 +156,7 @@ final class RuntimeTools {
                                 DataToolParameter.optional("region", DataToolParameter.Type.TEXT,
                                         "Only incidents in this region."),
                                 PlatformTool.FROM_PARAMETER, PlatformTool.TO_PARAMETER),
-                        (arguments, time) -> {
+                        (arguments, time, now) -> {
                             MapSqlParameterSource params = new MapSqlParameterSource();
                             PlatformDatabase.time(params, "t", time);
                             params.addValue("lim", PlatformDatabase.FETCH);
@@ -168,20 +169,26 @@ final class RuntimeTools {
     }
 
     /**
-     * Runs {@code sql} with {@code :since}, the start of the retention of the plan the account had at {@code time}.
-     * An account that did not exist then has no records; a plan without a retention fails, naming the setting.
+     * Runs {@code sql} with {@code :since}, the later of two starts (ADR 094 §4): the retention of the plan the account
+     * had at {@code time}, counted back from it, and the retention of its plan at the run clock's {@code now}, counted
+     * back from now, so an earlier time never brings back a log the platform no longer keeps. An account that did not
+     * exist at {@code time} has no records; a plan without a retention fails, naming the setting.
      */
     private static DataToolResult retained(PlatformDatabase db, RetentionPeriods retention, DataToolArguments arguments,
-                                           OffsetDateTime time,
+                                           OffsetDateTime time, OffsetDateTime now,
                                            Function<MapSqlParameterSource, MapSqlParameterSource> bind, String sql,
                                            Function<List<Map<String, Object>>, DataToolResult> result) {
         MapSqlParameterSource params = bind.apply(scope(arguments, time));
+        MapSqlParameterSource atNow = scope(arguments, now);
         return db.read(reader -> {
             String plan = reader.value(PLAN, params, String.class);
             if (plan == null) {
                 return DataToolResult.of(List.of());
             }
-            PlatformDatabase.time(params, "since", time.minus(retention.of(plan)));
+            String planNow = reader.value(PLAN, atNow, String.class);
+            OffsetDateTime since = time.minus(retention.of(plan));
+            OffsetDateTime sinceNow = now.minus(retention.of(planNow));
+            PlatformDatabase.time(params, "since", sinceNow.isAfter(since) ? sinceNow : since);
             return result.apply(reader.rows(sql, params));
         });
     }

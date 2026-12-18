@@ -27,10 +27,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * (ADR 092), and the later value is not shown in its place.
  */
 @Component
-public class PlatformDatabase {
+class PlatformDatabase {
 
     /** The value of a field whose value at the tool's time the records cannot give. */
-    public static final String NOT_KNOWN = "not known";
+    static final String NOT_KNOWN = "not known";
 
     /** Rows fetched by a list: one more than the cap, so a cut list can say so. */
     static final int FETCH = DataToolResult.ROW_CAP + 1;
@@ -53,7 +53,7 @@ public class PlatformDatabase {
     }
 
     /** Runs {@code work} in one read-only transaction whose statements may take at most 5 seconds each. */
-    public <T> T read(Function<Reader, T> work) {
+    <T> T read(Function<Reader, T> work) {
         return readOnly.execute(status -> {
             jdbc.getJdbcTemplate().execute("SET TRANSACTION READ ONLY");
             jdbc.getJdbcTemplate().execute("SET LOCAL statement_timeout = '" + STATEMENT_TIMEOUT + "'");
@@ -83,13 +83,13 @@ public class PlatformDatabase {
     }
 
     /** Queries inside {@link #read}. */
-    public final class Reader {
+    final class Reader {
 
         private Reader() {
         }
 
         /** The rows of {@code sql}, each as a record. */
-        public List<Map<String, Object>> rows(String sql, MapSqlParameterSource params) {
+        List<Map<String, Object>> rows(String sql, MapSqlParameterSource params) {
             List<Map<String, Object>> rows = jdbc.queryForList(sql, params);
             List<Map<String, Object>> records = new ArrayList<>(rows.size());
             for (Map<String, Object> row : rows) {
@@ -99,7 +99,7 @@ public class PlatformDatabase {
         }
 
         /** The single value of the first row of {@code sql}, or null with no row. */
-        public <T> T value(String sql, MapSqlParameterSource params, Class<T> type) {
+        <T> T value(String sql, MapSqlParameterSource params, Class<T> type) {
             List<T> values = jdbc.queryForList(sql, params, type);
             return values.isEmpty() ? null : values.getFirst();
         }

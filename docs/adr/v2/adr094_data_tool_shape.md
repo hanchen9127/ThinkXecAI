@@ -50,7 +50,9 @@ Size. One account can make over a thousand API requests on a bad day. One reques
 3. **An optional `asOf`, never later than the run clock.** A tool sees the state at `asOf`, or at the run clock
    when it is not given, by the rules of ADR 092. A later time is refused.
 4. **Runtime retention is applied.** A runtime operation sees only logs within its account's retention period
-   before that time, by the plan the account had at that time. The periods come from the setting
+   before that time, by the plan the account had at that time. It also sees none that the platform no longer
+   kept at the run's own time, by the plan the account has then: the later of the two starts applies, so an
+   earlier time never brings back a log already gone (added 2026-12-19, in review). The periods come from the setting
    `THINKXECAI_DATA_TOOLS_RETENTION` (plan name and period), with nothing committed. A runtime operation for an
    account whose plan has no entry fails as a tool error naming the setting, instead of showing every log.
 5. **At most 50 rows, newest first.** A list returns the 50 newest records before its time. When more exist, the
@@ -63,4 +65,4 @@ Size. One account can make over a thousand API requests on a bad day. One reques
 - The model can choose a wrong earlier time; the trace shows the time each call used.
 - Runtime lookups do not work until the setting is filled in; the failure says which setting is missing.
 - A list larger than 50 rows is seen in parts, through narrower calls; there is no paging.
-- Owner, 2026-12-18.
+- Owner, 2026-12-18; the later of the two retention starts, owner, 2026-12-19.

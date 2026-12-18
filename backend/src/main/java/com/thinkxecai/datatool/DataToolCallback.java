@@ -61,10 +61,6 @@ public final class DataToolCallback implements ToolCallback {
                 .build();
     }
 
-    public DataTool tool() {
-        return tool;
-    }
-
     @Override
     public ToolDefinition getToolDefinition() {
         return definition;
@@ -98,7 +94,7 @@ public final class DataToolCallback implements ToolCallback {
                     AS_OF + " cannot be after the current time, " + UTC_TIME.format(now) + ".");
         }
         long started = System.nanoTime();
-        DataToolResult result = tool.run(arguments, new DataToolCall(time));
+        DataToolResult result = tool.run(arguments, new DataToolCall(time, now));
         int durationMs = (int) Math.min(Integer.MAX_VALUE, (System.nanoTime() - started) / 1_000_000);
 
         Map<String, Object> answer = new LinkedHashMap<>();

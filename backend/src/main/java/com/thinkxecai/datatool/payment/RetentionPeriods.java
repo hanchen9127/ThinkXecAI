@@ -17,16 +17,16 @@ import org.springframework.stereotype.Component;
  * empty setting is allowed, and then every runtime lookup fails naming the setting; a malformed one stops startup.
  */
 @Component
-public class RetentionPeriods {
+class RetentionPeriods {
 
     /** The environment variable, named in every error. */
-    public static final String SETTING = "THINKXECAI_DATA_TOOLS_RETENTION";
+    static final String SETTING = "THINKXECAI_DATA_TOOLS_RETENTION";
 
     private static final Pattern PAIR = Pattern.compile("([^=\\s,]+)\\s*=\\s*([1-9][0-9]{0,4})d");
 
     private final Map<String, Duration> periods;
 
-    public RetentionPeriods(@Value("${thinkxecai.data-tools.retention:}") String setting) {
+    RetentionPeriods(@Value("${thinkxecai.data-tools.retention:}") String setting) {
         this.periods = parse(setting);
     }
 
@@ -35,7 +35,7 @@ public class RetentionPeriods {
      *
      * @throws ToolCallFailure {@code TOOL_ERROR} naming the plan and the setting when it has no entry
      */
-    public Duration of(String plan) {
+    Duration of(String plan) {
         Duration period = periods.get(plan.toLowerCase(Locale.ROOT));
         if (period == null) {
             throw new ToolCallFailure(ToolFailureKind.TOOL_ERROR, "The runtime log retention of plan " + plan

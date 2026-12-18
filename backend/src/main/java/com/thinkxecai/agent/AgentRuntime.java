@@ -242,11 +242,6 @@ public class AgentRuntime {
         if (calls.stream().allMatch(call -> call.dataTool() == null)) {
             return;
         }
-        if (calls.size() != saved.size()) {
-            log.warn("{} saved tool results for {} calls; data-tool calls not logged for this step", saved.size(),
-                    calls.size());
-            return;
-        }
         UUID questionId = questionId();
         for (int i = 0; i < calls.size(); i++) {
             DataToolLog.Entry entry = calls.get(i).dataTool();

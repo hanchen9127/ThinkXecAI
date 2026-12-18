@@ -114,20 +114,16 @@ final class ToolOutcomes {
 
         @Override
         public String call(String toolInput, ToolContext toolContext) {
-            // A data tool puts the entry of a call whose query ran; one left by an earlier call is not this one's.
+            // A data tool puts its entry last, only when its query ran, and it is taken right after: a failed call
+            // leaves none behind.
             DataToolLog dataTools = DataToolLog.in(toolContext);
-            if (dataTools != null) {
-                dataTools.take();
-            }
             String result;
             try {
                 result = toolContext == null ? delegate.call(toolInput) : delegate.call(toolInput, toolContext);
             } catch (ToolExecutionException e) {
-                discard(dataTools);
                 recorded.add(new Outcome(kindOf(e.getCause() != null ? e.getCause() : e), null));
                 throw e;
             } catch (RuntimeException | Error e) {
-                discard(dataTools);
                 recorded.add(new Outcome(ToolFailureKind.TOOL_ERROR, null));
                 throw e;
             }
@@ -135,12 +131,6 @@ final class ToolOutcomes {
             // A result cut at the cap still worked: it keeps its rows and is stored as TRUNCATED (ADR 094).
             recorded.add(new Outcome(entry != null && entry.truncated() ? ToolFailureKind.TRUNCATED : null, entry));
             return result;
-        }
-
-        private void discard(DataToolLog dataTools) {
-            if (dataTools != null) {
-                dataTools.take();
-            }
         }
     }
 

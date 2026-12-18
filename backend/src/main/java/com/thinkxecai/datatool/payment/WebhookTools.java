@@ -48,16 +48,17 @@ final class WebhookTools {
 
     /**
      * A delivery at the time, from the attempts made by then: none means pending; otherwise the status the last one
-     * left, except that a delivery whose attempts were all made is exhausted once no retry is due. A delivery belongs
-     * to the account and environment of its event.
+     * left, except that a delivery whose attempts were all made is exhausted once no retry is due. A terminal status
+     * does not change, so one reached by then is the stored one and comes with its reason. A delivery belongs to the
+     * account and environment of its event.
      */
     private static final String DELIVERY = "SELECT 'sql:webhook_delivery:' || s.delivery_id AS \"evidenceId\","
             + " s.delivery_id, s.event_id, s.endpoint_id, s.status, s.attempt_count, s.first_attempt_at,"
             + " s.last_attempt_at, CASE WHEN s.status = 'retrying' THEN s.next_retry_at END AS next_attempt_at,"
             + " CASE WHEN s.delivered_at <= :t THEN s.delivered_at END AS delivered_at,"
-            + " CASE WHEN s.status = s.stored_status AND s.status IN ('delivered', 'exhausted', 'canceled')"
+            + " CASE WHEN s.status IN ('delivered', 'exhausted', 'canceled')"
             + " THEN s.terminal_reason END AS terminal_reason FROM ("
-            + " SELECT d.delivery_id, d.event_id, d.endpoint_id, d.status AS stored_status, d.delivered_at,"
+            + " SELECT d.delivery_id, d.event_id, d.endpoint_id, d.delivered_at,"
             + " d.terminal_reason, agg.n AS attempt_count, agg.first_at AS first_attempt_at,"
             + " agg.last_at AS last_attempt_at, last.next_retry_at,"
             + " CASE WHEN agg.n = 0 THEN CASE WHEN d.attempt_count > 0 OR d.status = 'pending' THEN 'pending'"
@@ -86,12 +87,12 @@ final class WebhookTools {
                         "A webhook endpoint at the tool's time: host, status, API version, signing secret version and"
                                 + " retry policy.",
                         List.of(PaymentTools.id("endpointId", "The endpoint, for example we_123.")),
-                        (arguments, time) -> PaymentTools.byId(db, GET_ENDPOINT, arguments, time, "endpointId")),
+                        (arguments, time, now) -> PaymentTools.byId(db, GET_ENDPOINT, arguments, time, "endpointId")),
                 PlatformTool.scoped("list_endpoints", GROUP,
                         "The account's webhook endpoints in the environment, newest first.",
                         List.of(DataToolParameter.optionalEnum("status", List.of("enabled", "disabled", "restricted"),
                                 "Only endpoints with this status at the tool's time.")),
-                        (arguments, time) -> {
+                        (arguments, time, now) -> {
                             MapSqlParameterSource params = scope(arguments, time);
                             optionalText(params, "status", arguments, "status");
                             return DataToolResult.capped(db.read(reader -> reader.rows(LIST_ENDPOINTS, params)));
@@ -99,12 +100,12 @@ final class WebhookTools {
                 PlatformTool.scoped("get_event", GROUP,
                         "An event: its type, API version, the object it is about, and the request that caused it.",
                         List.of(PaymentTools.id("eventId", "The event, for example evt_123.")),
-                        (arguments, time) -> PaymentTools.byId(db, EVENT, arguments, time, "eventId")),
+                        (arguments, time, now) -> PaymentTools.byId(db, EVENT, arguments, time, "eventId")),
                 PlatformTool.scoped("get_delivery", GROUP,
                         "A webhook delivery at the tool's time: its event and endpoint, status, attempts made by then,"
                                 + " and the next attempt.",
                         List.of(PaymentTools.id("deliveryId", "The delivery, for example whd_123.")),
-                        (arguments, time) -> PaymentTools.byId(db, DELIVERY, arguments, time, "deliveryId")));
+                        (arguments, time, now) -> PaymentTools.byId(db, DELIVERY, arguments, time, "deliveryId")));
     }
 
 }

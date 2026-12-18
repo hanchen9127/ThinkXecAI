@@ -45,8 +45,8 @@ progress ([status](#project-status)).
   document's type, effective dates, API versions, and error codes (ADR 091).
 - **Guarded tools.** The database tool runs one SELECT in a read-only transaction with a 5-second limit
   and a 200-row cap, under a login that can read only the sample tables (ADR 093); the email tool sends through Gmail only to an allowlist.
-  Data tool packs give an agent typed, read-only lookups instead of SQL: the `payment_platform` pack has 20, each
-  scoped to one account and showing the records as they were at a time no later than the run's (ADR 094); they
+  Data tool packs give an agent typed, read-only lookups instead of SQL: the `payment_platform` pack has 20, all
+  but the service status scoped to one account, showing the records as they were at a time no later than the run's (ADR 094); they
   come into use with Agentic mode. Each tool result records why a call failed: an unknown tool, wrong arguments,
   refused by a rule, or a tool error, and a data tool list cut at 50 records is marked truncated.
 - **Live trace UI.** A React chat view shows each run as a trace of its steps and tool results as they

@@ -9,7 +9,9 @@ INSERT INTO payment_platform.account VALUES
   ('acct_fixture_late', 'Late Ferries', 'us', 'v1', 'active', 'basic', '2026-04-01T00:00:00Z', '2026-04-01T00:00:00Z', '2026-04-01T00:00:00Z');
 
 INSERT INTO payment_platform.plan_change VALUES
-  ('pc_fixture_1', 'acct_fixture_a', 'basic', 'pro', '2026-03-04T00:00:00Z', '2026-03-05T00:00:00Z', 'effective');
+  ('pc_fixture_1', 'acct_fixture_a', 'basic', 'pro', '2026-03-04T00:00:00Z', '2026-03-05T00:00:00Z', 'effective'),
+  -- requested on 2026-03-01 for 2026-03-20, and canceled at a time the records do not give.
+  ('pc_fixture_2', 'acct_fixture_b', 'basic', 'pro', '2026-03-01T00:00:00Z', '2026-03-20T00:00:00Z', 'canceled');
 
 INSERT INTO payment_platform.feature_flag VALUES
   ('acct_fixture_a', 'production', 'beta_dashboard', false, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
@@ -37,22 +39,27 @@ INSERT INTO payment_platform.payment VALUES
   ('pay_fixture_6', 'acct_fixture_a', 'production', 'cus_fixture_1', 1500, 'eur', 'failed', 'v2', NULL, 'insufficient_funds', 'issuer', NULL, '2026-02-24T02:00:00Z', '2026-02-24T02:00:01Z', NULL, '2026-02-24T02:00:01Z'),
   ('pay_fixture_7', 'acct_fixture_a', 'production', 'cus_fixture_1', 1500, 'eur', 'succeeded', 'v2', NULL, NULL, NULL, NULL, '2026-02-27T00:00:00Z', '2026-02-27T00:00:01Z', '2026-02-27T00:00:01Z', '2026-02-27T00:00:01Z');
 
--- refund 1 was created on 2026-03-03 and succeeded on 2026-03-04.
+-- refund 1 was created on 2026-03-03 and succeeded on 2026-03-04; refund 2 was created then too and failed on
+-- 2026-03-04.
 INSERT INTO payment_platform.refund VALUES
-  ('re_fixture_1', 'pay_fixture_1', 'acct_fixture_a', 'production', 400, 'eur', 'succeeded', 'standard', NULL, NULL, '2026-03-03T00:00:00Z', '2026-03-04T00:00:00Z', '2026-03-04T00:00:00Z');
+  ('re_fixture_1', 'pay_fixture_1', 'acct_fixture_a', 'production', 400, 'eur', 'succeeded', 'standard', NULL, NULL, '2026-03-03T00:00:00Z', '2026-03-04T00:00:00Z', '2026-03-04T00:00:00Z'),
+  ('re_fixture_2', 'pay_fixture_7', 'acct_fixture_a', 'production', 300, 'eur', 'failed', 'instant', 'expired_card', NULL, '2026-03-03T00:00:00Z', '2026-03-04T00:00:00Z', '2026-03-04T00:00:00Z');
 
 -- subscription 1 had a trial until 2026-01-24 and was canceled on 2026-03-05.
 INSERT INTO payment_platform.subscription VALUES
   ('sub_fixture_1', 'acct_fixture_a', 'production', 'cus_fixture_1', 'canceled', 1500, 'eur', 'month', '2026-01-24T00:00:00Z', false, '2026-02-24T00:00:00Z', '2026-03-24T00:00:00Z', '2026-01-10T00:00:00Z', '2026-03-05T00:00:00Z', '2026-03-05T00:00:00Z');
 
--- invoice 1 was finalized after its period, failed once and was paid on its second attempt.
+-- invoice 1 was finalized after its period, failed once and was paid on its second attempt; invoice 2 was
+-- finalized an hour into its period.
 INSERT INTO payment_platform.invoice VALUES
-  ('in_fixture_1', 'sub_fixture_1', 'acct_fixture_a', 'production', 'paid', 1500, 1500, 'eur', '2026-01-24T00:00:00Z', '2026-02-24T00:00:00Z', '2026-02-24T01:00:00Z', '2026-02-27T00:00:01Z');
+  ('in_fixture_1', 'sub_fixture_1', 'acct_fixture_a', 'production', 'paid', 1500, 1500, 'eur', '2026-01-24T00:00:00Z', '2026-02-24T00:00:00Z', '2026-02-24T01:00:00Z', '2026-02-27T00:00:01Z'),
+  ('in_fixture_2', 'sub_fixture_1', 'acct_fixture_a', 'production', 'open', 1500, 0, 'eur', '2026-03-01T00:00:00Z', '2026-04-01T00:00:00Z', '2026-03-01T01:00:00Z', NULL);
 INSERT INTO payment_platform.invoice_payment_attempt VALUES
   ('in_fixture_1', 1, 'pay_fixture_6', '2026-02-24T02:00:00Z', '2026-02-24T02:00:00Z', 'failed'),
   ('in_fixture_1', 2, 'pay_fixture_7', '2026-02-27T00:00:00Z', '2026-02-27T00:00:00Z', 'succeeded');
 
 INSERT INTO payment_platform.event VALUES
+  ('evt_fixture_old', 'acct_fixture_a', 'production', 'payment.failed', 'v2', 'payment', 'pay_fixture_6', '2026-02-20T00:00:00Z', 'hash_0', NULL),
   ('evt_fixture_1', 'acct_fixture_a', 'production', 'payment.succeeded', 'v2', 'payment', 'pay_fixture_1', '2026-03-02T10:00:06Z', 'hash_1', 'req_fixture_1');
 
 -- endpoint 1 was disabled on 2026-03-05.
@@ -60,16 +67,21 @@ INSERT INTO payment_platform.webhook_endpoint VALUES
   ('we_fixture_1', 'acct_fixture_a', 'production', 'hooks.example.com', 'path_1', 'disabled', 'v2', 2, 'sf_2', 'standard', '2026-01-05T00:00:00Z', '2026-03-05T00:00:00Z', '2026-03-05T00:00:00Z'),
   ('we_fixture_2', 'acct_fixture_a', 'production', 'hooks.example.com', 'path_2', 'enabled', 'v2', 1, 'sf_1', 'standard', '2026-01-06T00:00:00Z', '2026-01-06T00:00:00Z', NULL);
 
--- delivery 1 was retried twice and delivered on its third attempt, at 10:20.
+-- delivery 1 was retried twice and delivered on its third attempt, at 10:20; delivery old was tried twice on
+-- 2026-02-20 and then given up.
 INSERT INTO payment_platform.webhook_delivery VALUES
+  ('whd_fixture_old', 'evt_fixture_old', 'we_fixture_2', 'exhausted', 2, '2026-02-20T00:00:01Z', '2026-02-20T01:00:00Z', NULL, NULL, 'max_attempts'),
   ('whd_fixture_1', 'evt_fixture_1', 'we_fixture_2', 'delivered', 3, '2026-03-02T10:00:07Z', '2026-03-02T10:20:00Z', NULL, '2026-03-02T10:20:00Z', 'delivered');
 INSERT INTO payment_platform.webhook_delivery_attempt VALUES
+  ('att_fixture_old_1', 'whd_fixture_old', 'evt_fixture_old', 'we_fixture_2', 1, '2026-02-20T00:00:01Z', 500, 100, 'server_error', 'endpoint_error', 1, '2026-02-20T00:00:01Z', '{"verified": true}', '2026-02-20T01:00:00Z', 'retrying'),
+  ('att_fixture_old_2', 'whd_fixture_old', 'evt_fixture_old', 'we_fixture_2', 2, '2026-02-20T01:00:00Z', 500, 100, 'server_error', 'endpoint_error', 1, '2026-02-20T01:00:00Z', '{"verified": true}', NULL, 'retrying'),
   ('att_fixture_1', 'whd_fixture_1', 'evt_fixture_1', 'we_fixture_2', 1, '2026-03-02T10:00:07Z', 500, 120, 'server_error', 'endpoint_error', 1, '2026-03-02T10:00:07Z', '{"verified": true}', '2026-03-02T10:05:00Z', 'retrying'),
   ('att_fixture_2', 'whd_fixture_1', 'evt_fixture_1', 'we_fixture_2', 2, '2026-03-02T10:05:00Z', 503, 90, 'server_error', 'endpoint_error', 1, '2026-03-02T10:05:00Z', '{"verified": true}', '2026-03-02T10:20:00Z', 'retrying'),
   ('att_fixture_3', 'whd_fixture_1', 'evt_fixture_1', 'we_fixture_2', 3, '2026-03-02T10:20:00Z', 200, 80, 'ok', NULL, 1, '2026-03-02T10:20:00Z', '{"verified": true}', NULL, 'delivered');
 
 -- 51 requests of account a, one a minute from 09:00 to 09:50 on 2026-03-02; every tenth failed with a 500. Request
--- old_1 was made on 2026-02-20, ten days before 2026-03-02; account c has one request.
+-- old_1 was made on 2026-02-20, ten days before 2026-03-02; request 2 started at 09:59 and failed at 10:00:30;
+-- account c has one request.
 INSERT INTO payment_platform.api_request
 SELECT 'req_fixture_w' || lpad(n::text, 2, '0'), 'acct_fixture_a', 'production', 'payments', 'eu', 'POST', '/v1/payments', 'v2',
        '2026-03-02T09:00:00Z'::timestamptz + make_interval(mins => n),
@@ -79,11 +91,13 @@ SELECT 'req_fixture_w' || lpad(n::text, 2, '0'), 'acct_fixture_a', 'production',
 FROM generate_series(0, 50) AS n;
 INSERT INTO payment_platform.api_request VALUES
   ('req_fixture_1', 'acct_fixture_a', 'production', 'payments', 'eu', 'POST', '/v1/payments', 'v2', '2026-03-02T09:59:59Z', '2026-03-02T10:00:05Z', 200, NULL, 6000, 'payment', 'pay_fixture_1', NULL, '{"idempotent": false}'),
+  ('req_fixture_2', 'acct_fixture_a', 'production', 'payments', 'eu', 'POST', '/v1/payments', 'v2', '2026-03-02T09:59:00Z', '2026-03-02T10:00:30Z', 500, 'internal_error', 90000, NULL, NULL, NULL, '{}'),
   ('req_fixture_old_1', 'acct_fixture_a', 'production', 'payments', 'eu', 'GET', '/v1/payments/{id}', 'v2', '2026-02-20T09:00:00Z', '2026-02-20T09:00:01Z', 200, NULL, 50, 'payment', 'pay_fixture_6', NULL, '{}'),
   ('req_fixture_c_1', 'acct_fixture_c', 'production', 'payments', 'us', 'GET', '/v1/payments', 'v1', '2026-03-02T09:00:00Z', '2026-03-02T09:00:01Z', 200, NULL, 50, NULL, NULL, NULL, '{}');
 
--- Hourly usage of account a on 2026-03-02.
+-- Hourly usage of account a on 2026-03-02, and one hour on 2026-02-20.
 INSERT INTO payment_platform.usage_bucket VALUES
+  ('runtime:usage:acct_fixture_a:production:2026-02-20T09', 'acct_fixture_a', 'production', '2026-02-20T09:00:00Z', 3600, 'basic', 1, 1, 0, 0, 1),
   ('runtime:usage:acct_fixture_a:production:2026-03-02T09', 'acct_fixture_a', 'production', '2026-03-02T09:00:00Z', 3600, 'basic', 51, 46, 5, 0, 3),
   ('runtime:usage:acct_fixture_a:production:2026-03-02T10', 'acct_fixture_a', 'production', '2026-03-02T10:00:00Z', 3600, 'basic', 1, 1, 0, 0, 1);
 

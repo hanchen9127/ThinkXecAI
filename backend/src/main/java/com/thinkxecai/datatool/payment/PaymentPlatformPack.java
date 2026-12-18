@@ -13,11 +13,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class PaymentPlatformPack implements DataToolPack {
 
-    public static final String NAME = "payment_platform";
-
     private final List<DataTool> tools;
 
-    public PaymentPlatformPack(PlatformDatabase db, RetentionPeriods retention) {
+    PaymentPlatformPack(PlatformDatabase db, RetentionPeriods retention) {
         List<DataTool> all = new ArrayList<>();
         all.addAll(AccountTools.tools(db));
         all.addAll(PaymentTools.tools(db));
@@ -28,7 +26,7 @@ public class PaymentPlatformPack implements DataToolPack {
 
     @Override
     public String name() {
-        return NAME;
+        return "payment_platform";
     }
 
     @Override

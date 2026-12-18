@@ -62,27 +62,33 @@ class PaymentPlatformPackTest extends MapperTestSupport {
         return pack.tools().stream().filter(tool -> tool.name().equals(name)).findFirst().orElseThrow();
     }
 
-    /** Calls {@code name} at {@code at} for account a in production, with {@code extra} name-value pairs. */
+    /** Calls {@code name} at {@code at}, the run clock's time too, for account a in production, with {@code extra}. */
     private DataToolResult call(String name, String at, Object... extra) {
+        return callWithClock(name, at, at, extra);
+    }
+
+    /** Calls {@code name} at {@code at} for account a in production while the run clock reads {@code now}. */
+    private DataToolResult callWithClock(String name, String at, String now, Object... extra) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("accountId", A);
         values.put("environment", "production");
-        return run(name, at, values, extra);
+        return run(name, at, now, values, extra);
     }
 
     /** Calls {@code name} at {@code at} with only {@code extra} name-value pairs. */
     private DataToolResult callBare(String name, String at, Object... extra) {
-        return run(name, at, new LinkedHashMap<>(), extra);
+        return run(name, at, at, new LinkedHashMap<>(), extra);
     }
 
-    private DataToolResult run(String name, String at, Map<String, Object> values, Object... extra) {
+    private DataToolResult run(String name, String at, String now, Map<String, Object> values, Object... extra) {
         for (int i = 0; i < extra.length; i += 2) {
             String key = (String) extra[i];
             Object value = extra[i + 1];
             values.put(key, value instanceof String text && (key.equals("from") || key.equals("to"))
                     ? OffsetDateTime.parse(text) : value);
         }
-        return tool(name).run(DataToolArguments.of(values), new DataToolCall(OffsetDateTime.parse(at)));
+        return tool(name).run(DataToolArguments.of(values),
+                new DataToolCall(OffsetDateTime.parse(at), OffsetDateTime.parse(now)));
     }
 
     private static Map<String, Object> only(DataToolResult result) {
@@ -197,6 +203,17 @@ class PaymentPlatformPackTest extends MapperTestSupport {
                     .containsEntry("status", "scheduled");
             assertThat(only(call("get_plan_timeline", "2026-03-06T00:00:00Z"))).containsEntry("status", "effective");
         }
+
+        @Test
+        void aPlanChangeCanceledAndDueLaterIsNotKnown() {
+            Map<String, Object> before = only(call("get_plan_timeline", "2026-03-05T00:00:00Z",
+                    "accountId", "acct_fixture_b"));
+            assertThat(before).containsEntry(EVIDENCE, "sql:account_plan:pc_fixture_2").containsEntry("status", NOT_KNOWN);
+            assertThat(only(call("get_plan_timeline", "2026-03-25T00:00:00Z", "accountId", "acct_fixture_b")))
+                    .containsEntry("status", "canceled");
+            assertThat(only(call("get_account", "2026-03-25T00:00:00Z", "accountId", "acct_fixture_b")))
+                    .as("a canceled change never sets the plan").containsEntry("current_plan", "basic");
+        }
     }
 
     // ---- query_payments ----
@@ -244,9 +261,13 @@ class PaymentPlatformPackTest extends MapperTestSupport {
         }
 
         @Test
-        void aFailedPaymentHasItsFailure() {
+        void aFailedPaymentHasItsFailureOnlyOnceItFailed() {
+            assertThat(only(call("get_payment", "2026-03-02T11:00:01Z", "paymentId", "pay_fixture_5")))
+                    .containsEntry("status", NOT_KNOWN).containsEntry("failure_code", null)
+                    .containsEntry("failure_category", null);
             assertThat(only(call("get_payment", "2026-03-02T12:00:00Z", "paymentId", "pay_fixture_5")))
-                    .containsEntry("status", "failed").containsEntry("failure_code", "card_declined");
+                    .containsEntry("status", "failed").containsEntry("failure_code", "card_declined")
+                    .containsEntry("failure_category", "issuer");
         }
 
         @Test
@@ -274,9 +295,19 @@ class PaymentPlatformPackTest extends MapperTestSupport {
         }
 
         @Test
+        void aRefundThatFailedLaterHasNoFailureBefore() {
+            assertThat(only(call("get_refund", "2026-03-03T12:00:00Z", "refundId", "re_fixture_2")))
+                    .containsEntry("status", "pending").containsEntry("failure_code", null);
+            assertThat(only(call("get_refund", "2026-03-05T00:00:00Z", "refundId", "re_fixture_2")))
+                    .containsEntry("status", "failed").containsEntry("failure_code", "expired_card");
+        }
+
+        @Test
         void aSubscriptionCanceledLater() {
             assertThat(only(call("get_subscription", "2026-01-15T00:00:00Z", "subscriptionId", "sub_fixture_1")))
-                    .containsEntry(EVIDENCE, "sql:subscription:sub_fixture_1").containsEntry("status", "trialing");
+                    .containsEntry(EVIDENCE, "sql:subscription:sub_fixture_1").containsEntry("status", "trialing")
+                    .as("the stored period started later").containsEntry("current_period_start", NOT_KNOWN)
+                    .containsEntry("current_period_end", NOT_KNOWN);
             Map<String, Object> before = only(call("get_subscription", "2026-03-03T00:00:00Z",
                     "subscriptionId", "sub_fixture_1"));
             assertThat(before).containsEntry("status", NOT_KNOWN).containsEntry("canceled_at", null)
@@ -302,6 +333,14 @@ class PaymentPlatformPackTest extends MapperTestSupport {
             assertThat(ids(paid)).containsExactly("sql:invoice:in_fixture_1", "sql:invoice_attempt:in_fixture_1:1",
                     "sql:invoice_attempt:in_fixture_1:2");
             assertThat(paid.records().getFirst()).containsEntry("status", "paid").containsEntry("amount_paid", 1500L);
+        }
+
+        @Test
+        void anInvoiceFinalizedBeforeItsPeriodEnded() {
+            assertThat(call("get_invoice_timeline", "2026-03-01T00:30:00Z", "invoiceId", "in_fixture_2").records())
+                    .isEmpty();
+            assertThat(only(call("get_invoice_timeline", "2026-03-03T00:00:00Z", "invoiceId", "in_fixture_2")))
+                    .containsEntry(EVIDENCE, "sql:invoice:in_fixture_2").containsEntry("status", "open");
         }
 
         @Test
@@ -382,6 +421,16 @@ class PaymentPlatformPackTest extends MapperTestSupport {
         }
 
         @Test
+        void aDeliveryGivenUpHasItsReasonOnlyOnceItWas() {
+            assertThat(only(call("get_delivery", "2026-02-20T00:30:00Z", "deliveryId", "whd_fixture_old")))
+                    .containsEntry("status", "retrying").containsEntry("attempt_count", 1L)
+                    .containsEntry("next_attempt_at", "2026-02-20T01:00:00Z").containsEntry("terminal_reason", null);
+            assertThat(only(call("get_delivery", "2026-02-21T00:00:00Z", "deliveryId", "whd_fixture_old")))
+                    .containsEntry("status", "exhausted").containsEntry("attempt_count", 2L)
+                    .containsEntry("next_attempt_at", null).containsEntry("terminal_reason", "max_attempts");
+        }
+
+        @Test
         void aDeliveryOfAnotherAccountIsNotReturned() {
             assertThat(call("get_delivery", "2026-03-02T10:30:00Z", "accountId", "acct_fixture_b",
                     "deliveryId", "whd_fixture_1").records()).isEmpty();
@@ -399,6 +448,35 @@ class PaymentPlatformPackTest extends MapperTestSupport {
                     .as("basic keeps 7 days; the move to pro came later").isEmpty();
             assertThat(only(call("get_request", "2026-03-06T00:00:00Z", "requestId", "req_fixture_old_1")))
                     .as("pro keeps 30 days").containsEntry(EVIDENCE, "runtime:req:req_fixture_old_1");
+        }
+
+        @Test
+        void aLogAlreadyGoneAtTheRunsTimeIsNotReturned() {
+            assertThat(callWithClock("get_request", "2026-03-06T00:00:00Z", "2026-03-30T00:00:00Z",
+                    "requestId", "req_fixture_old_1").records())
+                    .as("within 30 days of the tool's time, but not of the run's").isEmpty();
+        }
+
+        @Test
+        void anEarlierTimeKeepsItsOwnPlansRetention() {
+            assertThat(callWithClock("get_request", "2026-03-02T00:00:00Z", "2026-03-06T00:00:00Z",
+                    "requestId", "req_fixture_old_1").records())
+                    .as("basic's 7 days at the tool's time, though pro's 30 at the run's would keep it").isEmpty();
+        }
+
+        @Test
+        void usageAndDeliveryAttemptsFollowTheRetentionToo() {
+            String old = "runtime:usage:acct_fixture_a:production:2026-02-20T09";
+            assertThat(ids(call("get_usage", "2026-03-02T11:00:00Z", "from", "2026-02-01T00:00:00Z")))
+                    .as("basic keeps 7 days").doesNotContain(old);
+            assertThat(ids(call("get_usage", "2026-03-06T00:00:00Z", "from", "2026-02-01T00:00:00Z")))
+                    .as("pro keeps 30 days").contains(old);
+            assertThat(call("get_delivery_timeline", "2026-03-02T00:00:00Z", "deliveryId", "whd_fixture_old")
+                    .records()).isEmpty();
+            assertThat(ids(call("get_delivery_timeline", "2026-03-06T00:00:00Z", "deliveryId", "whd_fixture_old")))
+                    .containsExactly("runtime:attempt:att_fixture_old_1", "runtime:attempt:att_fixture_old_2");
+            assertThat(ids(callWithClock("get_usage", "2026-03-06T00:00:00Z", "2026-03-30T00:00:00Z",
+                    "from", "2026-02-01T00:00:00Z"))).doesNotContain(old);
         }
 
         @Test
@@ -438,6 +516,15 @@ class PaymentPlatformPackTest extends MapperTestSupport {
             assertThat(ids(call("list_requests", at, "errorCode", "internal_error"))).isEqualTo(failed);
             assertThat(call("list_requests", at, "route", "/v1/refunds").records()).isEmpty();
             assertThat(call("list_requests", at, "failedOnly", false).records()).hasSize(50);
+            assertThat(ids(call("list_requests", at, "route", "/v1/payments", "from", "2026-03-02T09:58:00Z")))
+                    .as("a request still running shows").contains("runtime:req:req_fixture_2");
+
+            String later = "2026-03-02T10:01:00Z";
+            for (Object[] filter : List.of(new Object[] {"failedOnly", true}, new Object[] {"httpStatus", 500},
+                    new Object[] {"errorCode", "internal_error"})) {
+                assertThat(ids(call("list_requests", later, filter))).as("once it failed").first()
+                        .isEqualTo("runtime:req:req_fixture_2");
+            }
         }
 
         @Test
