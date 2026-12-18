@@ -11,6 +11,7 @@ import com.thinkxecai.model.request.CreateAgentRequest;
 import com.thinkxecai.model.request.UpdateAgentRequest;
 import com.thinkxecai.model.vo.AgentVO;
 import com.thinkxecai.model.vo.ToolVO;
+import com.thinkxecai.datatool.DataToolPackRegistry;
 import com.thinkxecai.rag.mode.RagModeRegistry;
 import com.thinkxecai.service.AgentFacadeService;
 import com.thinkxecai.service.ToolFacadeService;
@@ -32,6 +33,7 @@ public class AgentFacadeServiceImpl implements AgentFacadeService {
     private final AgentConverter agentConverter;
     private final ToolFacadeService toolFacadeService;
     private final RagModeRegistry ragModes;
+    private final DataToolPackRegistry dataToolPacks;
 
     @Override
     public List<AgentVO> listAgents() {
@@ -45,6 +47,7 @@ public class AgentFacadeServiceImpl implements AgentFacadeService {
     public AgentVO createAgent(CreateAgentRequest request) {
         requireRegisteredMode(request.getRagMode());
         requireOptionalTools(request.getAllowedTools());
+        requireRegisteredPacks(request.getAllowedToolPacks());
         requireKnowledgeBasesExist(request.getAllowedKbs());
         AgentDTO dto = agentConverter.fromCreateRequest(request);
         AgentEntity entity = agentConverter.toEntity(dto);
@@ -58,6 +61,7 @@ public class AgentFacadeServiceImpl implements AgentFacadeService {
         findExisting(agentId);
         requireRegisteredMode(request.getRagMode());
         requireOptionalTools(request.getAllowedTools());
+        requireRegisteredPacks(request.getAllowedToolPacks());
         // Knowledge bases are locked before the agent, the same order as a knowledge-base delete
         // (its row, then the agents), so the two cannot deadlock (ADR 037).
         requireKnowledgeBasesExist(request.getAllowedKbs());
@@ -102,6 +106,23 @@ public class AgentFacadeServiceImpl implements AgentFacadeService {
                 .toList();
         if (!unknown.isEmpty()) {
             throw new BizException(400, "allowedTools: not an optional tool: " + String.join(", ", unknown));
+        }
+    }
+
+    /**
+     * Only registered packs, matched exactly, whatever the agent's mode: a fixed-pipeline agent keeps its packs
+     * unused (ADR 083).
+     */
+    private void requireRegisteredPacks(List<String> packNames) {
+        if (packNames == null || packNames.isEmpty()) {
+            return;
+        }
+        List<String> unknown = packNames.stream()
+                .filter(name -> !dataToolPacks.names().contains(name))
+                .distinct()
+                .toList();
+        if (!unknown.isEmpty()) {
+            throw new BizException(400, "allowedToolPacks: unknown tool pack: " + String.join(", ", unknown));
         }
     }
 

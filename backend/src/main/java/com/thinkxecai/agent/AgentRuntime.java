@@ -2,6 +2,8 @@ package com.thinkxecai.agent;
 
 import com.thinkxecai.agent.memory.MemoryMessages;
 import com.thinkxecai.agent.tool.TerminateTool;
+import com.thinkxecai.datatool.DataToolLog;
+import com.thinkxecai.model.RetrievalLogEntry;
 import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.ToolFailureKind;
 import com.thinkxecai.model.dto.ChatMessageDTO;
@@ -65,12 +67,14 @@ public class AgentRuntime {
     /** The mode's retrieval before the first Think; null when the mode plans none. */
     private final FixedRetrieval fixedRetrieval;
     private final RetrievalLogService retrievalLog;
+    /** The agent's RAG mode, written on the run's data-tool log rows. */
+    private final String mode;
 
     AgentRuntime(UUID agentId, UUID sessionId, ChatClient chatClient, ChatMemory memory,
                  ToolCallingChatOptions options, ToolCallingChatOptions answerOnlyOptions,
                  ToolCallingManager toolCallingManager, ToolOutcomes outcomes,
                  GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
-                 FixedRetrieval fixedRetrieval, RetrievalLogService retrievalLog) {
+                 FixedRetrieval fixedRetrieval, RetrievalLogService retrievalLog, String mode) {
         this.agentId = agentId;
         this.sessionId = sessionId;
         this.chatClient = chatClient;
@@ -83,6 +87,7 @@ public class AgentRuntime {
         this.publisher = publisher;
         this.fixedRetrieval = fixedRetrieval;
         this.retrievalLog = retrievalLog;
+        this.mode = mode;
     }
 
     public AgentState state() {
@@ -219,11 +224,48 @@ public class AgentRuntime {
         boolean answered = reply.getText() != null && !reply.getText().isBlank();
         ToolResponseMessage executed = (ToolResponseMessage) history.get(history.size() - 1);
         ToolResponseMessage results = asJson(executed, answered);
-        save(GeneratedMessages.toolResults(results, kinds(executed, answered)));
+        List<ToolOutcomes.Outcome> made = outcomes.outcomes(executed.getResponses());
+        List<ChatMessageVO> saved = save(GeneratedMessages.toolResults(results, kinds(executed, answered)));
+        logDataToolCalls(made, saved);
         memory.add(conversationId(), results);
         boolean terminate = results.getResponses().stream().anyMatch(response -> TerminateTool.NAME.equals(response.name()));
         answerOnly = terminate && !answered;
         return terminate && answered;
+    }
+
+    /**
+     * One {@code DATA_TOOL} row per data-tool call whose query ran, naming its saved tool message (ADR 094). The rows
+     * follow the results, in the same order, so the saved messages and the calls pair by position. A deleted session
+     * ends the run quietly, as for the fixed retrieval's row.
+     */
+    private void logDataToolCalls(List<ToolOutcomes.Outcome> calls, List<ChatMessageVO> saved) {
+        if (calls.stream().allMatch(call -> call.dataTool() == null)) {
+            return;
+        }
+        if (calls.size() != saved.size()) {
+            log.warn("{} saved tool results for {} calls; data-tool calls not logged for this step", saved.size(),
+                    calls.size());
+            return;
+        }
+        UUID questionId = questionId();
+        for (int i = 0; i < calls.size(); i++) {
+            DataToolLog.Entry entry = calls.get(i).dataTool();
+            if (entry != null) {
+                retrievalLog.record(RetrievalLogEntry.dataTool(sessionId, questionId, UUID.fromString(saved.get(i).getId()),
+                        mode, entry.toolName(), entry.query(), entry.recordIds(), entry.durationMs()));
+            }
+        }
+    }
+
+    /** The user message the run answers: the last one in its memory (ADR 046). */
+    private UUID questionId() {
+        List<Message> messages = conversation();
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            if (messages.get(i) instanceof UserMessage question) {
+                return MemoryMessages.messageId(question);
+            }
+        }
+        throw new IllegalStateException("A run with tool calls has no user message in its memory");
     }
 
     /**
@@ -269,14 +311,16 @@ public class AgentRuntime {
         return sessionId.toString();
     }
 
-    private void save(List<ChatMessageDTO> messages) {
-        for (ChatMessageVO saved : generatedMessageService.save(sessionId, messages)) {
+    private List<ChatMessageVO> save(List<ChatMessageDTO> messages) {
+        List<ChatMessageVO> all = generatedMessageService.save(sessionId, messages);
+        for (ChatMessageVO saved : all) {
             try {
                 publisher.publish(sessionId, saved);
             } catch (RuntimeException e) {
                 log.warn("Delivering message {} of session {} failed; the run goes on", saved.getId(), sessionId, e);
             }
         }
+        return all;
     }
 
     private void moveTo(AgentState next, int step) {

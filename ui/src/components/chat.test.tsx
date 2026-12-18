@@ -387,6 +387,35 @@ describe('a chat', () => {
     expect(within(execute).getByText('databaseQuery')).toHaveClass('font-mono')
   })
 
+  it('shows a truncated call as a partial result: its dot, "Truncated:", and no failure count', async () => {
+    clock = 0
+    backend({
+      'GET /chat-messages/session/s1': () => [
+        msg('user', 'Which requests failed?'),
+        msg('assistant', 'Listing them.', toolCall('c1', 'list_requests', '{"accountId":"a1"}')),
+        msg('tool', null, {
+          toolResponse: {
+            id: 'c1',
+            name: 'list_requests',
+            responseData: '{"asOf":"2026-03-10T12:00:00Z","records":[],"truncated":true}',
+            failure: 'TRUNCATED',
+          },
+        }),
+        msg('assistant', 'Fifty of them, at least.'),
+      ],
+    })
+    renderApp('/chat/s1')
+
+    const run = await screen.findByRole('article', { name: 'Store analyst' })
+    expect(within(run).queryByText(/failed|refused/)).toBeNull()
+    await userEvent.click(within(run).getByRole('button', { name: 'Show steps' }))
+    const steps = within(run).getByRole('list', { name: 'Agent steps' })
+    const execute = within(steps).getAllByRole('listitem')[1]
+    expect(within(execute).getByText('Truncated:')).toHaveClass('font-semibold', 'text-ink')
+    expect(execute.querySelector('.rail-mark [data-mark]')).toBeNull()
+    expect(execute.querySelector('.rail-mark .rail-dot')).not.toBeNull()
+  })
+
   it('marks any other failure with a danger cross and counts it as failed', async () => {
     clock = 0
     backend({

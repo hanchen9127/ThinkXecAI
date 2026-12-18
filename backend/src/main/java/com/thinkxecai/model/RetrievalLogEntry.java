@@ -9,8 +9,8 @@ import java.util.UUID;
 
 /**
  * One retrieval_log row (ADR 074): a retrieval a run made, with every section it returned as the model saw
- * it. {@code toolMessageId}, {@code toolName}, and {@code recordIds} belong to {@link Kind#DATA_TOOL} rows,
- * which nothing writes yet; a {@link Kind#RETRIEVAL} row leaves them null.
+ * it, or a data-tool call with the record ids it returned (ADR 094). {@code toolMessageId}, {@code toolName}, and
+ * {@code recordIds} belong to {@link Kind#DATA_TOOL} rows; a {@link Kind#RETRIEVAL} row leaves them null.
  *
  * @param id        null until recorded
  * @param createdAt null until recorded; UTC, as every timestamp (ADR 034)
@@ -34,6 +34,16 @@ public record RetrievalLogEntry(UUID id, UUID sessionId, UUID triggerMessageId, 
                                               List<RetrievedChunk> chunks, int durationMs) {
         return new RetrievalLogEntry(null, sessionId, triggerMessageId, null, Kind.RETRIEVAL, mode, strategy, null,
                 query, filters, kbIds, chunks, null, durationMs, null);
+    }
+
+    /**
+     * A data-tool call's row, not yet recorded: its arguments with the time used as {@code query}, no metadata filter,
+     * no knowledge bases or sections, and the evidence ids it returned.
+     */
+    public static RetrievalLogEntry dataTool(UUID sessionId, UUID triggerMessageId, UUID toolMessageId, String mode,
+                                             String toolName, String query, List<String> recordIds, int durationMs) {
+        return new RetrievalLogEntry(null, sessionId, triggerMessageId, toolMessageId, Kind.DATA_TOOL, mode, null,
+                toolName, query, MetadataFilter.NONE, List.of(), List.of(), recordIds, durationMs, null);
     }
 
 }

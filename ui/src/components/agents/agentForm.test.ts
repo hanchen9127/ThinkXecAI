@@ -9,6 +9,7 @@ const agent: Agent = {
   model: 'deepseek-chat',
   ragMode: 'NAIVE',
   allowedTools: ['dataBaseTool'],
+  allowedToolPacks: [],
   allowedKbs: ['k1'],
   chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
   systemPrompt: null,

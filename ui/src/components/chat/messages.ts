@@ -27,6 +27,15 @@ export const FAILURE_WORDS: Record<NonNullable<ToolFailure>, string> = {
   INVALID_ARGUMENTS: 'Wrong arguments',
   UNKNOWN_TOOL: 'Unknown tool',
   TOOL_ERROR: 'Failed',
+  TRUNCATED: 'Truncated',
+}
+
+/**
+ * Whether a call's outcome is a failure the rail marks and the folded line counts. A truncated call
+ * worked and returned rows, only not all of them (ADR 094): it keeps its dot and is not counted.
+ */
+export function isFailure(failure: ToolFailure): failure is NonNullable<ToolFailure> {
+  return failure !== null && failure !== undefined && failure !== 'TRUNCATED'
 }
 
 /**
@@ -34,7 +43,7 @@ export const FAILURE_WORDS: Record<NonNullable<ToolFailure>, string> = {
  * call, shown calmly as a rule doing its job, "2 failed" otherwise; null when none failed.
  */
 export function failedLabel(calls: ToolCall[]): { text: string; refused: boolean } | null {
-  const failures = calls.flatMap(({ failure }) => (failure ? [failure] : []))
+  const failures = calls.flatMap(({ failure }) => (isFailure(failure) ? [failure] : []))
   if (failures.length === 0) return null
   const refused = failures.every((failure) => failure === 'REFUSED')
   return { text: `${failures.length} ${refused ? 'refused' : 'failed'}`, refused }
@@ -266,9 +275,16 @@ export function joinNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
-/** Each logged retrieval by the user message it was made for (ADR 074). */
+/**
+ * Each question's fixed retrieval by the user message it was made for (ADR 074). Data-tool calls are
+ * logged for the same question (ADR 094); they are not its sections, so they are left out.
+ */
 export function retrievalsByQuestion(entries: RetrievalLogEntry[]): Map<string, RetrievalLogEntry> {
-  return new Map(entries.map((entry) => [entry.triggerMessageId, entry]))
+  return new Map(
+    entries
+      .filter((entry) => entry.kind === 'RETRIEVAL')
+      .map((entry) => [entry.triggerMessageId, entry]),
+  )
 }
 
 /**

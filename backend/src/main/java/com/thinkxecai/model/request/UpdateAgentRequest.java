@@ -32,6 +32,9 @@ public class UpdateAgentRequest {
     /** Each name must be an optional tool (checked by the service); duplicates are dropped. */
     @Size(max = RequestLimits.LIST)
     private List<@NotNull @Size(max = RequestLimits.NAME) String> allowedTools;
+    /** Each name must be a registered data tool pack (checked by the service); duplicates are dropped. */
+    @Size(max = RequestLimits.LIST)
+    private List<@NotNull @Size(max = RequestLimits.NAME) String> allowedToolPacks;
     /** Each id must refer to an existing knowledge base (checked by the service). */
     @Size(max = RequestLimits.LIST)
     private List<@NotNull UUID> allowedKbs;

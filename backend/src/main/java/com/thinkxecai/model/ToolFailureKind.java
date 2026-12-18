@@ -17,5 +17,7 @@ public enum ToolFailureKind {
     REFUSED,
 
     /** The tool or a service behind it failed: an exception, a timeout, a service unreachable or not configured. */
-    TOOL_ERROR
+    TOOL_ERROR,
+    /** The call worked but its rows were cut at a cap; the result still holds the rows it has (ADR 094). */
+    TRUNCATED
 }

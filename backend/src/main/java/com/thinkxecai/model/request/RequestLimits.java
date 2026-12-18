@@ -12,7 +12,7 @@ public final class RequestLimits {
     public static final int DESCRIPTION = 2_000;
     /** Agent system prompts and chat-message content. */
     public static final int TEXT = 20_000;
-    /** allowedTools and allowedKbs, counted as sent (before duplicates are dropped). */
+    /** allowedTools, allowedToolPacks and allowedKbs, counted as sent (before duplicates are dropped). */
     public static final int LIST = 50;
 
     private RequestLimits() {

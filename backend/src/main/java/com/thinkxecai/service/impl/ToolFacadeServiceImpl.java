@@ -10,11 +10,13 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -81,6 +83,13 @@ public class ToolFacadeServiceImpl implements ToolFacadeService {
                 .filter(tool -> tool.getType() == ToolType.FIXED || requested.contains(tool.getName()))
                 .toArray();
         return List.of(MethodToolCallbackProvider.builder().toolObjects(selected).build().getToolCallbacks());
+    }
+
+    @Override
+    public Set<String> toolNames() {
+        Set<String> names = new TreeSet<>(callNames.keySet());
+        names.addAll(callNames.values());
+        return Collections.unmodifiableSet(names);
     }
 
     private List<ToolVO> ofType(ToolType type) {

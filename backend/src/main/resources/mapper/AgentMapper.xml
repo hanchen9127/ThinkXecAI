@@ -3,7 +3,7 @@
 <mapper namespace="com.thinkxecai.mapper.AgentMapper">
 
     <sql id="columns">
-        id, name, description, system_prompt, model, rag_mode, allowed_tools, allowed_kbs, chat_options, created_at, updated_at
+        id, name, description, system_prompt, model, rag_mode, allowed_tools, allowed_tool_packs, allowed_kbs, chat_options, created_at, updated_at
     </sql>
 
     <!--
@@ -18,6 +18,7 @@
             name, description, system_prompt, model,
             <if test="ragMode != null">rag_mode,</if>
             <if test="allowedTools != null">allowed_tools,</if>
+            <if test="allowedToolPacks != null">allowed_tool_packs,</if>
             <if test="allowedKbs != null">allowed_kbs,</if>
             <if test="chatOptions != null">chat_options,</if>
         </trim>
@@ -25,6 +26,7 @@
             #{name}, #{description}, #{systemPrompt}, #{model},
             <if test="ragMode != null">#{ragMode},</if>
             <if test="allowedTools != null">#{allowedTools}::jsonb,</if>
+            <if test="allowedToolPacks != null">#{allowedToolPacks}::jsonb,</if>
             <if test="allowedKbs != null">#{allowedKbs}::jsonb,</if>
             <if test="chatOptions != null">#{chatOptions}::jsonb,</if>
         </trim>
@@ -67,6 +69,7 @@
             <if test="model != null">model = #{model},</if>
             <if test="ragMode != null">rag_mode = #{ragMode},</if>
             <if test="allowedTools != null">allowed_tools = #{allowedTools}::jsonb,</if>
+            <if test="allowedToolPacks != null">allowed_tool_packs = #{allowedToolPacks}::jsonb,</if>
             <if test="allowedKbs != null">allowed_kbs = #{allowedKbs}::jsonb,</if>
             <if test="chatOptions != null">chat_options = #{chatOptions}::jsonb,</if>
             updated_at = now()
@@ -94,6 +97,13 @@
         FROM agent
         GROUP BY rag_mode
         ORDER BY rag_mode
+    </select>
+
+    <!-- Each pack name an agent lists, with the agent, to check them against the registered packs at startup. -->
+    <select id="listAllowedToolPacks" resultType="com.thinkxecai.model.entity.AgentToolPackEntity">
+        SELECT a.id AS agent_id, a.name AS agent_name, p.pack
+        FROM agent a, jsonb_array_elements_text(a.allowed_tool_packs) AS p(pack)
+        ORDER BY a.name, a.id, p.pack
     </select>
 
     <!-- The default a new agent gets, as the schema holds it (for example 'NAIVE'::text); read, never repeated. -->

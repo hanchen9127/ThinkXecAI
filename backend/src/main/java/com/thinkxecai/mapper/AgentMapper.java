@@ -1,6 +1,7 @@
 package com.thinkxecai.mapper;
 
 import com.thinkxecai.model.entity.AgentEntity;
+import com.thinkxecai.model.entity.AgentToolPackEntity;
 import com.thinkxecai.model.entity.RagModeCountEntity;
 import org.apache.ibatis.annotations.Param;
 
@@ -51,5 +52,8 @@ public interface AgentMapper {
      * has none. The mode a new agent gets (ADR 071).
      */
     String selectRagModeColumnDefault();
+
+    /** Every pack name an agent lists, by agent name. */
+    List<AgentToolPackEntity> listAllowedToolPacks();
 
 }
