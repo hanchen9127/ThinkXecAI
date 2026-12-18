@@ -143,6 +143,11 @@ thinkxecai:
   # THINKXECAI_DATASET_PATH. Private but not secret: never committed with a value.
   benchmark:
     dataset-path: ${THINKXECAI_DATASET_PATH:}
+  # The data tools (ADR 094 §4): how long each plan keeps its runtime logs, as plan=<days>d pairs such as
+  # basic=7d,pro=30d. Empty makes every runtime lookup fail, naming THINKXECAI_DATA_TOOLS_RETENTION; a malformed value
+  # stops startup. Private but not secret: never committed with a value.
+  data-tools:
+    retention: ${THINKXECAI_DATA_TOOLS_RETENTION:}
   # How long an Ollama call (embedding an upload's sections or a search query) may wait for an answer.
   ollama:
     read-timeout: 60s
