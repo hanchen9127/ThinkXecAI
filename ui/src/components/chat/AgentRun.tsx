@@ -8,6 +8,7 @@ import Tag from '../Tag'
 import Markdown from './Markdown'
 import {
   FAILURE_WORDS,
+  isFailure,
   STOPPED,
   type Step,
   type ToolCall,
@@ -321,7 +322,7 @@ function RailItem({
   return (
     <li className="flex gap-3" data-fresh={fresh || undefined} data-grows={grows || undefined}>
       <div aria-hidden="true" className="rail-mark flex w-3.5 shrink-0 flex-col items-center">
-        {failure ? (
+        {isFailure(failure) ? (
           <>
             <span className="h-0.75 shrink-0" />
             {failure === 'REFUSED' ? (
@@ -420,10 +421,18 @@ function Call({ toolCall, label, ended }: { toolCall: ToolCall; label: string; e
     <div>
       <div className="flex flex-wrap items-baseline gap-2">
         <Tag kind="tool">{label}</Tag>
-        <span className={cx('min-w-0 text-sm wrap-anywhere', failure ? 'text-ink' : 'text-muted')}>
+        <span
+          className={cx(
+            'min-w-0 text-sm wrap-anywhere',
+            isFailure(failure) ? 'text-ink' : 'text-muted',
+          )}
+        >
           {failure && (
             <span
-              className={cx('font-semibold', failure === 'REFUSED' ? 'text-ink' : 'text-danger')}
+              className={cx(
+                'font-semibold',
+                failure === 'REFUSED' || failure === 'TRUNCATED' ? 'text-ink' : 'text-danger',
+              )}
             >
               {FAILURE_WORDS[failure]}:{' '}
             </span>

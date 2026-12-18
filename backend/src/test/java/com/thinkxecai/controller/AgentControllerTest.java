@@ -215,6 +215,14 @@ class AgentControllerTest {
         send(patch("/api/agents/" + ID), "{\"allowedTools\": [%s]}".formatted(tools))
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("allowedTools: size must be between 0 and 50"));
+        // Scenario: Fifty-one packs are too many
+        String packs = String.join(", ", Collections.nCopies(51, "\"payment_platform\""));
+        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"allowedToolPacks\": [%s]}".formatted(packs))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("allowedToolPacks: size must be between 0 and 50"));
+        send(patch("/api/agents/" + ID), "{\"allowedToolPacks\": [null]}")
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("allowedToolPacks[0]: must not be null"));
 
         verifyNoInteractions(service);
     }

@@ -40,4 +40,12 @@ public interface RagMode {
     /** The mode's part of the runtime instructions, after the knowledge-base list; empty for none. */
     String guidance(RagContext context);
 
+    /**
+     * Whether a run of this mode offers the tools of the agent's data tool packs (ADR 083). The fixed pipelines do
+     * not: their agents keep the list, and their runs offer none of its tools.
+     */
+    default boolean offersDataToolPacks() {
+        return false;
+    }
+
 }

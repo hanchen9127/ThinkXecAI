@@ -7,6 +7,8 @@ import com.thinkxecai.agent.memory.MemorySanitizer;
 import com.thinkxecai.agent.memory.RunTurn;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.agent.tool.RunClock;
+import com.thinkxecai.datatool.DataToolLog;
+import com.thinkxecai.datatool.DataToolPackRegistry;
 import com.thinkxecai.agent.tool.ToolCallFailure;
 import com.thinkxecai.converter.AgentConverter;
 import com.thinkxecai.converter.ChatMessageConverter;
@@ -73,6 +75,7 @@ public class AgentRuntimeFactory {
     private final RetrievalStrategyRegistry strategies;
     private final RagModeRegistry ragModes;
     private final RunClockFactory runClocks;
+    private final DataToolPackRegistry dataToolPacks;
 
     public AgentRuntimeFactory(AgentMapper agentMapper, KnowledgeBaseMapper knowledgeBaseMapper,
                                ChatMessageMapper chatMessageMapper, AgentConverter agentConverter,
@@ -80,7 +83,8 @@ public class AgentRuntimeFactory {
                                ChatClientRegistry chatClientRegistry, ToolFacadeService toolFacadeService,
                                GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
                                RagModeRegistry ragModes, RetrievalStrategyRegistry strategies,
-                               RunClockFactory runClocks, RetrievalLogService retrievalLog) {
+                               RunClockFactory runClocks, RetrievalLogService retrievalLog,
+                               DataToolPackRegistry dataToolPacks) {
         this.agentMapper = agentMapper;
         this.knowledgeBaseMapper = knowledgeBaseMapper;
         this.chatMessageMapper = chatMessageMapper;
@@ -95,6 +99,7 @@ public class AgentRuntimeFactory {
         this.ragModes = ragModes;
         this.runClocks = runClocks;
         this.retrievalLog = retrievalLog;
+        this.dataToolPacks = dataToolPacks;
         // Tools come only from the run's options. Spring AI's default would look a name the model made up
         // in the application context and fail the run when it is missing; here the model is told instead.
         this.toolCallingManager = ToolCallingManager.builder()
@@ -132,6 +137,10 @@ public class AgentRuntimeFactory {
         RagContext ragContext = new RagContext(knowledgeBases.stream().map(KnowledgeBaseDTO::getId).toList());
         List<ToolCallback> callbacks = new ArrayList<>(toolFacadeService.toolCallbacksFor(agent.getAllowedTools()));
         callbacks.addAll(ragMode.retrievalTools(ragContext));
+        // Only a mode that offers packs gets their tools; the fixed pipelines keep the list unused (ADR 083).
+        if (ragMode.offersDataToolPacks()) {
+            callbacks.addAll(dataToolPacks.callbacksFor(agent.getAllowedToolPacks()));
+        }
         // Each call records why it failed, if it did, to be stored with its result (ADR 064).
         ToolOutcomes outcomes = new ToolOutcomes(callbacks);
         // The agent's sampling options as the run starts, sent with every model call of the run (ADR 076).
@@ -141,8 +150,9 @@ public class AgentRuntimeFactory {
                 .toolCallbacks(outcomes.callbacks())
                 // Request options replace the client's defaults, so this is set again here (ADR 040).
                 .internalToolExecutionEnabled(false)
-                // Passed to every tool call of the run, never to the model.
-                .toolContext(Map.of(RunClock.CONTEXT_KEY, runClock))
+                // Passed to every tool call of the run, never to the model: the clock, and the log the data
+                // tools write their calls to (ADR 094).
+                .toolContext(Map.of(RunClock.CONTEXT_KEY, runClock, DataToolLog.CONTEXT_KEY, new DataToolLog()))
                 .temperature(temperature)
                 .topP(topP)
                 .build();
@@ -160,7 +170,7 @@ public class AgentRuntimeFactory {
                 messageLength);
 
         return new AgentRuntime(agentId, sessionId, chatClient, memory, options, answerOnlyOptions, toolCallingManager, outcomes,
-                generatedMessageService, publisher, fixedRetrieval, retrievalLog);
+                generatedMessageService, publisher, fixedRetrieval, retrievalLog, ragMode.name());
     }
 
     /**

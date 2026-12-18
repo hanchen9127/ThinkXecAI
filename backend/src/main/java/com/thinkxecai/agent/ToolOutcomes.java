@@ -2,6 +2,7 @@ package com.thinkxecai.agent;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.thinkxecai.agent.tool.ToolCallFailure;
+import com.thinkxecai.datatool.DataToolLog;
 import com.thinkxecai.model.ToolFailureKind;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
@@ -30,7 +31,11 @@ final class ToolOutcomes {
 
     private final List<ToolCallback> callbacks;
     private final Set<String> names;
-    private final List<ToolFailureKind> recorded = new ArrayList<>();
+    private final List<Outcome> recorded = new ArrayList<>();
+
+    /** One call's kind (null for a success) and, for a data tool whose query ran, its log entry. */
+    record Outcome(ToolFailureKind kind, DataToolLog.Entry dataTool) {
+    }
 
     ToolOutcomes(List<ToolCallback> tools) {
         this.callbacks = tools.stream().<ToolCallback>map(Recording::new).toList();
@@ -49,19 +54,28 @@ final class ToolOutcomes {
 
     /** One kind per result, in the results' order; null where the call succeeded. */
     List<ToolFailureKind> kinds(List<ToolResponseMessage.ToolResponse> results) {
+        return outcomes(results).stream().map(Outcome::kind).toList();
+    }
+
+    /**
+     * One outcome per result, in the results' order. A name the run does not have is {@code UNKNOWN_TOOL}. If the
+     * count of recorded outcomes does not match (only if Spring AI stopped running calls in order through these
+     * callbacks), nothing is recorded rather than guessed: no kinds and no data-tool entries.
+     */
+    List<Outcome> outcomes(List<ToolResponseMessage.ToolResponse> results) {
         long known = results.stream().filter(result -> names.contains(result.name())).count();
         if (known != recorded.size()) {
-            // Only if Spring AI stopped running calls in order through these callbacks: record nothing rather than guess.
             log.warn("{} tool results for {} recorded outcomes; failures not recorded for this step", known, recorded.size());
-            return results.stream().map(result -> names.contains(result.name()) ? null : ToolFailureKind.UNKNOWN_TOOL)
-                    .collect(Collectors.toCollection(ArrayList::new));
+            return results.stream()
+                    .map(result -> new Outcome(names.contains(result.name()) ? null : ToolFailureKind.UNKNOWN_TOOL, null))
+                    .toList();
         }
-        Iterator<ToolFailureKind> next = recorded.iterator();
-        List<ToolFailureKind> kinds = new ArrayList<>(results.size());
+        Iterator<Outcome> next = recorded.iterator();
+        List<Outcome> outcomes = new ArrayList<>(results.size());
         for (ToolResponseMessage.ToolResponse result : results) {
-            kinds.add(names.contains(result.name()) ? next.next() : ToolFailureKind.UNKNOWN_TOOL);
+            outcomes.add(names.contains(result.name()) ? next.next() : new Outcome(ToolFailureKind.UNKNOWN_TOOL, null));
         }
-        return Collections.unmodifiableList(kinds);
+        return Collections.unmodifiableList(outcomes);
     }
 
     /** The kind of a failed call; Spring AI wraps what a tool throws, and arguments that are not JSON. */
@@ -100,17 +114,22 @@ final class ToolOutcomes {
 
         @Override
         public String call(String toolInput, ToolContext toolContext) {
+            // A data tool puts its entry last, only when its query ran, and it is taken right after: a failed call
+            // leaves none behind.
+            DataToolLog dataTools = DataToolLog.in(toolContext);
             String result;
             try {
                 result = toolContext == null ? delegate.call(toolInput) : delegate.call(toolInput, toolContext);
             } catch (ToolExecutionException e) {
-                recorded.add(kindOf(e.getCause() != null ? e.getCause() : e));
+                recorded.add(new Outcome(kindOf(e.getCause() != null ? e.getCause() : e), null));
                 throw e;
             } catch (RuntimeException | Error e) {
-                recorded.add(ToolFailureKind.TOOL_ERROR);
+                recorded.add(new Outcome(ToolFailureKind.TOOL_ERROR, null));
                 throw e;
             }
-            recorded.add(null);
+            DataToolLog.Entry entry = dataTools == null ? null : dataTools.take();
+            // A result cut at the cap still worked: it keeps its rows and is stored as TRUNCATED (ADR 094).
+            recorded.add(new Outcome(entry != null && entry.truncated() ? ToolFailureKind.TRUNCATED : null, entry));
             return result;
         }
     }

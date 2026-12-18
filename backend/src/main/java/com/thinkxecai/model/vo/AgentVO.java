@@ -29,6 +29,8 @@ public class AgentVO {
     /** A registered RAG mode name, listed by {@code GET /api/rag-modes} (ADR 071). */
     private String ragMode;
     private List<String> allowedTools;
+    /** Registered data tool pack names (ADR 083), kept in any mode; only a mode that offers packs uses them. */
+    private List<String> allowedToolPacks;
     private List<String> allowedKbs;
     private ChatOptions chatOptions;
     private LocalDateTime createdAt;

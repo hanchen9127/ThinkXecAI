@@ -34,7 +34,7 @@ progress ([status](#project-status)).
   keeping its sections' ids (ADR 081).
 - **Evaluation** *(in progress)*. A benchmark kept outside the repository is imported from a local path:
   its documents become knowledge bases and its questions evaluation cases, each pointing at the chunks
-  that answer it, and its business and runtime records fill typed tables for the data tools to come (ADR 092). A retrieval-only run scores each strategy's ranking against those chunks (recall,
+  that answer it, and its business and runtime records fill typed tables that the data tools read (ADR 092, 094). A retrieval-only run scores each strategy's ranking against those chunks (recall,
   precision, MRR, and nDCG at several k), overall and by question type, in a report computed only from its stored results.
   The Evaluation section of the UI imports a release and shows its alignment report, lists each dataset's
   cases with their evidence, starts and stops runs, and shows a run's report with each case's ranking and
@@ -44,8 +44,11 @@ progress ([status](#project-status)).
   how each section reached its place (its rank in each search, its fused and re-rank scores) and its
   document's type, effective dates, API versions, and error codes (ADR 091).
 - **Guarded tools.** The database tool runs one SELECT in a read-only transaction with a 5-second limit
-  and a 200-row cap, under a login that can read only the sample tables (ADR 093); the email tool sends through Gmail only to an allowlist. Each tool result records
-  why a call failed: an unknown tool, wrong arguments, refused by a rule, or a tool error.
+  and a 200-row cap, under a login that can read only the sample tables (ADR 093); the email tool sends through Gmail only to an allowlist.
+  Data tool packs give an agent typed, read-only lookups instead of SQL: the `payment_platform` pack has 20, all
+  but the service status scoped to one account, showing the records as they were at a time no later than the run's (ADR 094); they
+  come into use with Agentic mode. Each tool result records why a call failed: an unknown tool, wrong arguments,
+  refused by a rule, or a tool error, and a data tool list cut at 50 records is marked truncated.
 - **Live trace UI.** A React chat view shows each run as a trace of its steps and tool results as they
   arrive over SSE, with a timer, a Stop button, Try again, and the sections each answer was based on.
 - **Engineered to last.** Schema changes are Flyway migrations, the frontend's API types are generated
@@ -131,6 +134,7 @@ endpoint, and the SSE events, are in [backend/API.md](backend/API.md).
 | Knowledge bases | `GET /knowledge-bases`<br>`POST /knowledge-bases`<br>`PATCH /knowledge-bases/{knowledgeBaseId}`<br>`DELETE /knowledge-bases/{knowledgeBaseId}` |
 | Documents       | `GET /documents`<br>`POST /documents`<br>`GET /documents/kb/{kbId}`<br>`POST /documents/upload`<br>`PATCH /documents/{documentId}`<br>`DELETE /documents/{documentId}` |
 | Tools           | `GET /tools` |
+| Tool packs      | `GET /tool-packs` |
 | RAG modes       | `GET /rag-modes` |
 | Retrieval log   | `GET /retrieval-log/session/{sessionId}` |
 | Benchmark import | `GET /benchmark/import`<br>`POST /benchmark/import`<br>`GET /benchmark/import/{importId}` |

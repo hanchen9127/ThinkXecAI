@@ -278,6 +278,18 @@ describe('tool failures (ADR 064)', () => {
     })
     expect(failedLabel(calls('INVALID_ARGUMENTS'))).toEqual({ text: '1 failed', refused: false })
   })
+
+  it('does not count a truncated call, which returned rows', () => {
+    const calls = (...failures: ToolFailure[]): ToolCall[] =>
+      failures.map((failure) => ({ call: call('c', 't'), result: '""', ms: 0, failure }))
+
+    expect(failedLabel(calls('TRUNCATED', null))).toBeNull()
+    expect(failedLabel(calls('TRUNCATED', 'REFUSED'))).toEqual({ text: '1 refused', refused: true })
+    expect(failedLabel(calls('TRUNCATED', 'TOOL_ERROR'))).toEqual({
+      text: '1 failed',
+      refused: false,
+    })
+  })
 })
 
 const chunk = (rank: number, kbName: string) =>
@@ -326,5 +338,21 @@ describe("a question's retrieval line", () => {
     expect(byQuestion.get('m1')).toBe(first)
     expect(byQuestion.get('m4')).toBe(second)
     expect(byQuestion.has('m2')).toBe(false)
+  })
+
+  it("keeps a question's retrieval when a data-tool call was logged for it afterwards", () => {
+    const fixed = retrieval('m1', [chunk(1, 'Store policies')])
+    const dataTool = retrievalLogEntry({
+      id: 'd1',
+      triggerMessageId: 'm1',
+      kind: 'DATA_TOOL',
+      strategy: null,
+      toolName: 'list_payments',
+      kbIds: [],
+      recordIds: ['sql:payment:pay_1'],
+    })
+    const byQuestion = retrievalsByQuestion([fixed, dataTool])
+    expect(byQuestion.get('m1')).toBe(fixed)
+    expect(retrievalsByQuestion([dataTool]).has('m1')).toBe(false)
   })
 })

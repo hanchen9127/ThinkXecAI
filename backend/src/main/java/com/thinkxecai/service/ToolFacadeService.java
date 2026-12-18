@@ -4,6 +4,7 @@ import com.thinkxecai.model.vo.ToolVO;
 import org.springframework.ai.tool.ToolCallback;
 
 import java.util.List;
+import java.util.Set;
 
 /** The tools agents can use: fixed tools go to every agent, optional ones only where listed in {@code allowedTools}. */
 public interface ToolFacadeService {
@@ -25,5 +26,8 @@ public interface ToolFacadeService {
      * fixed tool) are skipped with a warning, so an old agent still runs.
      */
     List<ToolCallback> toolCallbacksFor(List<String> allowedTools);
+
+    /** Every tool's stored name and the name the model calls, shown or not; no other tool may take one. */
+    Set<String> toolNames();
 
 }

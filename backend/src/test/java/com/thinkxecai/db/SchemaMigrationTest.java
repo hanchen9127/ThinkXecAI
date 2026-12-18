@@ -185,6 +185,24 @@ class SchemaMigrationTest {
                 .containsExactly("NAIVE", "HYBRID");
     }
 
+    // Scenario: Upgrading a database with agents (agent-management, ADR 083)
+    @Test
+    void existingAgentsGainAnEmptyPackListAndKeepTheirSettings() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("15").load().migrate();
+        UUID agent = throwawayJdbc.queryForObject("""
+                INSERT INTO agent (name, model, rag_mode, allowed_tools)
+                VALUES ('kept', 'deepseek-chat', 'HYBRID', '["emailTool"]') RETURNING id""", UUID.class);
+
+        flyway().migrate();
+
+        Map<String, Object> row = throwawayJdbc.queryForMap("SELECT name, rag_mode, allowed_tools::text AS tools, "
+                + "allowed_tool_packs::text AS packs FROM agent WHERE id = ?", agent);
+        assertThat(row).containsEntry("name", "kept")
+                .containsEntry("rag_mode", "HYBRID")
+                .containsEntry("tools", "[\"emailTool\"]")
+                .containsEntry("packs", "[]");
+    }
+
     // Scenario: Upgrading a database with chats (retrieval-log)
     @Test
     void aDatabaseWithChatsGainsAnEmptyRetrievalLogAndKeepsItsChats() {

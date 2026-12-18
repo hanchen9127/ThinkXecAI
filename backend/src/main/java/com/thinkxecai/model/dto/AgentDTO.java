@@ -23,6 +23,7 @@ public class AgentDTO {
     private String model;
     private String ragMode;
     private List<String> allowedTools;
+    private List<String> allowedToolPacks;
     private List<String> allowedKbs;
     private ChatOptions chatOptions;
     private LocalDateTime createdAt;

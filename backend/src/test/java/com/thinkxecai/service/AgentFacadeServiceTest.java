@@ -28,6 +28,7 @@ class AgentFacadeServiceTest extends ServiceTestSupport {
         assertThat(created.getName()).isEqualTo("Research");
         assertThat(created.getModel()).isEqualTo("deepseek-chat");
         assertThat(created.getAllowedTools()).isEmpty();
+        assertThat(created.getAllowedToolPacks()).isEmpty();
         assertThat(created.getAllowedKbs()).isEmpty();
         assertThat(created.getChatOptions()).isEqualTo(ChatOptions.defaults());
         assertThat(created.getCreatedAt()).isNotNull();

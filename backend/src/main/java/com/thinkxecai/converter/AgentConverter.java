@@ -41,6 +41,7 @@ public class AgentConverter {
                 .model(entity.getModel())
                 .ragMode(entity.getRagMode())
                 .allowedTools(readList(entity.getAllowedTools()))
+                .allowedToolPacks(readList(entity.getAllowedToolPacks()))
                 .allowedKbs(readList(entity.getAllowedKbs()))
                 .chatOptions(readChatOptions(entity.getChatOptions()))
                 .createdAt(entity.getCreatedAt())
@@ -60,6 +61,7 @@ public class AgentConverter {
                 .model(dto.getModel())
                 .ragMode(dto.getRagMode())
                 .allowedTools(writeJson(dto.getAllowedTools()))
+                .allowedToolPacks(writeJson(dto.getAllowedToolPacks()))
                 .allowedKbs(writeJson(dto.getAllowedKbs()))
                 .chatOptions(writeJson(dto.getChatOptions()))
                 .createdAt(dto.getCreatedAt())
@@ -79,6 +81,7 @@ public class AgentConverter {
                 .model(dto.getModel())
                 .ragMode(dto.getRagMode())
                 .allowedTools(dto.getAllowedTools())
+                .allowedToolPacks(dto.getAllowedToolPacks())
                 .allowedKbs(dto.getAllowedKbs())
                 .chatOptions(dto.getChatOptions())
                 .createdAt(dto.getCreatedAt())
@@ -95,6 +98,7 @@ public class AgentConverter {
                 // Null leaves the column out of the insert, so the database default applies (ADR 009, 071).
                 .ragMode(request.getRagMode())
                 .allowedTools(request.getAllowedTools() != null ? toolNames(request.getAllowedTools()) : List.of())
+                .allowedToolPacks(request.getAllowedToolPacks() != null ? toolNames(request.getAllowedToolPacks()) : List.of())
                 .allowedKbs(request.getAllowedKbs() != null ? kbIds(request.getAllowedKbs()) : List.of())
                 .chatOptions(ChatOptions.defaults().overriddenBy(request.getChatOptions()))
                 .build();
@@ -108,12 +112,13 @@ public class AgentConverter {
         if (request.getModel() != null) existing.setModel(request.getModel());
         if (request.getRagMode() != null) existing.setRagMode(request.getRagMode());
         if (request.getAllowedTools() != null) existing.setAllowedTools(toolNames(request.getAllowedTools()));
+        if (request.getAllowedToolPacks() != null) existing.setAllowedToolPacks(toolNames(request.getAllowedToolPacks()));
         if (request.getAllowedKbs() != null) existing.setAllowedKbs(kbIds(request.getAllowedKbs()));
         if (request.getChatOptions() != null) existing.setChatOptions(existing.getChatOptions().overriddenBy(request.getChatOptions()));
         return existing;
     }
 
-    /** Tool names as stored in allowed_tools: duplicates dropped, order kept. */
+    /** Tool or pack names as stored in allowed_tools and allowed_tool_packs: duplicates dropped, order kept. */
     private static List<String> toolNames(List<String> names) {
         return names.stream().distinct().toList();
     }

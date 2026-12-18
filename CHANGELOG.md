@@ -16,8 +16,9 @@ decided that the data tools planned for Agentic mode stay out of the fixed-pipel
 database runs on ParadeDB, and the second RAG mode, Hybrid, joins vector and keyword search with a
 re-ranker, is tuned on the development split, is the default for new agents, and finds more than
 Naive on the test split. The chat shows how each retrieved section was found. A benchmark import also
-stores the release's business and runtime records, and the database tool reads only the sample tables. The
-decisions are ADR 068–093 in [docs/adr/](docs/adr/README.md).
+stores the release's business and runtime records, and the database tool reads only the sample tables. Data
+tool packs give an agent typed, read-only lookups of those records as they were at a given time. The
+decisions are ADR 068–094 in [docs/adr/](docs/adr/README.md).
 
 ### Database
 
@@ -49,6 +50,8 @@ decisions are ADR 068–093 in [docs/adr/](docs/adr/README.md).
 - `V14` makes `HYBRID` the RAG mode of an agent created without one (ADR 090); stored agents keep theirs.
 - `V15` adds the schema `payment_platform` for a benchmark release's records (ADR 092); an existing database
   gains it empty.
+- `V16` adds each agent's data tool packs (`agent.allowed_tool_packs`); existing agents gain an empty list and
+  keep their other settings.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -241,6 +244,8 @@ decisions are ADR 068–093 in [docs/adr/](docs/adr/README.md).
   document's metadata, its text, and Previous and Next. An answered run's folded line starts with the count: "3
   sections · 2 steps in 4.1 s". The chat loads the log with its messages and again when a run's first
   message arrives.
+- A data tool call whose list was cut at 50 records keeps its success dot and reads "Truncated: …"; it is not
+  counted among the failed calls in the folded line. Data tool calls never change a question's sections line.
 
 ### Agent runs
 
@@ -268,6 +273,9 @@ decisions are ADR 068–093 in [docs/adr/](docs/adr/README.md).
 - Decided for the data tool packs that come with Agentic mode (ADR 083): they will be offered in
   Agentic only, so Naive and Hybrid stay document-retrieval baselines; packs listed on an agent in those
   modes will be kept and offered again when it switches back to Agentic.
+- An agent stores the data tool packs it may use, `allowedToolPacks`, checked like its tools: only packs that
+  `GET /api/tool-packs` lists, at most 50, duplicates dropped. A stored pack the backend no longer has stops
+  startup, naming the agent. The agent form does not show packs yet.
 
 ### Tools
 
@@ -277,6 +285,18 @@ decisions are ADR 068–093 in [docs/adr/](docs/adr/README.md).
   superuser, as the Compose setup's `postgres` user is, and the database URL must not name a user or password,
   or the backend does not start. Other logins that are not superusers can no longer use the schema `paradedb`
   or end sessions in this database.
+- Data tool packs (ADR 094): sets of typed tools a mode can offer an agent, listed by `GET /api/tool-packs`.
+  A new pack is a bean and needs no change to the agent runtime. No mode offers packs yet; Agentic will.
+- The pack `payment_platform` has 20 read-only lookups of the stored records in four groups: accounts, payments,
+  webhooks, and runtime state. Each takes the account and environment (all but the service status), runs fixed
+  statements with bound values in a read-only transaction with a 5-second limit, and accepts no SQL. An
+  optional `asOf`, never after the run's clock, sets the time it reads at: records made later are left out, a
+  later change is undone where the record's own timestamps give the earlier state, and shown as "not known"
+  where they do not. Lists return at most 50 records, newest first, and say when they were cut. API requests,
+  delivery attempts, and usage are kept only for the retention of the plan the account had then, and of its
+  plan at the run's time, from `THINKXECAI_DATA_TOOLS_RETENTION`; without an entry for either plan, those lookups fail naming the plan and the setting.
+- Each data tool call that ran is logged with its arguments, its time, and the evidence ids of the records it
+  returned, as a `DATA_TOOL` row of the retrieval log beside the tool message.
 
 ### Running it
 
@@ -284,6 +304,7 @@ decisions are ADR 068–093 in [docs/adr/](docs/adr/README.md).
   containers no longer restart with Docker, so they never run older code than the working tree
   (ADR 072); `--build` is no longer needed. The backend container gets `THINKXECAI_RUN_CLOCK_ZONE` and
   `THINKXECAI_EMBEDDING_INPUT` from `.env`, and the folder `THINKXECAI_DATASET_PATH` names mounted read-only at `/dataset`.
+  It also gets `THINKXECAI_DATA_TOOLS_RETENTION`.
 
 - `docker compose up -d` now also starts the re-ranker, on `127.0.0.1:8081` (ADR 086). **A behaviour change:**
   it needs an NVIDIA GPU that Docker can use; without one, start PostgreSQL with
@@ -293,11 +314,12 @@ decisions are ADR 068–093 in [docs/adr/](docs/adr/README.md).
 
 ### Quality
 
-- 1384 backend tests and 472 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1488 backend tests and 475 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
-  each reply's usage.
+  each reply's usage. The payment platform pack is tested on made-up records changed after a chosen time; on
+  a real release, 1,504 calls of its tools at four times returned no value later than the time asked.
 
 ## 1.0.0 — 2026-11-09
 

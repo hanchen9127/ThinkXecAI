@@ -484,6 +484,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tool-packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listToolPacks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tools": {
         parameters: {
             query?: never;
@@ -506,6 +522,7 @@ export interface components {
     schemas: {
         AgentVO: {
             allowedKbs: string[];
+            allowedToolPacks: string[];
             allowedTools: string[];
             chatOptions: components["schemas"]["ChatOptions"];
             /** Format: date-time */
@@ -664,6 +681,12 @@ export interface components {
             data: string[];
             message: string;
         };
+        ApiResponseListToolPackVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["ToolPackVO"][];
+            message: string;
+        };
         ApiResponseListToolVO: {
             /** Format: int32 */
             code: number;
@@ -778,6 +801,7 @@ export interface components {
         };
         CreateAgentRequest: {
             allowedKbs?: string[];
+            allowedToolPacks?: string[];
             allowedTools?: string[];
             chatOptions?: components["schemas"]["ChatOptionsInput"];
             description?: string;
@@ -1089,9 +1113,20 @@ export interface components {
             name: string;
             type: string;
         };
+        ToolPackToolVO: {
+            description: string;
+            group: string;
+            name: string;
+        };
+        ToolPackVO: {
+            description: string;
+            label: string;
+            name: string;
+            tools: components["schemas"]["ToolPackToolVO"][];
+        };
         ToolResponseMetadata: {
             /** @enum {string|null} */
-            failure: "UNKNOWN_TOOL" | "INVALID_ARGUMENTS" | "REFUSED" | "TOOL_ERROR" | null;
+            failure: "UNKNOWN_TOOL" | "INVALID_ARGUMENTS" | "REFUSED" | "TOOL_ERROR" | "TRUNCATED" | null;
             id: string;
             name: string;
             responseData: string;
@@ -1112,6 +1147,7 @@ export interface components {
         };
         UpdateAgentRequest: {
             allowedKbs?: string[];
+            allowedToolPacks?: string[];
             allowedTools?: string[];
             chatOptions?: components["schemas"]["ChatOptionsInput"];
             description?: string;
@@ -2064,6 +2100,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseListRetrievalLogVO"];
+                };
+            };
+        };
+    };
+    listToolPacks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListToolPackVO"];
                 };
             };
         };
