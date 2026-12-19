@@ -7,6 +7,10 @@ import com.thinkxecai.agent.memory.MemorySanitizer;
 import com.thinkxecai.agent.memory.RunTurn;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.agent.tool.RunClock;
+import com.thinkxecai.conditions.ConditionExtractor;
+import com.thinkxecai.conditions.ConditionFields;
+import com.thinkxecai.conditions.ConditionInstructions;
+import com.thinkxecai.conditions.ConditionReading;
 import com.thinkxecai.datatool.DataToolLog;
 import com.thinkxecai.rag.tool.KnowledgeScope;
 import com.thinkxecai.rag.tool.KnowledgeToolLog;
@@ -29,6 +33,7 @@ import com.thinkxecai.rag.mode.RagMode;
 import com.thinkxecai.rag.mode.RagModeRegistry;
 import com.thinkxecai.rag.retrieval.MetadataFilter;
 import com.thinkxecai.rag.retrieval.RetrievalStrategyRegistry;
+import com.thinkxecai.service.CaseConditionService;
 import com.thinkxecai.service.GeneratedMessageService;
 import com.thinkxecai.service.RetrievalLogService;
 import com.thinkxecai.service.ToolFacadeService;
@@ -48,6 +53,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -57,7 +63,8 @@ import java.util.stream.Collectors;
  * (it may have been deleted after the message was saved), its model's client, the knowledge bases that
  * still exist, its tools, the one system message, the session's sanitized recent memory, and what the
  * agent's RAG mode plans (a fixed retrieval before the first Think, retrieval tools, its guidance; ADR 070, 071),
- * and the run's clock, read once here, when the run starts (ADR 073).
+ * and the run's clock, read once here, when the run starts (ADR 073). A mode that keeps case conditions (Agentic) has
+ * the message the run answers read for them here, before the system message is built (ADR 096).
  */
 @Slf4j
 @Component
@@ -79,6 +86,8 @@ public class AgentRuntimeFactory {
     private final RagModeRegistry ragModes;
     private final RunClockFactory runClocks;
     private final DataToolPackRegistry dataToolPacks;
+    private final ConditionExtractor conditionExtractor;
+    private final CaseConditionService caseConditions;
 
     public AgentRuntimeFactory(AgentMapper agentMapper, KnowledgeBaseMapper knowledgeBaseMapper,
                                ChatMessageMapper chatMessageMapper, AgentConverter agentConverter,
@@ -87,7 +96,8 @@ public class AgentRuntimeFactory {
                                GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
                                RagModeRegistry ragModes, RetrievalStrategyRegistry strategies,
                                RunClockFactory runClocks, RetrievalLogService retrievalLog,
-                               DataToolPackRegistry dataToolPacks) {
+                               DataToolPackRegistry dataToolPacks, ConditionExtractor conditionExtractor,
+                               CaseConditionService caseConditions) {
         this.agentMapper = agentMapper;
         this.knowledgeBaseMapper = knowledgeBaseMapper;
         this.chatMessageMapper = chatMessageMapper;
@@ -103,6 +113,8 @@ public class AgentRuntimeFactory {
         this.runClocks = runClocks;
         this.retrievalLog = retrievalLog;
         this.dataToolPacks = dataToolPacks;
+        this.conditionExtractor = conditionExtractor;
+        this.caseConditions = caseConditions;
         // Tools come only from the run's options. Spring AI's default would look a name the model made up
         // in the application context and fail the run when it is missing; here the model is told instead.
         this.toolCallingManager = ToolCallingManager.builder()
@@ -166,15 +178,40 @@ public class AgentRuntimeFactory {
                         ragContext.knowledgeBaseIds(), MetadataFilter.NONE, plan.k()))
                 .orElse(null);
 
+        // Read before the first Think and outside any transaction, so no lock is held during the call (ADR 096 §2).
+        String conditions = ragMode.keepsConditions() ? ConditionInstructions.block(
+                readConditions(agent, sessionId, triggerId, chatClient, answerOnlyOptions, runClock)) : null;
         int messageLength = agent.getChatOptions().getMessageLength();
         SystemMessage systemMessage = RuntimeInstructions.systemMessage(agent.getSystemPrompt(), knowledgeBases,
-                ragMode.guidance(ragContext), runClock);
+                ragMode.guidance(ragContext), runClock, conditions);
+        AskUserTool askUser = callbacks.stream().filter(AskUserTool.class::isInstance).map(AskUserTool.class::cast)
+                .findFirst().orElse(null);
         ChatMemory memory = AgentMemoryWindow.create(sessionId.toString(), systemMessage,
                 MemoryMessages.toSpringAi(MemorySanitizer.sanitize(storedTurn(sessionId, triggerId, messageLength))),
                 messageLength);
 
         return new AgentRuntime(agentId, sessionId, chatClient, memory, options, answerOnlyOptions, toolCallingManager, outcomes,
-                generatedMessageService, publisher, fixedRetrieval, retrievalLog, ragMode.name(), budget);
+                generatedMessageService, publisher, fixedRetrieval, retrievalLog, ragMode.name(), budget, askUser);
+    }
+
+    /**
+     * The conditions the run starts with (ADR 096 §2–§6): the message it answers is read by the extraction call and
+     * merged into the session's change log. Without a user message of this session to read (a trigger deleted
+     * meanwhile), the conditions so far, with no change.
+     *
+     * @throws com.thinkxecai.exception.ChatSessionGoneException when the session was deleted
+     */
+    private ConditionReading readConditions(AgentDTO agent, UUID sessionId, UUID triggerId, ChatClient chatClient,
+                                            ToolCallingChatOptions options, RunClock runClock) {
+        ConditionFields fields = ConditionFields.forAgent(dataToolPacks.conditionFieldsFor(agent.getAllowedToolPacks()));
+        ChatMessageEntity trigger = triggerId == null ? null : chatMessageMapper.selectById(triggerId);
+        if (trigger == null || !sessionId.equals(trigger.getSessionId())
+                || !ChatMessageRole.USER.toJson().equals(trigger.getRole())) {
+            return new ConditionReading(caseConditions.current(sessionId), List.of(), false);
+        }
+        Optional<ConditionFields.Extracted> extracted = conditionExtractor.extract(chatClient, options, fields,
+                caseConditions.current(sessionId), runClock, trigger.getContent());
+        return caseConditions.record(sessionId, triggerId, fields, extracted);
     }
 
     /**

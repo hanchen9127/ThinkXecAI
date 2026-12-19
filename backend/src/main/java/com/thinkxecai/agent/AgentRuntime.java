@@ -47,7 +47,10 @@ import java.util.function.BooleanSupplier;
 public class AgentRuntime {
 
     /** How a run that did not fail ended. */
-    public enum Outcome { ANSWERED, TERMINATED, MAX_STEPS, MODEL_CALLS, STOPPED }
+    public enum Outcome { ANSWERED, TERMINATED, MAX_STEPS, MODEL_CALLS, STOPPED, ASKED_USER }
+
+    /** How an Execute step ended: the run goes on, {@code terminate} ended it, or {@code ask_user} did (ADR 096). */
+    private enum StepEnd { GO_ON, TERMINATED, ASKED_USER }
 
     private final UUID agentId;
     private final UUID sessionId;
@@ -73,12 +76,15 @@ public class AgentRuntime {
     private final String mode;
     /** The mode's model-call and tool-call limits (ADR 095); null for a mode with only the step cap. */
     private final RunBudget budget;
+    /** The run's {@code ask_user} (ADR 096 §7); null for a mode that does not offer it. */
+    private final AskUserTool askUser;
 
     AgentRuntime(UUID agentId, UUID sessionId, ChatClient chatClient, ChatMemory memory,
                  ToolCallingChatOptions options, ToolCallingChatOptions answerOnlyOptions,
                  ToolCallingManager toolCallingManager, ToolOutcomes outcomes,
                  GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
-                 FixedRetrieval fixedRetrieval, RetrievalLogService retrievalLog, String mode, RunBudget budget) {
+                 FixedRetrieval fixedRetrieval, RetrievalLogService retrievalLog, String mode, RunBudget budget,
+                 AskUserTool askUser) {
         this.agentId = agentId;
         this.sessionId = sessionId;
         this.chatClient = chatClient;
@@ -93,6 +99,7 @@ public class AgentRuntime {
         this.retrievalLog = retrievalLog;
         this.mode = mode;
         this.budget = budget;
+        this.askUser = askUser;
     }
 
     /** The run's model-call limit; only for a mode with limits. */
@@ -145,9 +152,10 @@ public class AgentRuntime {
                     return stopped(step);
                 }
                 moveTo(AgentState.EXECUTING, step);
-                if (execute(reply)) {
+                StepEnd end = execute(reply);
+                if (end != StepEnd.GO_ON) {
                     moveTo(AgentState.FINISHED, step);
-                    return Outcome.TERMINATED;
+                    return end == StepEnd.TERMINATED ? Outcome.TERMINATED : Outcome.ASKED_USER;
                 }
             }
             moveTo(AgentState.FINISHED, AgentLimits.MAX_STEPS);
@@ -254,12 +262,14 @@ public class AgentRuntime {
     }
 
     /**
-     * Runs the reply's tool calls and saves their results; true if {@code terminate} ends the run. It does only
+     * Runs the reply's tool calls and saves their results, then says whether the run ends. A successful
+     * {@code ask_user} ends it after the other calls, with its question saved as the run's reply (ADR 096 §7).
+     * {@code terminate} ends it only
      * in a reply with text: the user sees no tool results, so a run ended without text would answer nothing.
      * Called alone, it is answered with {@link TerminateTool#NOT_ENDED} and the next call offers no tools: Gemini
      * was seen calling it without text again after that result.
      */
-    private boolean execute(AssistantMessage reply) {
+    private StepEnd execute(AssistantMessage reply) {
         // The prompt carries the tool callbacks and the tool context: the run's clock (ADR 073), to which Spring AI
         // adds the conversation so far.
         Prompt prompt = new Prompt(conversation(), options);
@@ -273,9 +283,28 @@ public class AgentRuntime {
         List<ChatMessageVO> saved = save(GeneratedMessages.toolResults(results, kinds(executed, answered)));
         logToolCalls(made, saved);
         memory.add(conversationId(), results);
+        if (askUser != null) {
+            List<ToolResponseMessage.ToolResponse> responses = executed.getResponses();
+            for (int i = 0; i < responses.size(); i++) {
+                ToolResponseMessage.ToolResponse response = responses.get(i);
+                if (AskUserTool.NAME.equals(response.name()) && made.get(i).kind() == null) {
+                    save(List.of(GeneratedMessages.question(askUser.parse(arguments(reply, response.id())))));
+                    return StepEnd.ASKED_USER;
+                }
+            }
+        }
         boolean terminate = results.getResponses().stream().anyMatch(response -> TerminateTool.NAME.equals(response.name()));
         answerOnly = terminate && !answered;
-        return terminate && answered;
+        return terminate && answered ? StepEnd.TERMINATED : StepEnd.GO_ON;
+    }
+
+    /** The arguments of the reply's call with this id; the ids were filled before the reply was saved. */
+    private static String arguments(AssistantMessage reply, String callId) {
+        return reply.getToolCalls().stream()
+                .filter(call -> callId.equals(call.id()))
+                .map(AssistantMessage.ToolCall::arguments)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("No tool call " + callId + " in the reply"));
     }
 
     /**

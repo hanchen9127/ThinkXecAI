@@ -47,7 +47,7 @@ export type ApiTypeChecks = [
   Expect<Equal<Agent['id'], string>>,
   Expect<Equal<Agent['description'], string | null>>,
   Expect<Equal<ChatMessage['metadata'], ChatMessageMetadata | null>>,
-  Expect<Equal<keyof ChatMessageMetadata, 'toolCalls' | 'toolResponse' | 'usage'>>,
+  Expect<Equal<keyof ChatMessageMetadata, 'askUser' | 'toolCalls' | 'toolResponse' | 'usage'>>,
   Expect<Equal<ChatMessageMetadata['usage'], TokenUsage | undefined>>,
   Expect<Equal<keyof TokenUsage, 'promptTokens' | 'completionTokens' | 'totalTokens'>>,
   Expect<Equal<TokenUsage['totalTokens'], number>>,

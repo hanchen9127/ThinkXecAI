@@ -727,6 +727,10 @@ export interface components {
             data: unknown;
             message: string;
         };
+        AskUserMetadata: {
+            missingFields: string[];
+            question: string;
+        };
         BenchmarkImportReportVO: {
             /** Format: int32 */
             alignedCases: number;
@@ -780,6 +784,7 @@ export interface components {
             split: "DEV" | "TEST";
         };
         ChatMessageMetadata: {
+            askUser?: components["schemas"]["AskUserMetadata"];
             toolCalls?: components["schemas"]["ToolCallMetadata"][];
             toolResponse?: components["schemas"]["ToolResponseMetadata"];
             usage?: components["schemas"]["TokenUsage"];

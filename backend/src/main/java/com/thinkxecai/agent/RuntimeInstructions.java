@@ -10,7 +10,8 @@ import java.util.stream.Collectors;
 
 /**
  * The one system message of a run (ADR 041): the agent's own system prompt, then the decision
- * guidance of the starting design (in English), the run's time (ADR 073), the agent's knowledge bases, and the
+ * guidance of the starting design (in English), the run's time (ADR 073), an Agentic run's case conditions (ADR 096),
+ * the agent's knowledge bases, and the
  * RAG mode's guidance on how knowledge reaches it (ADR 069). One message because Spring AI's Gemini model allows only one
  * system message per prompt. Built per run and never stored.
  */
@@ -42,13 +43,22 @@ public final class RuntimeInstructions {
      */
     public static SystemMessage systemMessage(String systemPrompt, List<KnowledgeBaseDTO> knowledgeBases,
                                               String modeGuidance, RunClock runClock) {
+        return systemMessage(systemPrompt, knowledgeBases, modeGuidance, runClock, null);
+    }
+
+    /** @param conditions the case-conditions block after the time line; null for a mode that keeps none */
+    public static SystemMessage systemMessage(String systemPrompt, List<KnowledgeBaseDTO> knowledgeBases,
+                                              String modeGuidance, RunClock runClock, String conditions) {
         StringBuilder text = new StringBuilder();
         if (systemPrompt != null && !systemPrompt.isBlank()) {
             text.append(systemPrompt.strip()).append("\n\n");
         }
         text.append(GUIDANCE).append("\n\n")
-                .append(timeLine(runClock)).append("\n\n")
-                .append(knowledgeBaseSection(knowledgeBases, modeGuidance));
+                .append(timeLine(runClock)).append("\n\n");
+        if (conditions != null) {
+            text.append(conditions).append("\n\n");
+        }
+        text.append(knowledgeBaseSection(knowledgeBases, modeGuidance));
         return new SystemMessage(text.toString());
     }
 
