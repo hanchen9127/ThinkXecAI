@@ -21,12 +21,24 @@ public record DataToolParameter(String name, Type type, boolean required, List<S
         ENUM,
         /** An ISO 8601 time with an offset, for example {@code 2026-03-01T12:00:00Z}. */
         TIME,
+        /** An ISO 8601 date, for example {@code 2026-03-01}. */
+        DATE,
+        /** A non-blank string of at most {@link #MAX_QUERY} characters: search text, used only as a bound value. */
+        QUERY,
+        /** At most {@link #MAX_ITEMS} non-blank strings of at most {@link #MAX_TEXT} characters each. */
+        TEXTS,
         BOOLEAN,
         INTEGER
     }
 
     /** The longest {@link Type#ID} or {@link Type#TEXT} value. */
     public static final int MAX_TEXT = 200;
+
+    /** The longest {@link Type#QUERY} value. */
+    public static final int MAX_QUERY = 1000;
+
+    /** The most items of a {@link Type#TEXTS} value. */
+    public static final int MAX_ITEMS = 20;
 
     public DataToolParameter {
         Objects.requireNonNull(name, "name");

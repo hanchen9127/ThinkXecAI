@@ -15,6 +15,7 @@ const agent = {
   description: null,
   model: 'deepseek-chat',
   allowedTools: [],
+  allowedToolPacks: [],
   allowedKbs: ['kb1', 'kb2'],
   chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
   systemPrompt: null,
@@ -85,7 +86,7 @@ const SECTIONS = [
 const logged = (chunks: RetrievedChunk[], kbIds = ['kb1', 'kb2']) =>
   retrievalLogEntry({ query: 'How many days do I have to return an item?', kbIds, chunks })
 
-function backend(log: Route, knowledgeBases?: Route) {
+function backend(log: Route, knowledgeBases?: Route, messages: Route = history) {
   return fakeApi({
     'GET /agents': [agent],
     'GET /knowledge-bases': knowledgeBases ?? [
@@ -101,7 +102,7 @@ function backend(log: Route, knowledgeBases?: Route) {
         updatedAt: '2026-12-03T09:12:05',
       },
     ],
-    'GET /chat-messages/session/s1': history,
+    'GET /chat-messages/session/s1': messages,
     'GET /retrieval-log/session/s1': log,
   })
 }
@@ -320,7 +321,7 @@ const HYBRID = [
 ]
 const NOT_RERANKED = HYBRID.map((chunk) => ({
   ...chunk,
-  provenance: { ...chunk.provenance, rerankScore: null },
+  provenance: chunk.provenance && { ...chunk.provenance, rerankScore: null },
 }))
 
 /** Opens the table; returns its header cells and each row's stage cells, as text. */
@@ -546,5 +547,179 @@ describe('the folded line', () => {
     expect(await screen.findByText('No matching sections in Store policies')).toBeInTheDocument()
     const run = screen.getByRole('article', { name: 'Store helper' })
     expect(within(run).getByText('2 steps in 4.0 s')).toBeInTheDocument()
+  })
+})
+
+describe('an Agentic question (ADR 095)', () => {
+  const call = (id: string, name: string, args: object) => ({
+    id,
+    type: 'function',
+    name,
+    arguments: JSON.stringify(args),
+  })
+  const step = (id: string, second: number, toolCall: ReturnType<typeof call>) =>
+    message(id, 'assistant', '', second, { toolCalls: [toolCall] })
+  const answered = (
+    id: string,
+    second: number,
+    toolCall: ReturnType<typeof call>,
+    failure: string | null,
+    data = '{}',
+  ) =>
+    message(id, 'tool', null, second, {
+      toolResponse: { id: toolCall.id, name: toolCall.name, responseData: data, failure },
+    })
+  const search = call('c1', 'knowledgeSearch', { query: 'return window' })
+  const read = call('c2', 'readDocument', { documentId: 'd1' })
+  const list = call('c3', 'listDocuments', {})
+  const longRead = call('c4', 'readDocument', { documentId: 'd2' })
+  const agentic = [
+    message('m1', 'user', 'How many days do I have to return an item?', 1),
+    step('m2', 2, search),
+    answered('m3', 3, search, null),
+    step('m4', 4, read),
+    answered('m5', 5, read, null),
+    step('m6', 6, list),
+    answered('m7', 7, list, null, '[{"documentId":"d1"},{"documentId":"d2"}]'),
+    step('m8', 8, longRead),
+    answered('m9', 9, longRead, 'TRUNCATED'),
+    message('m10', 'assistant', 'You have 30 days.', 10),
+  ]
+  const unranked = (count: number, documentName: string) =>
+    Array.from({ length: count }, (_, i) =>
+      retrievedChunk(i + 1, {
+        chunkId: `${documentName}-${i + 1}`,
+        documentName,
+        provenance: null,
+      }),
+    )
+  const rows = [
+    retrievalLogEntry({
+      id: 'r1',
+      kind: 'KNOWLEDGE_TOOL',
+      mode: 'AGENTIC',
+      strategy: 'hybrid',
+      toolName: 'knowledgeSearch',
+      toolMessageId: 'm3',
+      chunks: Array.from({ length: 10 }, (_, i) => retrievedChunk(i + 1)),
+    }),
+    retrievalLogEntry({
+      id: 'r2',
+      kind: 'KNOWLEDGE_TOOL',
+      mode: 'AGENTIC',
+      strategy: null,
+      toolName: 'readDocument',
+      toolMessageId: 'm5',
+      chunks: unranked(14, 'returns.md'),
+    }),
+    retrievalLogEntry({
+      id: 'r3',
+      kind: 'KNOWLEDGE_TOOL',
+      mode: 'AGENTIC',
+      strategy: null,
+      toolName: 'readDocument',
+      toolMessageId: 'm9',
+      chunks: unranked(30, 'manual.md'),
+    }),
+  ]
+
+  async function openAgentic() {
+    backend(rows, undefined, agentic)
+    await openChat()
+    const run = screen.getByRole('article', { name: 'Store helper' })
+    await userEvent.click(await within(run).findByRole('button', { name: 'Show steps' }))
+    return run
+  }
+
+  function callOf(run: HTMLElement, number: number) {
+    const item = within(run)
+      .getByText(new RegExp(`^Step ${number}(,|$)`))
+      .closest('li')
+    if (!item) throw new Error(`No step ${number}`)
+    return item
+  }
+
+  // Scenario: An Agentic question
+  it('shows no retrieval line, and the folded line has no section count', async () => {
+    backend(rows, undefined, agentic)
+    const question = await openChat()
+
+    const run = screen.getByRole('article', { name: 'Store helper' })
+    expect(await within(run).findByText('4 steps in 9.0 s')).toBeInTheDocument()
+    expect(within(band(question)).queryByText(/sections/)).toBeNull()
+  })
+
+  // Scenarios: A search's summary; A search in the trace
+  it("counts a search's sections and opens them with a column per stage that ran", async () => {
+    const run = await openAgentic()
+
+    const searched = callOf(run, 1)
+    expect(within(searched).getByText('10 sections')).toBeInTheDocument()
+    await userEvent.click(within(searched).getByRole('button', { name: 'Show knowledgeSearch' }))
+    const table = within(searched).getByRole('list', { name: 'Retrieved sections' })
+    expect(within(table).getAllByRole('listitem')).toHaveLength(10)
+    expect(within(searched).getByText('Dense')).toBeInTheDocument()
+    expect(within(searched).queryByText('Keyword')).toBeNull()
+  })
+
+  // Scenario: A document read in the trace
+  it('opens a read in document order, without stage columns, and a section in the side panel', async () => {
+    const run = await openAgentic()
+
+    const readStep = callOf(run, 2)
+    expect(within(readStep).getByText('14 sections')).toBeInTheDocument()
+    await userEvent.click(within(readStep).getByRole('button', { name: 'Show readDocument' }))
+    const table = within(readStep).getByRole('list', { name: 'Retrieved sections' })
+    expect(
+      within(table)
+        .getAllByRole('button')
+        .map((row) => row.getAttribute('aria-label')),
+    ).toEqual(Array.from({ length: 14 }, (_, i) => `Section ${i + 1}`))
+    expect(within(readStep).getByText('Order')).toBeInTheDocument()
+    expect(within(readStep).queryByText('Dense')).toBeNull()
+    await userEvent.click(within(table).getByRole('button', { name: 'Section 3' }))
+    expect(await screen.findByText('Section 3 of 14')).toBeInTheDocument()
+  })
+
+  // Scenario: A cut document's summary
+  it('says a document cut at the cap was truncated, with its count', async () => {
+    const run = await openAgentic()
+
+    expect(callOf(run, 4)).toHaveTextContent('Truncated: 30 sections')
+  })
+
+  it('summarises a data-tool call as any tool call, though it has a row', async () => {
+    const lookup = call('c1', 'get_payment', { paymentId: 'p1' })
+    backend(
+      [
+        retrievalLogEntry({
+          kind: 'DATA_TOOL',
+          mode: 'AGENTIC',
+          strategy: null,
+          toolName: 'get_payment',
+          toolMessageId: 'm3',
+          recordIds: ['sql:payment:p1'],
+        }),
+      ],
+      undefined,
+      [
+        message('m1', 'user', 'How many days do I have to return an item?', 1),
+        step('m2', 2, lookup),
+        answered('m3', 3, lookup, null, '[{"paymentId":"p1"}]'),
+        message('m4', 'assistant', 'You have 30 days.', 4),
+      ],
+    )
+    await openChat()
+    const run = screen.getByRole('article', { name: 'Store helper' })
+    await userEvent.click(await within(run).findByRole('button', { name: 'Show steps' }))
+
+    expect(within(callOf(run, 1)).getByText('1 item')).toBeInTheDocument()
+    expect(within(run).queryByText(/sections/)).toBeNull()
+  })
+
+  it('summarises a call without a row, such as a document list, as any tool call', async () => {
+    const run = await openAgentic()
+
+    expect(within(callOf(run, 3)).getByText('2 items')).toBeInTheDocument()
   })
 })

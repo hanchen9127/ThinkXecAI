@@ -126,6 +126,11 @@ thinkxecai:
       k: 10
       candidates: 50
       rerank-candidates: ${THINKXECAI_HYBRID_RERANK_CANDIDATES:20}
+    # An Agentic run's limits beyond the 20-step cap (ADR 095), provisional until checked on dev. Startup refuses
+    # a model-call limit below 2 or above 20, and a tool-call limit below 1.
+    agentic:
+      max-model-calls: 12
+      max-tool-calls: 30
   # What is embedded for each chunk (ADR 081): title, title-content, or path-content (the default, ADR 082); another
   # value stops startup. Switching it leaves every knowledge base unsearchable until it is re-embedded.
   embedding:

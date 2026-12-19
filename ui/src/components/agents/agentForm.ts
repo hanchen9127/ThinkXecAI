@@ -35,6 +35,7 @@ export interface AgentDraft {
    */
   ragMode: string
   allowedTools: string[]
+  allowedToolPacks: string[]
   allowedKbs: string[]
   chatOptions: ChatOptions
 }
@@ -47,6 +48,7 @@ export function emptyDraft(): AgentDraft {
     model: AGENT_MODELS[0],
     ragMode: '',
     allowedTools: [],
+    allowedToolPacks: [],
     allowedKbs: [],
     chatOptions: { ...DEFAULT_CHAT_OPTIONS },
   }
@@ -60,6 +62,7 @@ export function draftFrom(agent: Agent): AgentDraft {
     model: agent.model,
     ragMode: agent.ragMode,
     allowedTools: [...agent.allowedTools],
+    allowedToolPacks: [...agent.allowedToolPacks],
     allowedKbs: [...agent.allowedKbs],
     chatOptions: { ...agent.chatOptions },
   }
@@ -72,7 +75,11 @@ export function validate(draft: AgentDraft): DraftErrors {
   return draft.name.trim() === '' ? { name: 'Enter a name.' } : {}
 }
 
-export function toCreateRequest(draft: AgentDraft): CreateAgentRequest {
+/**
+ * `packsKnown`: whether the packs loaded. While they are unknown the form offers none, so a create leaves
+ * `allowedToolPacks` out rather than send a choice nobody could make.
+ */
+export function toCreateRequest(draft: AgentDraft, packsKnown = true): CreateAgentRequest {
   return {
     name: draft.name.trim(),
     model: draft.model,
@@ -81,6 +88,7 @@ export function toCreateRequest(draft: AgentDraft): CreateAgentRequest {
     // Left out while no mode is known, so the backend's default applies (ADR 071).
     ragMode: draft.ragMode || undefined,
     allowedTools: draft.allowedTools,
+    allowedToolPacks: packsKnown ? draft.allowedToolPacks : undefined,
     allowedKbs: draft.allowedKbs,
     chatOptions: draft.chatOptions,
   }
@@ -103,6 +111,9 @@ export function toUpdateRequest(agent: Agent, draft: AgentDraft): UpdateAgentReq
   if (draft.model !== agent.model) request.model = draft.model
   if (draft.ragMode !== agent.ragMode) request.ragMode = draft.ragMode
   if (!sameList(draft.allowedTools, agent.allowedTools)) request.allowedTools = draft.allowedTools
+  if (!sameList(draft.allowedToolPacks, agent.allowedToolPacks)) {
+    request.allowedToolPacks = draft.allowedToolPacks
+  }
   if (!sameList(draft.allowedKbs, agent.allowedKbs)) request.allowedKbs = draft.allowedKbs
 
   const options: ChatOptionsInput = {}

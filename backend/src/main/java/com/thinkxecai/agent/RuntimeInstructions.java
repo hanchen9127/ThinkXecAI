@@ -59,7 +59,9 @@ public final class RuntimeInstructions {
 
     private static String knowledgeBaseSection(List<KnowledgeBaseDTO> knowledgeBases, String modeGuidance) {
         if (knowledgeBases.isEmpty()) {
-            return NO_KNOWLEDGE_BASES;
+            // A mode with guidance for a run without knowledge bases (Agentic's rules of evidence) still gives it.
+            return modeGuidance == null || modeGuidance.isBlank() ? NO_KNOWLEDGE_BASES
+                    : NO_KNOWLEDGE_BASES + "\n\n" + modeGuidance;
         }
         String list = knowledgeBases.stream()
                 .map(kb -> "- " + kb.getId() + ": " + oneLine(kb.getName())

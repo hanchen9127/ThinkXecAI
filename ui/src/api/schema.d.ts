@@ -1036,6 +1036,7 @@ export interface components {
             isDefault: boolean;
             label: string;
             name: string;
+            offersDataToolPacks: boolean;
         };
         RankedSectionVO: {
             chunk: components["schemas"]["ChunkRefVO"];
@@ -1063,7 +1064,7 @@ export interface components {
             id: string;
             kbIds: string[];
             /** @enum {string} */
-            kind: "RETRIEVAL" | "DATA_TOOL";
+            kind: "RETRIEVAL" | "DATA_TOOL" | "KNOWLEDGE_TOOL";
             mode: string;
             query: string;
             recordIds: string[] | null;
@@ -1081,7 +1082,7 @@ export interface components {
             kbId: string;
             kbName: string;
             metadata: components["schemas"]["DocumentMetadataVO"] | null;
-            provenance: components["schemas"]["ProvenanceVO"];
+            provenance: components["schemas"]["ProvenanceVO"] | null;
             /** Format: int32 */
             rank: number;
             title: string;

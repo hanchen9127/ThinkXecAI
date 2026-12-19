@@ -3,6 +3,7 @@ package com.thinkxecai.agent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.thinkxecai.agent.tool.ToolCallFailure;
 import com.thinkxecai.datatool.DataToolLog;
+import com.thinkxecai.rag.tool.KnowledgeToolLog;
 import com.thinkxecai.model.ToolFailureKind;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
@@ -33,8 +34,16 @@ final class ToolOutcomes {
     private final Set<String> names;
     private final List<Outcome> recorded = new ArrayList<>();
 
-    /** One call's kind (null for a success) and, for a data tool whose query ran, its log entry. */
-    record Outcome(ToolFailureKind kind, DataToolLog.Entry dataTool) {
+    /**
+     * One call's kind (null for a success) and, for a data tool whose query ran or a knowledge tool that returned,
+     * its log entry; at most one of the two.
+     */
+    record Outcome(ToolFailureKind kind, DataToolLog.Entry dataTool, KnowledgeToolLog.Entry knowledgeTool) {
+
+        Outcome(ToolFailureKind kind) {
+            this(kind, null, null);
+        }
+
     }
 
     ToolOutcomes(List<ToolCallback> tools) {
@@ -67,13 +76,13 @@ final class ToolOutcomes {
         if (known != recorded.size()) {
             log.warn("{} tool results for {} recorded outcomes; failures not recorded for this step", known, recorded.size());
             return results.stream()
-                    .map(result -> new Outcome(names.contains(result.name()) ? null : ToolFailureKind.UNKNOWN_TOOL, null))
+                    .map(result -> new Outcome(names.contains(result.name()) ? null : ToolFailureKind.UNKNOWN_TOOL))
                     .toList();
         }
         Iterator<Outcome> next = recorded.iterator();
         List<Outcome> outcomes = new ArrayList<>(results.size());
         for (ToolResponseMessage.ToolResponse result : results) {
-            outcomes.add(names.contains(result.name()) ? next.next() : new Outcome(ToolFailureKind.UNKNOWN_TOOL, null));
+            outcomes.add(names.contains(result.name()) ? next.next() : new Outcome(ToolFailureKind.UNKNOWN_TOOL));
         }
         return Collections.unmodifiableList(outcomes);
     }
@@ -114,22 +123,25 @@ final class ToolOutcomes {
 
         @Override
         public String call(String toolInput, ToolContext toolContext) {
-            // A data tool puts its entry last, only when its query ran, and it is taken right after: a failed call
-            // leaves none behind.
+            // A data or knowledge tool puts its entry last, only when it returned, and it is taken right after: a
+            // failed call leaves none behind.
             DataToolLog dataTools = DataToolLog.in(toolContext);
+            KnowledgeToolLog knowledgeTools = KnowledgeToolLog.in(toolContext);
             String result;
             try {
                 result = toolContext == null ? delegate.call(toolInput) : delegate.call(toolInput, toolContext);
             } catch (ToolExecutionException e) {
-                recorded.add(new Outcome(kindOf(e.getCause() != null ? e.getCause() : e), null));
+                recorded.add(new Outcome(kindOf(e.getCause() != null ? e.getCause() : e)));
                 throw e;
             } catch (RuntimeException | Error e) {
-                recorded.add(new Outcome(ToolFailureKind.TOOL_ERROR, null));
+                recorded.add(new Outcome(ToolFailureKind.TOOL_ERROR));
                 throw e;
             }
             DataToolLog.Entry entry = dataTools == null ? null : dataTools.take();
+            KnowledgeToolLog.Entry knowledge = knowledgeTools == null ? null : knowledgeTools.take();
             // A result cut at the cap still worked: it keeps its rows and is stored as TRUNCATED (ADR 094).
-            recorded.add(new Outcome(entry != null && entry.truncated() ? ToolFailureKind.TRUNCATED : null, entry));
+            boolean truncated = entry != null && entry.truncated() || knowledge != null && knowledge.truncated();
+            recorded.add(new Outcome(truncated ? ToolFailureKind.TRUNCATED : null, entry, knowledge));
             return result;
         }
     }

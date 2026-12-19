@@ -3,9 +3,11 @@ import { type Stages, rankText, rerankText } from './provenance'
 
 /**
  * How a section reached its place (ADR 091): a box per stage that ran, with the section's value there, and
- * arrows between them. A stage that did not run has no box; a search that missed the section says so.
+ * arrows between them. A stage that did not run has no box; a search that missed the section says so. A section
+ * that was read, not searched, has no provenance and no path.
  */
 export default function SectionPath({ chunk, stages }: { chunk: RetrievedChunk; stages: Stages }) {
+  if (chunk.provenance === null) return null
   const { denseRank, keywordRank, fusedScore, rerankScore } = chunk.provenance
   return (
     <div role="group" aria-label="How this section was found" className="flex items-center gap-1.5">

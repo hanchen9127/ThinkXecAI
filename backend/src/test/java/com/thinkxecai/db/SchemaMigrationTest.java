@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
@@ -201,6 +202,32 @@ class SchemaMigrationTest {
                 .containsEntry("rag_mode", "HYBRID")
                 .containsEntry("tools", "[\"emailTool\"]")
                 .containsEntry("packs", "[]");
+    }
+
+    // Scenario: Migrating a database with rows (retrieval-log, knowledge tool rows)
+    @Test
+    void storedLogRowsAreKeptAndKnowledgeToolRowsCanBeWritten() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("16").load().migrate();
+        UUID session = throwawayJdbc.queryForObject(
+                "INSERT INTO chat_session (agent_id, title) VALUES (?, 'kept') RETURNING id", UUID.class, insertAgent());
+        UUID message = throwawayJdbc.queryForObject(
+                "INSERT INTO chat_message (session_id, role, content) VALUES (?, 'user', 'kept') RETURNING id",
+                UUID.class, session);
+        String row = "INSERT INTO retrieval_log (session_id, trigger_message_id, kind, mode, query, filters, kb_ids, "
+                + "chunks, duration_ms) VALUES (?, ?, ?, 'HYBRID', 'q', '{}', '[]', '[]', 1)";
+        throwawayJdbc.update(row, session, message, "RETRIEVAL");
+        throwawayJdbc.update(row, session, message, "DATA_TOOL");
+        assertThatThrownBy(() -> throwawayJdbc.update(row, session, message, "KNOWLEDGE_TOOL"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        flyway().migrate();
+
+        assertThat(throwawayJdbc.queryForList("SELECT kind FROM retrieval_log ORDER BY created_at", String.class))
+                .containsExactly("RETRIEVAL", "DATA_TOOL");
+        throwawayJdbc.update(row, session, message, "KNOWLEDGE_TOOL");
+        assertThatThrownBy(() -> throwawayJdbc.update(row, session, message, "OTHER"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM retrieval_log", Long.class)).isEqualTo(3);
     }
 
     // Scenario: Upgrading a database with chats (retrieval-log)

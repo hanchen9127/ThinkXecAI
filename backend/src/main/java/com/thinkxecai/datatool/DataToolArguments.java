@@ -8,9 +8,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.thinkxecai.agent.tool.ToolCallFailure;
 import com.thinkxecai.model.ToolFailureKind;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -37,7 +39,7 @@ public final class DataToolArguments {
         return new DataToolArguments(new LinkedHashMap<>(values));
     }
 
-    static DataToolArguments parse(String input, List<DataToolParameter> parameters, ObjectMapper objectMapper) {
+    public static DataToolArguments parse(String input, List<DataToolParameter> parameters, ObjectMapper objectMapper) {
         JsonNode root;
         try {
             root = input == null || input.isBlank() ? objectMapper.createObjectNode() : objectMapper.readTree(input);
@@ -86,11 +88,15 @@ public final class DataToolArguments {
                 }
                 return node.intValue();
             }
+            case TEXTS -> {
+                return texts(name, node);
+            }
             default -> {
                 if (!node.isTextual()) {
                     throw invalid(name + " must be a string.");
                 }
-                String text = node.textValue();
+                // Trimmed, as a run's repeat check compares them (ADR 095): " sandbox" and "sandbox" are one value.
+                String text = node.textValue().strip();
                 if (text.isBlank()) {
                     throw invalid(name + " must not be blank.");
                 }
@@ -102,6 +108,13 @@ public final class DataToolArguments {
                         yield text;
                     }
                     case TIME -> time(name, text);
+                    case DATE -> date(name, text);
+                    case QUERY -> {
+                        if (text.length() > DataToolParameter.MAX_QUERY) {
+                            throw invalid(name + " must be at most " + DataToolParameter.MAX_QUERY + " characters.");
+                        }
+                        yield text;
+                    }
                     default -> {
                         if (text.length() > DataToolParameter.MAX_TEXT) {
                             throw invalid(name + " must be at most " + DataToolParameter.MAX_TEXT + " characters.");
@@ -110,6 +123,39 @@ public final class DataToolArguments {
                     }
                 };
             }
+        }
+    }
+
+    private static List<String> texts(String name, JsonNode node) {
+        if (!node.isArray()) {
+            throw invalid(name + " must be a list of strings.");
+        }
+        if (node.size() > DataToolParameter.MAX_ITEMS) {
+            throw invalid(name + " must have at most " + DataToolParameter.MAX_ITEMS + " items.");
+        }
+        List<String> texts = new ArrayList<>(node.size());
+        for (JsonNode item : node) {
+            if (!item.isTextual()) {
+                throw invalid(name + " must hold only non-blank strings.");
+            }
+            // Trimmed before the checks, like a single text value.
+            String text = item.textValue().strip();
+            if (text.isBlank()) {
+                throw invalid(name + " must hold only non-blank strings.");
+            }
+            if (text.length() > DataToolParameter.MAX_TEXT) {
+                throw invalid(name + " items must be at most " + DataToolParameter.MAX_TEXT + " characters.");
+            }
+            texts.add(text);
+        }
+        return List.copyOf(texts);
+    }
+
+    private static LocalDate date(String name, String text) {
+        try {
+            return LocalDate.parse(text);
+        } catch (DateTimeParseException e) {
+            throw invalid(name + " must be an ISO 8601 date, for example 2026-03-01.");
         }
     }
 
@@ -122,7 +168,7 @@ public final class DataToolArguments {
     }
 
     /** The JSON Schema of {@code parameters}: typed, required ones listed, enums, nothing else allowed. */
-    static ObjectNode schema(List<DataToolParameter> parameters, ObjectMapper objectMapper) {
+    public static ObjectNode schema(List<DataToolParameter> parameters, ObjectMapper objectMapper) {
         ObjectNode schema = objectMapper.createObjectNode();
         schema.put("type", "object");
         ObjectNode properties = schema.putObject("properties");
@@ -140,6 +186,23 @@ public final class DataToolArguments {
                 case TIME -> {
                     property.put("type", "string");
                     property.put("format", "date-time");
+                }
+                case DATE -> {
+                    property.put("type", "string");
+                    property.put("format", "date");
+                }
+                case QUERY -> {
+                    property.put("type", "string");
+                    property.put("minLength", 1);
+                    property.put("maxLength", DataToolParameter.MAX_QUERY);
+                }
+                case TEXTS -> {
+                    property.put("type", "array");
+                    property.put("maxItems", DataToolParameter.MAX_ITEMS);
+                    ObjectNode items = property.putObject("items");
+                    items.put("type", "string");
+                    items.put("minLength", 1);
+                    items.put("maxLength", DataToolParameter.MAX_TEXT);
                 }
                 default -> {
                     property.put("type", "string");
@@ -166,7 +229,7 @@ public final class DataToolArguments {
         return values.containsKey(name);
     }
 
-    /** A given string argument (ID, TEXT or ENUM), or null. */
+    /** A given string argument (ID, TEXT, QUERY or ENUM), or null. */
     public String text(String name) {
         return (String) values.get(name);
     }
@@ -174,6 +237,17 @@ public final class DataToolArguments {
     /** A given time argument in UTC, or null. */
     public OffsetDateTime time(String name) {
         return (OffsetDateTime) values.get(name);
+    }
+
+    /** A given date argument, or null. */
+    public LocalDate date(String name) {
+        return (LocalDate) values.get(name);
+    }
+
+    /** A given list of strings, or null. */
+    @SuppressWarnings("unchecked")
+    public List<String> texts(String name) {
+        return (List<String>) values.get(name);
     }
 
     /** A given boolean argument, or null. */

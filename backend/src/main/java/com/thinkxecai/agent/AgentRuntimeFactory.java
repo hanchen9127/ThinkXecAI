@@ -8,6 +8,8 @@ import com.thinkxecai.agent.memory.RunTurn;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.agent.tool.RunClock;
 import com.thinkxecai.datatool.DataToolLog;
+import com.thinkxecai.rag.tool.KnowledgeScope;
+import com.thinkxecai.rag.tool.KnowledgeToolLog;
 import com.thinkxecai.datatool.DataToolPackRegistry;
 import com.thinkxecai.agent.tool.ToolCallFailure;
 import com.thinkxecai.converter.AgentConverter;
@@ -43,6 +45,7 @@ import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -141,8 +144,11 @@ public class AgentRuntimeFactory {
         if (ragMode.offersDataToolPacks()) {
             callbacks.addAll(dataToolPacks.callbacksFor(agent.getAllowedToolPacks()));
         }
+        // A mode with limits (Agentic) gets a budget, asked before every call (ADR 095); it sits inside the recording,
+        // so a refused call is stored as REFUSED like any other failure.
+        RunBudget budget = ragMode.limits().map(RunBudget::new).orElse(null);
         // Each call records why it failed, if it did, to be stored with its result (ADR 064).
-        ToolOutcomes outcomes = new ToolOutcomes(callbacks);
+        ToolOutcomes outcomes = new ToolOutcomes(budget == null ? callbacks : budget.guard(callbacks));
         // The agent's sampling options as the run starts, sent with every model call of the run (ADR 076).
         double temperature = agent.getChatOptions().getTemperature();
         double topP = agent.getChatOptions().getTopP();
@@ -150,9 +156,7 @@ public class AgentRuntimeFactory {
                 .toolCallbacks(outcomes.callbacks())
                 // Request options replace the client's defaults, so this is set again here (ADR 040).
                 .internalToolExecutionEnabled(false)
-                // Passed to every tool call of the run, never to the model: the clock, and the log the data
-                // tools write their calls to (ADR 094).
-                .toolContext(Map.of(RunClock.CONTEXT_KEY, runClock, DataToolLog.CONTEXT_KEY, new DataToolLog()))
+                .toolContext(toolContext(runClock, ragContext, budget))
                 .temperature(temperature)
                 .topP(topP)
                 .build();
@@ -170,7 +174,7 @@ public class AgentRuntimeFactory {
                 messageLength);
 
         return new AgentRuntime(agentId, sessionId, chatClient, memory, options, answerOnlyOptions, toolCallingManager, outcomes,
-                generatedMessageService, publisher, fixedRetrieval, retrievalLog, ragMode.name());
+                generatedMessageService, publisher, fixedRetrieval, retrievalLog, ragMode.name(), budget);
     }
 
     /**
@@ -245,6 +249,22 @@ public class AgentRuntimeFactory {
         return "Tool " + name + " failed: " + reason + ".";
     }
 
+    /**
+     * Passed to every tool call of the run, never to the model: the clock, the logs the data and knowledge tools write
+     * their calls to (ADR 094), the knowledge bases the knowledge tools read, and the budget, if the mode has one.
+     */
+    private static Map<String, Object> toolContext(RunClock runClock, RagContext ragContext, RunBudget budget) {
+        Map<String, Object> context = new HashMap<>();
+        context.put(RunClock.CONTEXT_KEY, runClock);
+        context.put(DataToolLog.CONTEXT_KEY, new DataToolLog());
+        context.put(KnowledgeToolLog.CONTEXT_KEY, new KnowledgeToolLog());
+        context.put(KnowledgeScope.CONTEXT_KEY, new KnowledgeScope(ragContext.knowledgeBaseIds()));
+        if (budget != null) {
+            context.put(RunBudget.CONTEXT_KEY, budget);
+        }
+        return context;
+    }
+
     /** A tool the agent does not have: the model gets an error text and can correct itself. */
     private static ToolCallback unknownTool(String name) {
         return new ToolCallback() {
@@ -263,9 +283,13 @@ public class AgentRuntimeFactory {
             }
 
             // Every call of a run gets the run's tool context (ADR 073); Spring AI's default for this method logs
-            // that the context is ignored, once per made-up name. The answer needs no context.
+            // that the context is ignored, once per made-up name. A run with a budget counts the call (ADR 095).
             @Override
             public String call(String toolInput, ToolContext toolContext) {
+                Object budget = toolContext == null ? null : toolContext.getContext().get(RunBudget.CONTEXT_KEY);
+                if (budget instanceof RunBudget runBudget) {
+                    runBudget.unknownToolCalled();
+                }
                 return call(toolInput);
             }
         };

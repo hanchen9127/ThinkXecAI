@@ -31,8 +31,8 @@ class RagModeControllerTest {
     @Test
     void listReturnsEachModeWithItsLabelDescriptionAndDefaultMark() throws Exception {
         when(service.listRagModes()).thenReturn(List.of(
-                new RagModeVO("NAIVE", "Naive", "Searches first.", true),
-                new RagModeVO("OTHER", "Other", "Searches later.", false)));
+                new RagModeVO("NAIVE", "Naive", "Searches first.", true, false),
+                new RagModeVO("OTHER", "Other", "Searches later.", false, true)));
 
         mockMvc.perform(get("/api/rag-modes"))
                 .andExpect(status().isOk())
@@ -44,7 +44,9 @@ class RagModeControllerTest {
                 // The key is isDefault, not the "default" a boolean getter would give.
                 .andExpect(jsonPath("$.data[0].isDefault").value(true))
                 .andExpect(jsonPath("$.data[1].isDefault").value(false))
-                .andExpect(jsonPath("$.data[0].*", hasSize(4)));
+                .andExpect(jsonPath("$.data[0].offersDataToolPacks").value(false))
+                .andExpect(jsonPath("$.data[1].offersDataToolPacks").value(true))
+                .andExpect(jsonPath("$.data[0].*", hasSize(5)));
 
         verify(service).listRagModes();
         verifyNoMoreInteractions(service);

@@ -84,6 +84,14 @@ class DataToolCallbackTest {
         assertInvalid("{not json", "The arguments are not JSON.");
     }
 
+    // Text is trimmed before the call runs, so " r1 " and "r1" are one call to the repeat check (ADR 095)
+    @Test
+    void textArgumentsAreTrimmed() throws Exception {
+        JsonNode result = call("{\"recordId\":\" r1 \",\"environment\":\"sandbox\"}");
+
+        assertThat(result.get("records").get(0).get("evidenceId").asText()).isEqualTo("sql:test:r1");
+    }
+
     @Test
     void aJsonNullCountsAsNotGiven() throws Exception {
         JsonNode result = call("{\"recordId\":\"r1\",\"environment\":\"sandbox\",\"count\":null}");

@@ -3,6 +3,7 @@ package com.thinkxecai.agent;
 import com.thinkxecai.agent.memory.MemoryMessages;
 import com.thinkxecai.agent.tool.TerminateTool;
 import com.thinkxecai.datatool.DataToolLog;
+import com.thinkxecai.rag.tool.KnowledgeToolLog;
 import com.thinkxecai.model.RetrievalLogEntry;
 import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.ToolFailureKind;
@@ -16,6 +17,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -45,7 +47,7 @@ import java.util.function.BooleanSupplier;
 public class AgentRuntime {
 
     /** How a run that did not fail ended. */
-    public enum Outcome { ANSWERED, TERMINATED, MAX_STEPS, STOPPED }
+    public enum Outcome { ANSWERED, TERMINATED, MAX_STEPS, MODEL_CALLS, STOPPED }
 
     private final UUID agentId;
     private final UUID sessionId;
@@ -69,12 +71,14 @@ public class AgentRuntime {
     private final RetrievalLogService retrievalLog;
     /** The agent's RAG mode, written on the run's data-tool log rows. */
     private final String mode;
+    /** The mode's model-call and tool-call limits (ADR 095); null for a mode with only the step cap. */
+    private final RunBudget budget;
 
     AgentRuntime(UUID agentId, UUID sessionId, ChatClient chatClient, ChatMemory memory,
                  ToolCallingChatOptions options, ToolCallingChatOptions answerOnlyOptions,
                  ToolCallingManager toolCallingManager, ToolOutcomes outcomes,
                  GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
-                 FixedRetrieval fixedRetrieval, RetrievalLogService retrievalLog, String mode) {
+                 FixedRetrieval fixedRetrieval, RetrievalLogService retrievalLog, String mode, RunBudget budget) {
         this.agentId = agentId;
         this.sessionId = sessionId;
         this.chatClient = chatClient;
@@ -88,6 +92,12 @@ public class AgentRuntime {
         this.fixedRetrieval = fixedRetrieval;
         this.retrievalLog = retrievalLog;
         this.mode = mode;
+        this.budget = budget;
+    }
+
+    /** The run's model-call limit; only for a mode with limits. */
+    int maxModelCalls() {
+        return budget.maxModelCalls();
     }
 
     public AgentState state() {
@@ -116,10 +126,19 @@ public class AgentRuntime {
                     return stopped(step);
                 }
                 moveTo(AgentState.THINKING, step);
-                AssistantMessage reply = think();
+                boolean withdrawn = budget != null && budget.toolsWithdrawn();
+                AssistantMessage reply = think(withdrawn);
                 if (!reply.hasToolCalls()) {
                     moveTo(AgentState.FINISHED, step);
                     return Outcome.ANSWERED;
+                }
+                // A call made without tools that still asks for them runs none (ADR 095).
+                if (withdrawn) {
+                    if (budget.modelCallsUsedUp()) {
+                        moveTo(AgentState.FINISHED, step);
+                        return Outcome.MODEL_CALLS;
+                    }
+                    continue;
                 }
                 // The saved reply keeps its calls; the next run's memory sanitizing drops calls without results.
                 if (stopRequested.getAsBoolean()) {
@@ -185,9 +204,18 @@ public class AgentRuntime {
         memory.add(conversationId(), messages);
     }
 
-    /** Calls the model and saves its reply, with every tool call given an id first. */
-    private AssistantMessage think() {
-        Prompt prompt = new Prompt(conversation(), answerOnly ? answerOnlyOptions : options);
+    /**
+     * Calls the model and saves its reply, with every tool call given an id first. With {@code withdrawn} the call
+     * offers no tools and its system message ends with {@link RunBudget#ANSWER_NOW} (ADR 095); a reply that still
+     * asks for tools is saved as it came, but remembered without its calls, which no result will answer.
+     */
+    private AssistantMessage think(boolean withdrawn) {
+        Prompt prompt = withdrawn
+                ? new Prompt(withAnswerNow(conversation()), answerOnlyOptions)
+                : new Prompt(conversation(), answerOnly ? answerOnlyOptions : options);
+        if (budget != null) {
+            budget.modelCallMade();
+        }
         ChatResponse response;
         try {
             response = chatClient.prompt(prompt).call().chatResponse();
@@ -204,8 +232,25 @@ public class AgentRuntime {
         }
         AssistantMessage reply = ToolCallIds.fill(output);
         save(List.of(GeneratedMessages.assistant(reply, TokenUsage.from(response.getMetadata().getUsage()))));
-        memory.add(conversationId(), reply);
+        if (!withdrawn || !reply.hasToolCalls()) {
+            memory.add(conversationId(), reply);
+        } else if (reply.getText() != null && !reply.getText().isBlank()) {
+            memory.add(conversationId(), AssistantMessage.builder().content(reply.getText()).build());
+        }
         return reply;
+    }
+
+    /** The messages with the system message's text ending in {@link RunBudget#ANSWER_NOW}; memory is unchanged. */
+    private static List<Message> withAnswerNow(List<Message> messages) {
+        List<Message> copy = new ArrayList<>(messages);
+        for (int i = 0; i < copy.size(); i++) {
+            if (copy.get(i) instanceof SystemMessage system) {
+                copy.set(i, new SystemMessage(system.getText() + "\n\n" + RunBudget.ANSWER_NOW));
+                return copy;
+            }
+        }
+        copy.add(0, new SystemMessage(RunBudget.ANSWER_NOW));
+        return copy;
     }
 
     /**
@@ -226,7 +271,7 @@ public class AgentRuntime {
         ToolResponseMessage results = asJson(executed, answered);
         List<ToolOutcomes.Outcome> made = outcomes.outcomes(executed.getResponses());
         List<ChatMessageVO> saved = save(GeneratedMessages.toolResults(results, kinds(executed, answered)));
-        logDataToolCalls(made, saved);
+        logToolCalls(made, saved);
         memory.add(conversationId(), results);
         boolean terminate = results.getResponses().stream().anyMatch(response -> TerminateTool.NAME.equals(response.name()));
         answerOnly = terminate && !answered;
@@ -234,20 +279,29 @@ public class AgentRuntime {
     }
 
     /**
-     * One {@code DATA_TOOL} row per data-tool call whose query ran, naming its saved tool message (ADR 094). The rows
-     * follow the results, in the same order, so the saved messages and the calls pair by position. A deleted session
-     * ends the run quietly, as for the fixed retrieval's row.
+     * One {@code DATA_TOOL} row per data-tool call whose query ran (ADR 094), and one {@code KNOWLEDGE_TOOL} row per
+     * knowledge search or read that returned, each naming its saved tool message. The rows follow the results, in the
+     * same order, so the saved messages and the calls pair by position. A deleted session ends the run quietly, as
+     * for the fixed retrieval's row.
      */
-    private void logDataToolCalls(List<ToolOutcomes.Outcome> calls, List<ChatMessageVO> saved) {
-        if (calls.stream().allMatch(call -> call.dataTool() == null)) {
+    private void logToolCalls(List<ToolOutcomes.Outcome> calls, List<ChatMessageVO> saved) {
+        if (calls.stream().allMatch(call -> call.dataTool() == null
+                && (call.knowledgeTool() == null || !call.knowledgeTool().logged()))) {
             return;
         }
         UUID questionId = questionId();
         for (int i = 0; i < calls.size(); i++) {
+            UUID toolMessageId = UUID.fromString(saved.get(i).getId());
             DataToolLog.Entry entry = calls.get(i).dataTool();
             if (entry != null) {
-                retrievalLog.record(RetrievalLogEntry.dataTool(sessionId, questionId, UUID.fromString(saved.get(i).getId()),
+                retrievalLog.record(RetrievalLogEntry.dataTool(sessionId, questionId, toolMessageId,
                         mode, entry.toolName(), entry.query(), entry.recordIds(), entry.durationMs()));
+            }
+            KnowledgeToolLog.Entry knowledge = calls.get(i).knowledgeTool();
+            if (knowledge != null && knowledge.logged()) {
+                retrievalLog.record(RetrievalLogEntry.knowledgeTool(sessionId, questionId, toolMessageId, mode,
+                        knowledge.toolName(), knowledge.strategy(), knowledge.query(), knowledge.filters(),
+                        knowledge.kbIds(), knowledge.chunks(), knowledge.durationMs()));
             }
         }
     }

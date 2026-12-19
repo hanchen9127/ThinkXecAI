@@ -1,0 +1,55 @@
+# ADR 095: An Agentic run has separate limits on model calls and tool calls, and answers when they run out
+
+- **Status:** Accepted, 2026-12-19
+
+## Context
+
+In Agentic mode the model decides when to search, read and look up records. A run already stops after 20
+Think-Execute steps (ADR 041), but one step can ask for many tool calls, and a model that loops spends all 20 steps
+before it answers. The approach was set on 2026-11-24: separate limits on model calls and tool calls per run, a
+repeated call refused without running, and the tools withdrawn near the limit so the model answers from what it
+has. This ADR fixes the numbers, how a refused or withdrawn call reads, and whether tokens or time are limited too.
+
+The benchmark's questions need at most about 6 documents and 5 record lookups each, in at most 3 hops. A search
+finds a document's section; reading its neighbours or the whole document may follow.
+
+## Options considered
+
+- **Limits:** 12 model calls and 30 tool calls; 20 and 40 (model calls as many as the step cap); 8 and 16.
+- **Also limited:** nothing more; tokens of context; time.
+- **A repeated call:** stored as `REFUSED`; or as a new failure kind `REPEATED`.
+- **Where the numbers live:** settings checked at startup; constants in code.
+
+## Decision
+
+1. **12 model calls and 30 tool calls per Agentic run**, as the settings `thinkxecai.rag.agentic.max-model-calls`
+   and `thinkxecai.rag.agentic.max-tool-calls`. Startup refuses a model-call limit below 2 or above the 20-step cap,
+   and a tool-call limit below 1. The values are provisional: the measurement change checks them on the 60 dev
+   questions before the test report, and a change of value amends this ADR. Naive and Hybrid have no budget beyond
+   the step cap.
+2. **Every tool call counts**, whatever its outcome: one that ran, failed, was refused or repeated, or named
+   a tool the run does not offer.
+3. **A repeated call is refused without running.** Two calls repeat when they name the same tool and their
+   arguments are equal after normalising: object keys in order, null fields dropped, text trimmed. The result is
+   stored as `REFUSED` and reads: "This call repeats an earlier call in this run. Use that call's result."
+4. **Calls past the tool limit are refused** with `REFUSED`: "This run has used its <n> tool calls. Answer from what
+   you have." They are not counted.
+5. **The tools are withdrawn near the limit.** The last allowed model call, and every model call after the tool
+   limit is reached, is made with no tools, and the system message ends with: "You can make no more tool calls in
+   this run. Answer now from what you have found, and say what is still unconfirmed." So an Agentic run that is not
+   stopped or failed ends with an answer. If such a call still returns tool calls, none run. At the model-call limit
+   the run then ends with the notice "The agent used its <n> model calls without finishing the request."; after
+   the tool limit, with model calls left, the model is asked again without tools, remembering only the reply's text.
+6. **No token or time limit.** The measurement change reports the context each run saw; a limit can be added from
+   those numbers.
+
+## Trade-offs
+
+- A run that needs more than 11 steps of tools ends with a partial answer instead of a complete one. The answer says
+  what is unconfirmed, and the dev check shows how often this happens.
+- `REFUSED` covers both a safety rule and the budget, so the trace cannot count repeats by kind; the result's text
+  and the trajectory scoring (Phase 19) can.
+- Normalising does not fill in defaults, so a call that leaves out an optional argument and one that gives its
+  default value both run.
+- Without a token limit, a run that reads many long documents can fill much of the model's context; the 30-section
+  cap on a document and the 50-row cap on a list bound each call.

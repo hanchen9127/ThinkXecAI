@@ -1,5 +1,6 @@
 import { Button } from 'antd'
-import type { ReactNode } from 'react'
+import { type ReactNode, useId, useState } from 'react'
+import type { ToolPack } from '../../api/api'
 import { Link, useParams } from 'react-router'
 import { useAgentDialogs } from '../../hooks/useAgentDialogs'
 import { useAgents } from '../../hooks/useAgents'
@@ -11,6 +12,9 @@ import { formatApiTimestamp } from '../../utils/time'
 import DeleteMenu from '../DeleteMenu'
 import { useAgentTools } from '../../hooks/useAgentTools'
 import { useRagModes } from '../../hooks/useRagModes'
+import { useToolPacks } from '../../hooks/useToolPacks'
+import { countLabel } from '../../utils/text'
+import Expandable from '../Expandable'
 import Tag from '../Tag'
 import LoadError from '../LoadError'
 
@@ -23,6 +27,7 @@ export default function AgentProfileView() {
   const agent = agents.find((a) => a.id === agentId)
   const tools = useAgentTools(agent?.allowedTools ?? [])
   const mode = useRagModes().find(agent?.ragMode ?? '')
+  const packs = useToolPacks()
 
   if (!agent) {
     return (
@@ -99,6 +104,28 @@ export default function AgentProfileView() {
               <span className="text-muted">None</span>
             )}
           </Row>
+          <Row term="Data tool packs">
+            {agent.allowedToolPacks.length === 0 ? (
+              <span className="text-muted">None</span>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {agent.allowedToolPacks.map((name) => {
+                  const pack = packs.known ? packs.find(name) : undefined
+                  // The stored name until the packs load, or if they fail, or for a pack no longer listed.
+                  return pack ? (
+                    <PackTools key={name} pack={pack} />
+                  ) : (
+                    <span key={name}>
+                      <Tag kind="tool">{name}</Tag>
+                    </span>
+                  )
+                })}
+                {mode && !mode.offersDataToolPacks && (
+                  <span className="text-xs text-muted">Not used in {mode.label}</span>
+                )}
+              </div>
+            )}
+          </Row>
           <Row term="Knowledge bases">
             {agent.allowedKbs.length > 0 ? (
               kbNames(agent.allowedKbs).map((name, i) => (
@@ -127,6 +154,45 @@ export default function AgentProfileView() {
         </p>
       </section>
     </>
+  )
+}
+
+/**
+ * A pack as a tool token and its tool count, a button that opens the pack's tools under their groups, in the
+ * pack's order (ADR 095, D10).
+ */
+function PackTools({ pack }: { pack: ToolPack }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const groups = [...new Set(pack.tools.map((tool) => tool.group))].map((group) => ({
+    group,
+    names: pack.tools.filter((tool) => tool.group === group).map((tool) => tool.name),
+  }))
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="flex flex-wrap items-center gap-1.5">
+        <Tag kind="tool">{pack.label}</Tag>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+          className="cursor-pointer text-xs text-ink underline"
+        >
+          {countLabel(pack.tools.length, 'tool', 'tools')}
+        </button>
+      </span>
+      <Expandable open={open} motion="slide">
+        <dl id={id} aria-label={`${pack.label} tools`} className="m-0 flex flex-col gap-1 text-xs">
+          {groups.map(({ group, names }) => (
+            <div key={group} className="flex flex-wrap gap-x-2">
+              <dt className="font-mono text-ink">{group}</dt>
+              <dd className="m-0 font-mono text-muted">{names.join(', ')}</dd>
+            </div>
+          ))}
+        </dl>
+      </Expandable>
+    </div>
   )
 }
 

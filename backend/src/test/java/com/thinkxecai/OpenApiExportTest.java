@@ -127,8 +127,10 @@ class OpenApiExportTest {
         assertThat(agent.at("/properties/ragMode/type").asText()).isEqualTo("string");
         assertThat(agent.at("/properties/ragMode/enum").isMissingNode()).isTrue();
         JsonNode ragMode = schema("RagModeVO");
-        assertThat(names(ragMode.get("required"))).containsExactlyInAnyOrder("name", "label", "description", "isDefault");
+        assertThat(names(ragMode.get("required"))).containsExactlyInAnyOrder("name", "label", "description", "isDefault",
+                "offersDataToolPacks");
         assertThat(ragMode.at("/properties/isDefault/type").asText()).isEqualTo("boolean");
+        assertThat(ragMode.at("/properties/offersDataToolPacks/type").asText()).isEqualTo("boolean");
 
         // The retrieval log (ADR 074): every field present; only the data-tool fields, the strategy, and the
         // stages a strategy may not run can be null.
@@ -136,13 +138,16 @@ class OpenApiExportTest {
         assertThat(names(log.get("required"))).containsExactlyInAnyOrder("id", "sessionId", "triggerMessageId",
                 "toolMessageId", "kind", "mode", "strategy", "toolName", "query", "filters", "kbIds", "chunks",
                 "recordIds", "durationMs", "createdAt");
-        assertThat(names(log.at("/properties/kind/enum"))).containsExactly("RETRIEVAL", "DATA_TOOL");
+        assertThat(names(log.at("/properties/kind/enum"))).containsExactly("RETRIEVAL", "DATA_TOOL", "KNOWLEDGE_TOOL");
         assertThat(names(log.at("/properties/toolMessageId/type"))).containsExactly("string", "null");
         assertThat(names(log.at("/properties/query/type"))).containsExactly("string");
         assertThat(log.at("/properties/chunks/items/$ref").asText()).isEqualTo("#/components/schemas/RetrievedChunkVO");
         JsonNode chunk = schema("RetrievedChunkVO");
         assertThat(names(chunk.get("required"))).containsExactlyInAnyOrder("chunkId", "documentId", "kbId", "title",
                 "content", "documentName", "kbName", "rank", "provenance", "metadata");
+        // A section a knowledge tool read has no provenance; the field is nullable as the metadata is.
+        assertThat(chunk.at("/properties/provenance").toString().replace("ProvenanceVO", "X"))
+                .isEqualTo(chunk.at("/properties/metadata").toString().replace("DocumentMetadataVO", "X"));
         JsonNode documentMetadata = schema("DocumentMetadataVO");
         assertThat(names(documentMetadata.get("required"))).containsExactlyInAnyOrder("docType", "effectiveFrom",
                 "effectiveTo", "apiVersions", "errorCodes");

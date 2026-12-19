@@ -48,4 +48,12 @@ public interface RagMode {
         return false;
     }
 
+    /**
+     * The model-call and tool-call limits of a run of this mode beyond the step cap (ADR 095); none for a fixed
+     * pipeline, whose runs have only the step cap.
+     */
+    default Optional<RunLimits> limits() {
+        return Optional.empty();
+    }
+
 }

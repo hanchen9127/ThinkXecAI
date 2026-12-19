@@ -22,6 +22,7 @@ import {
   chatTitle,
   groupHistory,
   retrievalLine,
+  knowledgeRowsByToolMessage,
   retrievalsByQuestion,
   retryQuestion,
   titleFrom,
@@ -172,6 +173,10 @@ function Chat({ sessionId }: { sessionId: string }) {
   // What each question's retrieval returned (ADR 074), loaded with the history.
   const retrievals = useRetrievalLog(sessionId)
   const byQuestion = useMemo(() => retrievalsByQuestion(retrievals.entries), [retrievals.entries])
+  const knowledgeRows = useMemo(
+    () => knowledgeRowsByToolMessage(retrievals.entries),
+    [retrievals.entries],
+  )
   // Before the list first arrives every id would read "Unknown knowledge base": a line naming the
   // knowledge bases searched waits for it.
   const { names: kbNames, pending: kbsPending } = useKnowledgeBaseNames()
@@ -198,7 +203,9 @@ function Chat({ sessionId }: { sessionId: string }) {
       onMessage: (message) => {
         receive(message)
         // A run's first message comes after its retrieval was logged: load the log until its question has a row.
-        // An agent without knowledge bases retrieves nothing, so its questions never get one.
+        // An agent without knowledge bases retrieves nothing, so its questions never get one. An Agentic question
+        // never gets a retrieval row either, so its log is loaded on each message: that is how the rows of its
+        // searches and reads show up while the run goes on (ADR 095).
         const question = messages.findLast((m) => m.role === 'user')
         const kbs = agents.agents.find((a) => a.id === session?.agentId)?.allowedKbs
         if (question && !byQuestion.has(question.id) && kbs?.length !== 0) retrievals.reload()
@@ -379,6 +386,7 @@ function Chat({ sessionId }: { sessionId: string }) {
                   : undefined
               }
               sections={sections}
+              knowledgeRows={knowledgeRows}
             />
           )
         })}

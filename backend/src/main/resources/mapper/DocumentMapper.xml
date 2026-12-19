@@ -87,4 +87,18 @@
         WHERE id = #{id}
     </delete>
 
+    <!-- At most `limit` documents of kbIds (of docIds when given: the documents a filter kept), by name then id,
+         with their front matter and section counts. -->
+    <select id="listSummaries" resultType="com.thinkxecai.model.entity.DocumentSummaryEntity">
+        SELECT d.id, d.kb_id, d.name, d.source_metadata,
+               (SELECT count(*) FROM chunk_bge_m3 c WHERE c.doc_id = d.id) AS section_count
+        FROM document d
+        WHERE d.kb_id = ANY(#{kbIds})
+        <if test="docIds != null">
+            AND d.id = ANY(#{docIds})
+        </if>
+        ORDER BY d.name, d.id
+        LIMIT #{limit}
+    </select>
+
 </mapper>

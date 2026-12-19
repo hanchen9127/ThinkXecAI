@@ -6,6 +6,8 @@ import Expandable from '../Expandable'
 import { useTools } from '../../hooks/useTools'
 import Tag from '../Tag'
 import Markdown from './Markdown'
+import { SectionsTable } from './RetrievedSections'
+import type { RetrievalLogEntry } from '../../api/api'
 import {
   FAILURE_WORDS,
   isFailure,
@@ -46,6 +48,7 @@ export default function AgentRun({
   since,
   onRetry,
   sections,
+  knowledgeRows,
 }: {
   agentName: string
   steps: Step[]
@@ -56,6 +59,8 @@ export default function AgentRun({
   since?: string
   onRetry?: () => void
   sections?: number
+  /** The knowledge tool calls' log rows by tool message: such a call opens its sections (ADR 095). */
+  knowledgeRows?: Map<string, RetrievalLogEntry>
 }) {
   const [expanded, setExpanded] = useState(false)
   const rows = toRows(steps)
@@ -140,6 +145,11 @@ export default function AgentRun({
                         toolCall={row.toolCall}
                         label={labelOf(row.toolCall.call.name)}
                         ended={!working}
+                        entry={
+                          row.toolCall.toolMessageId === undefined
+                            ? undefined
+                            : knowledgeRows?.get(row.toolCall.toolMessageId)
+                        }
                       />
                     </>
                   )}
@@ -411,7 +421,18 @@ function Elapsed({ since }: { since: string }) {
  * that is no longer working never ran (a stop between Think and Execute, ADR 060): "Not run", not "No
  * result yet" (Phase 14 check).
  */
-function Call({ toolCall, label, ended }: { toolCall: ToolCall; label: string; ended: boolean }) {
+function Call({
+  toolCall,
+  label,
+  ended,
+  entry,
+}: {
+  toolCall: ToolCall
+  label: string
+  ended: boolean
+  /** A knowledge tool call's log row: its summary counts the sections, and Show opens their table. */
+  entry?: RetrievalLogEntry
+}) {
   const [open, setOpen] = useState(false)
   const { call, result, failure } = toolCall
   const decoded = result === undefined ? undefined : decodeToolResult(result)
@@ -437,7 +458,13 @@ function Call({ toolCall, label, ended }: { toolCall: ToolCall; label: string; e
               {FAILURE_WORDS[failure]}:{' '}
             </span>
           )}
-          {result !== undefined ? summarizeResult(result) : ended ? 'Not run' : 'No result yet'}
+          {entry
+            ? countLabel(entry.chunks.length, 'section', 'sections')
+            : result !== undefined
+              ? summarizeResult(result)
+              : ended
+                ? 'Not run'
+                : 'No result yet'}
         </span>
         <button
           type="button"
@@ -455,14 +482,22 @@ function Call({ toolCall, label, ended }: { toolCall: ToolCall; label: string; e
           <pre className="m-0 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-muted">
             {formatArguments(call.arguments)}
           </pre>
-          {decoded !== undefined &&
-            (decoded.kind === 'markdown' ? (
-              <Markdown text={decoded.text} className="text-sm" />
-            ) : (
-              <pre className="m-0 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
-                {decoded.text}
-              </pre>
-            ))}
+          {entry
+            ? entry.chunks.length > 0 && (
+                // A read has no strategy: its sections are in document order, not ranked.
+                <SectionsTable
+                  chunks={entry.chunks}
+                  order={entry.strategy === null ? 'document' : 'rank'}
+                />
+              )
+            : decoded !== undefined &&
+              (decoded.kind === 'markdown' ? (
+                <Markdown text={decoded.text} className="text-sm" />
+              ) : (
+                <pre className="m-0 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
+                  {decoded.text}
+                </pre>
+              ))}
         </div>
       </Expandable>
     </div>

@@ -22,14 +22,17 @@ class RagModeFacadeServiceTest extends ServiceTestSupport {
     @Autowired
     private RagModeFacadeService service;
 
-    // Scenario: The list holds both modes
+    // Scenarios: The mode list (Naive, Hybrid, Agentic; only Hybrid the default); Only Agentic offers packs
     @Test
-    void theApplicationListsNaiveThenHybridAsTheDefault() {
+    void theApplicationListsNaiveHybridAndAgenticWithHybridAsTheDefault() {
         assertThat(service.listRagModes()).containsExactly(
                 new RagModeVO("NAIVE", "Naive",
-                        "Searches your knowledge bases with each question, then answers.", false),
+                        "Searches your knowledge bases with each question, then answers.", false, false),
                 new RagModeVO("HYBRID", "Hybrid", "Searches by meaning and by keywords with each question, "
-                        + "re-ranks what it finds, then answers.", true));
+                        + "re-ranks what it finds, then answers.", true, false),
+                new RagModeVO("AGENTIC", "Agentic",
+                        "Searches, reads and looks up records by itself, as often as it needs, before it answers.",
+                        false, true));
     }
 
     // Scenario: Modes are listed by their order

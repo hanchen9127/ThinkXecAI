@@ -17,8 +17,9 @@ database runs on ParadeDB, and the second RAG mode, Hybrid, joins vector and key
 re-ranker, is tuned on the development split, is the default for new agents, and finds more than
 Naive on the test split. The chat shows how each retrieved section was found. A benchmark import also
 stores the release's business and runtime records, and the database tool reads only the sample tables. Data
-tool packs give an agent typed, read-only lookups of those records as they were at a given time. The
-decisions are ADR 068–094 in [docs/adr/](docs/adr/README.md).
+tool packs give an agent typed, read-only lookups of those records as they were at a given time, and the
+third RAG mode, Agentic, lets the model search, read and look records up itself within a limit per run. The
+decisions are ADR 068–095 in [docs/adr/](docs/adr/README.md).
 
 ### Database
 
@@ -52,6 +53,7 @@ decisions are ADR 068–094 in [docs/adr/](docs/adr/README.md).
   gains it empty.
 - `V16` adds each agent's data tool packs (`agent.allowed_tool_packs`); existing agents gain an empty list and
   keep their other settings.
+- `V17` lets the retrieval log hold `KNOWLEDGE_TOOL` rows; stored rows are kept.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -121,6 +123,15 @@ decisions are ADR 068–094 in [docs/adr/](docs/adr/README.md).
   sections, against Naive's 0.299, in about 0.2 s a question. **A behaviour change:** Naive agents read more
   text with each question, and without an NVIDIA GPU a new agent needs `THINKXECAI_HYBRID_RERANK_CANDIDATES=0`, which
   turns re-ranking off, or its answers end with the "knowledge search is not available" notice.
+- Agentic mode (ADR 095): a third RAG mode, chosen per agent, listed after Hybrid. Nothing is attached to the
+  question; the model has four tools over the agent's knowledge bases: `knowledgeSearch` (the Hybrid pipeline as
+  configured, with metadata filters, 10 sections), `readNeighbours` (up to 2 sections each side of one),
+  `readDocument` (a document in order, at most 30 sections) and `listDocuments` (at most 50, with their front
+  matter), and it uses the agent's data tool packs. Its instructions add rules of evidence: only tool results
+  are fact, ids are looked up, an empty lookup is a finding, and a missing fact is asked for.
+- Each search and read an Agentic run makes is logged as a `KNOWLEDGE_TOOL` row with the sections it returned:
+  a search with its query, filters and each section's provenance, a read with its arguments. Failed and refused
+  calls, and document lists, are not logged.
 - Retrieval strategies and RAG modes are two registries of named components checked at startup, so a
   new way of retrieving is one new component (PR #24, ADR 070).
 - Naive mode: before an agent's first step, its question is searched in all of its knowledge bases at
@@ -246,6 +257,9 @@ decisions are ADR 068–094 in [docs/adr/](docs/adr/README.md).
   message arrives.
 - A data tool call whose list was cut at 50 records keeps its success dot and reads "Truncated: …"; it is not
   counted among the failed calls in the folded line. Data tool calls never change a question's sections line.
+- An Agentic search or read reads "10 sections" in the trace, or "Truncated: 30 sections" for a document cut at
+  the cap, and Show opens its sections in the same table and side panel; a read has an Order column and no stage
+  columns. An Agentic question has no sections line, and its folded line starts with the steps.
 
 ### Agent runs
 
@@ -264,6 +278,12 @@ decisions are ADR 068–094 in [docs/adr/](docs/adr/README.md).
   none, or only zeros). Notices and tool results have none, and older messages read as having none.
   Qwen's thinking is inside its completion tokens; Gemini, by its API documentation, counts its
   thinking in the total only. The chat does not show usage.
+- An Agentic run makes at most 12 model calls and 30 tool calls (ADR 095), set by
+  `thinkxecai.rag.agentic.max-model-calls` and `max-tool-calls` and checked at startup. A call that repeats an
+  earlier one, after keys are sorted, null fields dropped and text trimmed, is refused and still counts. The
+  last model call, and every one after the tool calls are used, is offered no tools and told to answer from what
+  it has found; a run whose last reply still asks for tools ends with "The agent used its 12 model calls without
+  finishing the request." Naive and Hybrid runs are unchanged.
 
 ### Agents
 
@@ -275,7 +295,10 @@ decisions are ADR 068–094 in [docs/adr/](docs/adr/README.md).
   modes will be kept and offered again when it switches back to Agentic.
 - An agent stores the data tool packs it may use, `allowedToolPacks`, checked like its tools: only packs that
   `GET /api/tool-packs` lists, at most 50, duplicates dropped. A stored pack the backend no longer has stops
-  startup, naming the agent. The agent form does not show packs yet.
+  startup, naming the agent.
+- The agent form's Tools section offers each pack as a card with its tool count and description; outside Agentic
+  it says the packs are not used there and keeps them. The profile shows an agent's packs, and a pack's tool
+  count opens its tools by group. `GET /api/rag-modes` says which modes offer packs (`offersDataToolPacks`).
 
 ### Tools
 
@@ -286,7 +309,7 @@ decisions are ADR 068–094 in [docs/adr/](docs/adr/README.md).
   or the backend does not start. Other logins that are not superusers can no longer use the schema `paradedb`
   or end sessions in this database.
 - Data tool packs (ADR 094): sets of typed tools a mode can offer an agent, listed by `GET /api/tool-packs`.
-  A new pack is a bean and needs no change to the agent runtime. No mode offers packs yet; Agentic will.
+  A new pack is a bean and needs no change to the agent runtime. Agentic offers them; Naive and Hybrid do not.
 - The pack `payment_platform` has 20 read-only lookups of the stored records in four groups: accounts, payments,
   webhooks, and runtime state. Each takes the account and environment (all but the service status), runs fixed
   statements with bound values in a read-only transaction with a 5-second limit, and accepts no SQL. An
@@ -314,7 +337,7 @@ decisions are ADR 068–094 in [docs/adr/](docs/adr/README.md).
 
 ### Quality
 
-- 1488 backend tests and 475 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1542 backend tests and 492 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
