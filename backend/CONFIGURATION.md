@@ -201,6 +201,19 @@ defaults are measured (ADR 090).
 
 Naive has one such setting, `thinkxecai.rag.naive.k`: 10 by default, 1 to 20.
 
+## Agentic runs
+
+An Agentic agent searches and reads its knowledge bases itself (ADR 095). Its `knowledgeSearch` tool uses the
+Hybrid settings above, `k` included, so it needs the re-ranker in the same way. Two settings in
+`src/main/resources/application.yaml` limit a run, on top of the 20 steps every run has; a value out of range
+stops the backend at startup, naming the setting. The defaults are provisional, to be checked on the
+benchmark's development split.
+
+| Setting (`thinkxecai.rag.agentic.`) | Default | Range | What it sets |
+|---|---|---|---|
+| `max-model-calls` | 12 | 2–20 | Model calls in one run. The last is made without tools, so the run answers with what it has |
+| `max-tool-calls` | 30 | 1 or more | Tool calls in one run, failed and repeated ones included. Once they are used, every model call is made without tools |
+
 ## Database and migrations
 
 `docker compose up -d` starts `paradedb/paradedb:0.27.2-pg18` on `localhost:5433` (published on

@@ -6,9 +6,9 @@
 
 ThinkXecAI is a Java AI agent platform and RAG workbench. Agents backed by DeepSeek, Qwen, or Gemini reason
 in a Think-Execute loop, call tools, and answer from Markdown knowledge bases, while every step streams to
-the browser over SSE. Each agent uses a RAG mode: Naive (search with the question, then answer) or Hybrid
-(keyword and vector search, fused and re-ranked; the default), with Agentic (the model searches with its own tools)
-planned. Every retrieval is stored with what it returned, and every saved model reply with the
+the browser over SSE. Each agent uses a RAG mode: Naive (search with the question, then answer), Hybrid
+(keyword and vector search, fused and re-ranked; the default), or Agentic (the model searches, reads and looks up
+records with its own tools). Every retrieval is stored with what it returned, and every saved model reply with the
 tokens its provider reported, so the modes can be measured against a benchmark and compared on quality
 and cost. Version 1.0.0 is released; version 2, which adds the RAG modes and their evaluation, is in
 progress ([status](#project-status)).
@@ -25,7 +25,9 @@ progress ([status](#project-status)).
   (ADR 076).
 - **RAG modes behind one design.** Retrieval strategies and RAG modes are registries, so a mode is a new
   component, not a rewrite. Naive and Hybrid (vector and BM25 search, joined by reciprocal rank fusion
-  and a re-ranker, ADR 087, 090) are built; Agentic is planned. Markdown uploads
+  and a re-ranker, ADR 087, 090) search once with the question. In Agentic the model searches, reads neighbouring
+  sections or whole documents, and uses the data tools as it needs, within 12 model calls and 30 tool calls a run;
+  a repeated call is refused, and the last call answers with what was found (ADR 095). Markdown uploads
   are split into sections by heading, embedded with a local `bge-m3` model in pgvector, and their YAML front
   matter becomes metadata that retrieval can filter on. A setting chooses
   what is embedded for each section: its title, its title and text, or its heading path and text, the
@@ -46,11 +48,12 @@ progress ([status](#project-status)).
 - **Guarded tools.** The database tool runs one SELECT in a read-only transaction with a 5-second limit
   and a 200-row cap, under a login that can read only the sample tables (ADR 093); the email tool sends through Gmail only to an allowlist.
   Data tool packs give an agent typed, read-only lookups instead of SQL: the `payment_platform` pack has 20, all
-  but the service status scoped to one account, showing the records as they were at a time no later than the run's (ADR 094); they
-  come into use with Agentic mode. Each tool result records why a call failed: an unknown tool, wrong arguments,
-  refused by a rule, or a tool error, and a data tool list cut at 50 records is marked truncated.
+  but the service status scoped to one account, showing the records as they were at a time no later than the run's (ADR 094); Agentic
+  agents use them. Each tool result records why a call failed: an unknown tool, wrong arguments,
+  refused by a rule, or a tool error, and a result cut at its cap is marked truncated.
 - **Live trace UI.** A React chat view shows each run as a trace of its steps and tool results as they
-  arrive over SSE, with a timer, a Stop button, Try again, and the sections each answer was based on.
+  arrive over SSE, with a timer, a Stop button, Try again, and the sections each answer was based on; an
+  Agentic search or read opens the sections it returned.
 - **Engineered to last.** Schema changes are Flyway migrations, the frontend's API types are generated
   from OpenAPI and checked in CI, over 1,500 automated tests run on every pull request, and each decision is
   recorded as an [ADR](docs/adr/README.md).
@@ -196,8 +199,9 @@ ThinkXecAI/
 │       │   │   ├── model/       Chat client registry (DeepSeek, Qwen, Gemini)
 │       │   │   └── tool/        Fixed and optional tools (database, email, date, ...)
 │       │   ├── rag/
-│       │   │   ├── mode/        RAG modes and their registry (Naive, Hybrid)
-│       │   │   └── retrieval/   Retrieval strategies and their stages: search, fusion, re-ranker
+│       │   │   ├── mode/        RAG modes and their registry (Naive, Hybrid, Agentic)
+│       │   │   ├── retrieval/   Retrieval strategies and their stages: search, fusion, re-ranker
+│       │   │   └── tool/        Agentic's knowledge tools: search, neighbouring sections, documents
 │       │   ├── controller/      REST endpoints
 │       │   ├── service/         Facade services, Markdown parsing, embeddings, SSE
 │       │   ├── mapper/          MyBatis mappers

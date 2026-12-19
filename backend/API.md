@@ -39,14 +39,15 @@ DELETE /agents/{agentId}
 - `chatOptions.temperature` must be at least 0 and below 2, and `chatOptions.topP` above 0 and at most 1:
   the values every chat model accepts. Anything else is rejected with `400`. Both are sent with every model
   call of a run, as they were when the run started.
-- `ragMode` must be one of the names `GET /rag-modes` lists, spelled exactly (`NAIVE`, `HYBRID`), or the request is
+- `ragMode` must be one of the names `GET /rag-modes` lists, spelled exactly (`NAIVE`, `HYBRID`, `AGENTIC`), or the request is
   rejected with `400`. An agent created without one gets the mode marked `isDefault` (`HYBRID`). A changed mode
   applies from the agent's next answer.
 - `allowedTools` may only name optional tools (`dataBaseTool`, `emailTool`); anything else is rejected with
   `400`. Fixed tools are given to every agent.
 - `allowedToolPacks` may only name data tool packs that `GET /tool-packs` lists (`payment_platform`), at most 50;
   anything else, or a null entry, is rejected with `400`, and a name given twice is kept once. A pack's tools are
-  offered only in a mode that offers packs; Naive and Hybrid keep the list and offer none (ADR 083).
+  offered only in a mode that offers packs, which today is Agentic; Naive and Hybrid keep the list and offer
+  none (ADR 083).
 
 ## Chat sessions
 
@@ -73,8 +74,10 @@ DELETE /chat-messages/{chatMessageId}
 
 - `POST /chat-messages` accepts user messages only; sending one starts the agent.
 - A tool message's `metadata.toolResponse.failure` is `null` on success, or `UNKNOWN_TOOL`,
-  `INVALID_ARGUMENTS`, `REFUSED`, `TOOL_ERROR`, or `TRUNCATED`. `TRUNCATED` marks a data tool call whose list
-  was cut at 50 records: the call worked and its result holds the 50 newest.
+  `INVALID_ARGUMENTS`, `REFUSED`, `TOOL_ERROR`, or `TRUNCATED`. `TRUNCATED` marks a call whose result was cut:
+  a data tool list at 50 records (the 50 newest), a document read at 30 sections, or a document list at 50
+  documents. The call worked. In Agentic, a repeated call and a call past the run's tool limit are `REFUSED`
+  (ADR 095).
 - An assistant message from a model call carries `metadata.usage`
   `{ promptTokens, completionTokens, totalTokens }` when the provider reported it; a usage of all zeros
   counts as not reported. The numbers are the provider's own: Qwen counts its thinking inside
@@ -186,7 +189,23 @@ benchmark import stores, in four groups (ADR 094): `query_accounts`, `query_paym
 GET    /rag-modes
 ```
 
-Lists the RAG modes the backend has, in the order to offer them, as `{ name, label, description, isDefault }`.
+Lists the RAG modes the backend has, in the order to offer them, as
+`{ name, label, description, isDefault, offersDataToolPacks }`: `NAIVE`, `HYBRID` (the default) and `AGENTIC`.
+`offersDataToolPacks` is true where an agent's data tool packs are offered, today only for `AGENTIC`.
+
+Agentic (ADR 095) attaches nothing to the question: the model searches and reads the agent's knowledge bases with
+four tools, as often as it needs, and uses the agent's data tool packs:
+
+- `knowledgeSearch`: the Hybrid pipeline as configured, with a `query` and optional `effectiveAt`, `apiVersion`,
+  `docTypes`, `errorCodes` and `knowledgeBaseIds`; returns the best 10 sections.
+- `readNeighbours`: the sections `before` and `after` one section (0–2 each, 1 by default), in document order.
+- `readDocument`: a document's sections in order, at most 30, with its front matter.
+- `listDocuments`: documents by name, at most 50, each with its section count and front matter.
+
+A run makes at most 12 model calls and 30 tool calls, set in `thinkxecai.rag.agentic.*`. A call that repeats an
+earlier one with the same arguments is refused. The last model call, and every call once the tool calls are used,
+is offered no tools and asked to answer from what it has. A run whose last reply still asks for tools ends with
+the notice "The agent used its 12 model calls without finishing the request."
 
 ## Retrieval log
 
@@ -197,7 +216,8 @@ GET    /retrieval-log/session/{sessionId}
 Lists a chat's retrievals, oldest first. Each entry has:
 
 - `triggerMessageId`: the user message it was made for;
-- `kind` (`RETRIEVAL` for a search, `DATA_TOOL` for a data tool call), `mode`, `strategy`, `query`, `filters`,
+- `kind` (`RETRIEVAL` for the search made before a Naive or Hybrid run, `DATA_TOOL` for a data tool call,
+  `KNOWLEDGE_TOOL` for an Agentic search or read), `mode`, `strategy`, `query`, `filters`,
   `kbIds`, `durationMs`;
 - `chunks`: the sections as the model saw them, each with its ids, `title`, `content`, `documentName`,
   `kbName`, `rank`, a `provenance` of `denseRank`, `keywordRank`, `fusedScore`, `rerankScore` (null where a
@@ -208,7 +228,12 @@ Lists a chat's retrievals, oldest first. Each entry has:
 - `toolMessageId`, `toolName`, `recordIds`: for a `DATA_TOOL` entry, the tool message that holds the result,
   the tool, and the evidence ids of the records returned (`sql:payment:…`, `runtime:req:…`); its `query` is the
   call's arguments as JSON with the time used as `asOf`, and `filters`, `kbIds` and `chunks` are empty. A call
-  refused before it ran has no entry. Null for a `RETRIEVAL` entry.
+  refused before it ran has no entry. Null for a `RETRIEVAL` entry;
+- for a `KNOWLEDGE_TOOL` entry, `toolMessageId` and `toolName` as for a data tool, `kbIds` the knowledge bases
+  read and `chunks` the sections returned, with `recordIds` null. A `knowledgeSearch` entry has the strategy
+  `hybrid`, its query and filters, and each section's provenance; a `readNeighbours` or `readDocument` entry
+  has no strategy, its arguments as `query`, empty `filters` and no provenance, and each section's `rank` is its
+  place in the result. A failed or refused call, and every `listDocuments` call, has no entry.
 
 ## Benchmark import
 
