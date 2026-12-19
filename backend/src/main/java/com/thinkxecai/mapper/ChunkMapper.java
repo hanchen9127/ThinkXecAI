@@ -82,4 +82,16 @@ public interface ChunkMapper {
      */
     List<ChunkNameEntity> listNames(@Param("ids") UUID[] ids);
 
+    /**
+     * The section and at most {@code before} sections before it and {@code after} after it in its document, in
+     * document order (section number, then for older chunks without one, creation time and id), with their document
+     * and knowledge-base names and metadata. Empty when the section is not in one of {@code kbIds}.
+     */
+    List<ChunkMatchEntity> selectNeighbours(@Param("kbIds") UUID[] kbIds, @Param("sectionId") UUID sectionId,
+                                            @Param("before") int before, @Param("after") int after);
+
+    /** The document's first {@code limit} sections in the same order; empty when it is not in one of {@code kbIds}. */
+    List<ChunkMatchEntity> selectDocumentSections(@Param("kbIds") UUID[] kbIds, @Param("documentId") UUID documentId,
+                                                  @Param("limit") int limit);
+
 }

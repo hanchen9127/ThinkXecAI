@@ -20,8 +20,10 @@ public class RetrievedChunkVO {
     private String content;
     private String documentName;
     private String kbName;
-    /** The final rank in the strategy's result, from 1. */
+    /** The final rank in the strategy's result, or the place in a read's result, from 1. */
     private Integer rank;
+    /** Null for a section a knowledge tool read rather than searched: no stage ranked it. */
+    @Nullable
     private ProvenanceVO provenance;
     /** Null when the document has none of these fields (ADR 091). */
     @Nullable

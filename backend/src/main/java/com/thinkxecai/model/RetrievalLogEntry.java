@@ -9,8 +9,9 @@ import java.util.UUID;
 
 /**
  * One retrieval_log row (ADR 074): a retrieval a run made, with every section it returned as the model saw
- * it, or a data-tool call with the record ids it returned (ADR 094). {@code toolMessageId}, {@code toolName}, and
- * {@code recordIds} belong to {@link Kind#DATA_TOOL} rows; a {@link Kind#RETRIEVAL} row leaves them null.
+ * it, a data-tool call with the record ids it returned (ADR 094), or a knowledge tool call with the sections it
+ * returned. {@code toolMessageId} and {@code toolName} belong to {@link Kind#DATA_TOOL} and {@link Kind#KNOWLEDGE_TOOL}
+ * rows, {@code recordIds} to {@link Kind#DATA_TOOL} rows only; a {@link Kind#RETRIEVAL} row leaves them null.
  *
  * @param id        null until recorded
  * @param createdAt null until recorded; UTC, as every timestamp (ADR 034)
@@ -20,7 +21,7 @@ public record RetrievalLogEntry(UUID id, UUID sessionId, UUID triggerMessageId, 
                                 List<UUID> kbIds, List<RetrievedChunk> chunks, List<String> recordIds,
                                 int durationMs, LocalDateTime createdAt) {
 
-    public enum Kind { RETRIEVAL, DATA_TOOL }
+    public enum Kind { RETRIEVAL, DATA_TOOL, KNOWLEDGE_TOOL }
 
     public RetrievalLogEntry {
         kbIds = List.copyOf(kbIds);
@@ -44,6 +45,18 @@ public record RetrievalLogEntry(UUID id, UUID sessionId, UUID triggerMessageId, 
                                              String toolName, String query, List<String> recordIds, int durationMs) {
         return new RetrievalLogEntry(null, sessionId, triggerMessageId, toolMessageId, Kind.DATA_TOOL, mode, null,
                 toolName, query, MetadataFilter.NONE, List.of(), List.of(), recordIds, durationMs, null);
+    }
+
+    /**
+     * A knowledge tool call's row, not yet recorded: a search's strategy, text and filters, or a read's arguments as
+     * {@code query} with no strategy or filters; the knowledge bases it read and the sections it returned.
+     */
+    public static RetrievalLogEntry knowledgeTool(UUID sessionId, UUID triggerMessageId, UUID toolMessageId,
+                                                  String mode, String toolName, String strategy, String query,
+                                                  MetadataFilter filters, List<UUID> kbIds,
+                                                  List<RetrievedChunk> chunks, int durationMs) {
+        return new RetrievalLogEntry(null, sessionId, triggerMessageId, toolMessageId, Kind.KNOWLEDGE_TOOL, mode,
+                strategy, toolName, query, filters, kbIds, chunks, null, durationMs, null);
     }
 
 }

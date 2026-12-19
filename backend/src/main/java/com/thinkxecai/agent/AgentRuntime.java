@@ -3,6 +3,7 @@ package com.thinkxecai.agent;
 import com.thinkxecai.agent.memory.MemoryMessages;
 import com.thinkxecai.agent.tool.TerminateTool;
 import com.thinkxecai.datatool.DataToolLog;
+import com.thinkxecai.rag.tool.KnowledgeToolLog;
 import com.thinkxecai.model.RetrievalLogEntry;
 import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.ToolFailureKind;
@@ -226,7 +227,7 @@ public class AgentRuntime {
         ToolResponseMessage results = asJson(executed, answered);
         List<ToolOutcomes.Outcome> made = outcomes.outcomes(executed.getResponses());
         List<ChatMessageVO> saved = save(GeneratedMessages.toolResults(results, kinds(executed, answered)));
-        logDataToolCalls(made, saved);
+        logToolCalls(made, saved);
         memory.add(conversationId(), results);
         boolean terminate = results.getResponses().stream().anyMatch(response -> TerminateTool.NAME.equals(response.name()));
         answerOnly = terminate && !answered;
@@ -234,20 +235,29 @@ public class AgentRuntime {
     }
 
     /**
-     * One {@code DATA_TOOL} row per data-tool call whose query ran, naming its saved tool message (ADR 094). The rows
-     * follow the results, in the same order, so the saved messages and the calls pair by position. A deleted session
-     * ends the run quietly, as for the fixed retrieval's row.
+     * One {@code DATA_TOOL} row per data-tool call whose query ran (ADR 094), and one {@code KNOWLEDGE_TOOL} row per
+     * knowledge search or read that returned, each naming its saved tool message. The rows follow the results, in the
+     * same order, so the saved messages and the calls pair by position. A deleted session ends the run quietly, as
+     * for the fixed retrieval's row.
      */
-    private void logDataToolCalls(List<ToolOutcomes.Outcome> calls, List<ChatMessageVO> saved) {
-        if (calls.stream().allMatch(call -> call.dataTool() == null)) {
+    private void logToolCalls(List<ToolOutcomes.Outcome> calls, List<ChatMessageVO> saved) {
+        if (calls.stream().allMatch(call -> call.dataTool() == null
+                && (call.knowledgeTool() == null || !call.knowledgeTool().logged()))) {
             return;
         }
         UUID questionId = questionId();
         for (int i = 0; i < calls.size(); i++) {
+            UUID toolMessageId = UUID.fromString(saved.get(i).getId());
             DataToolLog.Entry entry = calls.get(i).dataTool();
             if (entry != null) {
-                retrievalLog.record(RetrievalLogEntry.dataTool(sessionId, questionId, UUID.fromString(saved.get(i).getId()),
+                retrievalLog.record(RetrievalLogEntry.dataTool(sessionId, questionId, toolMessageId,
                         mode, entry.toolName(), entry.query(), entry.recordIds(), entry.durationMs()));
+            }
+            KnowledgeToolLog.Entry knowledge = calls.get(i).knowledgeTool();
+            if (knowledge != null && knowledge.logged()) {
+                retrievalLog.record(RetrievalLogEntry.knowledgeTool(sessionId, questionId, toolMessageId, mode,
+                        knowledge.toolName(), knowledge.strategy(), knowledge.query(), knowledge.filters(),
+                        knowledge.kbIds(), knowledge.chunks(), knowledge.durationMs()));
             }
         }
     }

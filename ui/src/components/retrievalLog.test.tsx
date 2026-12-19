@@ -320,7 +320,7 @@ const HYBRID = [
 ]
 const NOT_RERANKED = HYBRID.map((chunk) => ({
   ...chunk,
-  provenance: { ...chunk.provenance, rerankScore: null },
+  provenance: chunk.provenance && { ...chunk.provenance, rerankScore: null },
 }))
 
 /** Opens the table; returns its header cells and each row's stage cells, as text. */

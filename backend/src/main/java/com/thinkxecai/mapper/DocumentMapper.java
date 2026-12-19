@@ -1,6 +1,7 @@
 package com.thinkxecai.mapper;
 
 import com.thinkxecai.model.entity.DocumentEntity;
+import com.thinkxecai.model.entity.DocumentSummaryEntity;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.LocalDate;
@@ -28,6 +29,13 @@ public interface DocumentMapper {
     List<UUID> selectIdsByFilter(@Param("kbIds") UUID[] kbIds, @Param("effectiveAt") LocalDate effectiveAt,
                                  @Param("apiVersion") String apiVersion, @Param("docTypes") String[] docTypes,
                                  @Param("errorCodes") String[] errorCodes);
+
+    /**
+     * At most {@code limit} documents of {@code kbIds}, only those of {@code docIds} when it is not null, ordered by
+     * name then id, each with its front matter and number of sections.
+     */
+    List<DocumentSummaryEntity> listSummaries(@Param("kbIds") UUID[] kbIds, @Param("docIds") UUID[] docIds,
+                                              @Param("limit") int limit);
 
     /** Ordered by updated_at DESC. */
     List<DocumentEntity> listAll();

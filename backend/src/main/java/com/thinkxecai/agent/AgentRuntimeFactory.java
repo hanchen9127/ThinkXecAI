@@ -8,6 +8,8 @@ import com.thinkxecai.agent.memory.RunTurn;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.agent.tool.RunClock;
 import com.thinkxecai.datatool.DataToolLog;
+import com.thinkxecai.rag.tool.KnowledgeScope;
+import com.thinkxecai.rag.tool.KnowledgeToolLog;
 import com.thinkxecai.datatool.DataToolPackRegistry;
 import com.thinkxecai.agent.tool.ToolCallFailure;
 import com.thinkxecai.converter.AgentConverter;
@@ -150,9 +152,11 @@ public class AgentRuntimeFactory {
                 .toolCallbacks(outcomes.callbacks())
                 // Request options replace the client's defaults, so this is set again here (ADR 040).
                 .internalToolExecutionEnabled(false)
-                // Passed to every tool call of the run, never to the model: the clock, and the log the data
-                // tools write their calls to (ADR 094).
-                .toolContext(Map.of(RunClock.CONTEXT_KEY, runClock, DataToolLog.CONTEXT_KEY, new DataToolLog()))
+                // Passed to every tool call of the run, never to the model: the clock, the logs the data and
+                // knowledge tools write their calls to (ADR 094), and the knowledge bases the knowledge tools read.
+                .toolContext(Map.of(RunClock.CONTEXT_KEY, runClock, DataToolLog.CONTEXT_KEY, new DataToolLog(),
+                        KnowledgeToolLog.CONTEXT_KEY, new KnowledgeToolLog(),
+                        KnowledgeScope.CONTEXT_KEY, new KnowledgeScope(ragContext.knowledgeBaseIds())))
                 .temperature(temperature)
                 .topP(topP)
                 .build();

@@ -260,6 +260,8 @@ export function listRagModes() {
 export type RetrievalLogEntry = Schemas['RetrievalLogVO']
 export type RetrievedChunk = Schemas['RetrievedChunkVO']
 export type DocumentMetadata = Schemas['DocumentMetadataVO']
+/** How a searched section was found; null for a section a knowledge tool read. */
+export type Provenance = Schemas['ProvenanceVO']
 
 /** A session's retrievals, oldest first. */
 export function listRetrievalLog(sessionId: string) {

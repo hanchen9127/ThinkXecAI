@@ -128,4 +128,49 @@
         WHERE c.id = ANY(#{ids})
     </select>
 
+    <!-- A document's sections in document order: by section_no, then, for chunks stored before V6 gave none, by
+         created_at and id, so the order is stable. Shared by the two reads below. -->
+    <sql id="sectionsInOrder">
+        SELECT c.id, c.kb_id, c.doc_id, c.title, c.heading_path, c.content,
+               ROW_NUMBER() OVER (ORDER BY c.section_no NULLS LAST, c.created_at, c.id) AS position
+        FROM chunk_bge_m3 c
+    </sql>
+
+    <!-- The section and up to `before` and `after` sections around it in its document, in document order; nothing
+         when the section is not in one of kbIds. -->
+    <select id="selectNeighbours" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
+        WITH target AS (
+            SELECT doc_id FROM chunk_bge_m3 WHERE id = #{sectionId} AND kb_id = ANY(#{kbIds})
+        ), ordered AS (
+            <include refid="sectionsInOrder"/>
+            WHERE c.doc_id = (SELECT doc_id FROM target)
+        ), me AS (
+            SELECT position FROM ordered WHERE id = #{sectionId}
+        )
+        SELECT o.id, o.kb_id, o.doc_id, o.title, o.heading_path, o.content,
+               d.name AS document_name, kb.name AS kb_name, <include refid="documentMetadata"/>
+        FROM ordered o
+        CROSS JOIN me
+        JOIN document d ON d.id = o.doc_id
+        JOIN knowledge_base kb ON kb.id = o.kb_id
+        WHERE o.position BETWEEN me.position - #{before} AND me.position + #{after}
+        ORDER BY o.position
+    </select>
+
+    <!-- The first `limit` sections of the document in document order; nothing when it is not in one of kbIds. -->
+    <select id="selectDocumentSections" resultType="com.thinkxecai.model.entity.ChunkMatchEntity">
+        WITH ordered AS (
+            <include refid="sectionsInOrder"/>
+            JOIN document scope ON scope.id = c.doc_id AND scope.kb_id = ANY(#{kbIds})
+            WHERE c.doc_id = #{documentId}
+        )
+        SELECT o.id, o.kb_id, o.doc_id, o.title, o.heading_path, o.content,
+               d.name AS document_name, kb.name AS kb_name, <include refid="documentMetadata"/>
+        FROM ordered o
+        JOIN document d ON d.id = o.doc_id
+        JOIN knowledge_base kb ON kb.id = o.kb_id
+        ORDER BY o.position
+        LIMIT #{limit}
+    </select>
+
 </mapper>

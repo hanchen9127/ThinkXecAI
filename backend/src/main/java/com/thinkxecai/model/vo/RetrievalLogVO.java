@@ -11,8 +11,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * A retrieval_log row as the API lists it (ADR 074). {@code toolMessageId}, {@code toolName}, and
- * {@code recordIds} belong to {@code DATA_TOOL} rows and are null for a {@code RETRIEVAL}.
+ * A retrieval_log row as the API lists it (ADR 074). {@code toolMessageId} and {@code toolName} belong to
+ * {@code DATA_TOOL} and {@code KNOWLEDGE_TOOL} rows, {@code recordIds} to {@code DATA_TOOL} rows only; each is null
+ * where it does not belong.
  */
 @Data
 @NoArgsConstructor
