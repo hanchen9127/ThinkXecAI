@@ -122,9 +122,4 @@ public class AgenticRag implements RagMode {
         return true;
     }
 
-    /** The run's {@code ask_user}, to read the question of a call that succeeded. */
-    public AskUserTool askUser() {
-        return askUser;
-    }
-
 }

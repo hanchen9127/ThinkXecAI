@@ -42,8 +42,9 @@ public class ConditionExtractor {
             nothing else. Use only the listed field names. Give a scope field or plain value as a string, and an id \
             kind as a list of strings. Leave out every field the message does not give; never guess, and never \
             repeat a current value the message does not state again. Write values as the user wrote them, except \
-            that a time is an ISO-8601 date or date-time, resolved against the current time given. Reply {} when \
-            the message gives none.""";
+            that a field with allowed values takes the allowed value the user means, or is left out when none \
+            fits, and a time is an ISO-8601 date or date-time, resolved against the current time given. Reply {} \
+            when the message gives none.""";
 
     private static final Pattern FENCED = Pattern.compile("^```(?:json)?\\s*(.*?)\\s*```$", Pattern.DOTALL);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ISO_OFFSET_DATE_TIME;

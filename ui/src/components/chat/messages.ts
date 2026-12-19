@@ -80,7 +80,7 @@ export type HistoryItem =
 /** The tool that ends a run when called in a reply with text (ADR 045). */
 const TERMINATE = 'terminate'
 /** The tool an Agentic run asks the user with (ADR 096): its question is the run's reply. */
-export const ASK_USER = 'ask_user'
+const ASK_USER = 'ask_user'
 
 /** A reply with text that called `terminate`: the run ends with it, and its text is the answer. */
 export function endsRun(reply: ChatMessage | undefined) {
@@ -136,12 +136,14 @@ export function groupHistory(messages: ChatMessage[]): HistoryItem[] {
     const calls = toolCalls.filter(
       (call) =>
         !(last && call.name === TERMINATE) &&
-        !(call.name === ASK_USER && results.has(call.id) && results.get(call.id)?.failure === null),
+        !(call.name === ASK_USER && results.get(call.id)?.failure === null),
     )
-    if (calls.length > 0) {
+    const think = !last && message.content?.trim() ? message.content : null
+    // A reply whose only call was a hidden `ask_user` keeps its text as a Think step.
+    if (calls.length > 0 || (think !== null && toolCalls.length > 0)) {
       run.steps.push({
         id: message.id,
-        think: !last && message.content?.trim() ? message.content : null,
+        think,
         thinkMs: previous === undefined ? undefined : at - previous,
         calls: calls.map((call) => {
           const result = results.get(call.id)

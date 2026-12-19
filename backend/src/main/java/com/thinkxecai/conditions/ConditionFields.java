@@ -24,6 +24,8 @@ public final class ConditionFields {
 
     /** A value's most characters, as the data tools' text arguments. */
     public static final int MAX_VALUE = DataToolParameter.MAX_TEXT;
+    /** The most ids of one kind a message gives, as many as a tool's list argument takes; the rest are dropped. */
+    public static final int MAX_IDS = DataToolParameter.MAX_ITEMS;
 
     static final ConditionField AS_OF = ConditionField.value(ConditionField.AS_OF,
             "The time the question is about, as an ISO-8601 date or date-time, for example 2026-03-02 or"
@@ -53,15 +55,17 @@ public final class ConditionFields {
         return fields;
     }
 
-    public Optional<ConditionField> field(String name) {
+    /** The field named {@code name}; for the tests. */
+    Optional<ConditionField> field(String name) {
         return Optional.ofNullable(byName.get(name));
     }
 
     /**
      * The values of {@code reply}, a JSON object by field name, that pass the checks: a field the agent has, a trimmed
-     * non-blank string of at most {@link #MAX_VALUE} characters, one of the allowed values where the field lists
-     * them, and for {@code asOf} an ISO-8601 date or date-time. An id kind takes a list of such strings, or one. A
-     * null is not given; everything else is dropped by field name.
+     * non-blank string of at most {@link #MAX_VALUE} characters with no control character (a value is written into
+     * the system message, so it cannot add a line), one of the allowed values where the field lists them, and for
+     * {@code asOf} an ISO-8601 date or date-time. An id kind takes a list of such strings, or one, and keeps the first
+     * {@link #MAX_IDS}. A null is not given; everything else is dropped by field name.
      */
     public Extracted check(JsonNode reply) {
         Map<String, String> values = new LinkedHashMap<>();
@@ -88,7 +92,7 @@ public final class ConditionFields {
                 Set<String> kept = new LinkedHashSet<>();
                 for (JsonNode item : items) {
                     Optional<String> text = text(field, item);
-                    if (text.isPresent()) {
+                    if (text.isPresent() && (kept.contains(text.get()) || kept.size() < MAX_IDS)) {
                         kept.add(text.get());
                     } else {
                         dropped.add(name);
@@ -109,7 +113,7 @@ public final class ConditionFields {
             return Optional.empty();
         }
         String text = node.textValue().strip();
-        if (text.isEmpty() || text.length() > MAX_VALUE) {
+        if (text.isEmpty() || text.length() > MAX_VALUE || text.chars().anyMatch(Character::isISOControl)) {
             return Optional.empty();
         }
         if (!field.allowedValues().isEmpty() && !field.allowedValues().contains(text)) {
@@ -148,10 +152,6 @@ public final class ConditionFields {
             values = Map.copyOf(values);
             ids = Map.copyOf(ids);
             dropped = List.copyOf(dropped);
-        }
-
-        public static Extracted none() {
-            return new Extracted(Map.of(), Map.of(), List.of());
         }
     }
 

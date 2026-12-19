@@ -139,10 +139,11 @@ the user for what is missing. The decisions are ADR 068–096 in [docs/adr/](doc
   each data tool pack's scope fields and id kinds (the payment platform pack has `accountId`, `environment` and
   9 kinds of id), plus `asOf` and `apiVersion` for every Agentic agent. Before each Agentic run, one call with the
   agent's model and no tools reads the new message and returns its values as JSON; values are checked (a known
-  field, at most 200 characters, an allowed value, an ISO-8601 time) and merged by rule: a new value is a
-  correction, a changed account or environment clears the ids the message did not repeat, and ids add up. Each
-  change is stored with the message that caused it. A failed reading stores nothing for that message, and the
-  run goes on with the conditions so far. `GET /api/case-conditions/session/{sessionId}` lists a chat's readings,
+  field, at most 200 characters with no control character, an allowed value, an ISO-8601 time, at most 20 ids of
+  a kind) and merged by rule: a new value is a correction, a changed account or environment clears the ids the
+  message did not repeat, and ids add up. Each change is stored with the message that caused it, and deleting a
+  message undoes what it gave. A failed reading is stored as failed with no changes, and the run goes on with the
+  conditions so far. `GET /api/case-conditions/session/{sessionId}` lists a chat's readings,
   oldest first, each with its changes and the conditions after it.
 - The run's system message lists the current conditions after the time line, marks a correction and the ids it
   cleared, and after a changed scope tells the model to query again. Agentic's rules of evidence say to ask the
@@ -363,7 +364,7 @@ the user for what is missing. The decisions are ADR 068–096 in [docs/adr/](doc
 
 ### Quality
 
-- 1597 backend tests and 504 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1605 backend tests and 505 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

@@ -283,6 +283,7 @@ public class AgentRuntime {
         List<ChatMessageVO> saved = save(GeneratedMessages.toolResults(results, kinds(executed, answered)));
         logToolCalls(made, saved);
         memory.add(conversationId(), results);
+        // Null in a mode without ask_user, where a call of it is UNKNOWN_TOOL and never succeeds: nothing to look for.
         if (askUser != null) {
             List<ToolResponseMessage.ToolResponse> responses = executed.getResponses();
             for (int i = 0; i < responses.size(); i++) {

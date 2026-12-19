@@ -193,6 +193,42 @@ class CaseConditionRunTest extends ServiceTestSupport {
         assertThat(offeredTools(model.extractions.get(0))).isEmpty();
     }
 
+    // Scenario: A run whose message cannot be read goes on with the conditions so far
+    @Test
+    void aMessageThatIsGoneOfAnotherSessionOrNotTheUsersIsNotRead() {
+        model.thenExtract("{\"environment\": \"sandbox\"}").thenReply("First");
+        runner.run(agent, session, ask("In sandbox."), () -> false);
+        UUID gone = ask("Production now.");
+        jdbcTemplate.update("DELETE FROM chat_message WHERE id = ?", gone);
+        UUID elsewhere = jdbcTemplate.queryForObject("INSERT INTO chat_message (session_id, role, content) "
+                + "VALUES (?, 'user', 'Production.') RETURNING id", UUID.class, insertChatSession(agent, "other"));
+        UUID reply = jdbcTemplate.queryForObject("INSERT INTO chat_message (session_id, role, content) "
+                + "VALUES (?, 'assistant', 'Production?') RETURNING id", UUID.class, session);
+
+        for (UUID trigger : List.of(gone, elsewhere, reply)) {
+            model.thenReply("Answer");
+            runner.run(agent, session, trigger, () -> false);
+        }
+
+        assertThat(model.extractions).hasSize(1);
+        assertThat(model.prompts).hasSize(4);
+        assertThat(model.prompts.subList(1, 4)).allSatisfy(prompt ->
+                assertThat(systemText(prompt)).contains("Case conditions:\n- environment: sandbox"));
+        assertThat(countRows("condition_extraction", "session_id = ?", session)).isEqualTo(1);
+    }
+
+    // Scenario: Stopped during extraction
+    @Test
+    void aStopDuringTheReadingKeepsItAndMakesNoModelCall() {
+        model.thenExtract("{\"environment\": \"sandbox\"}");
+
+        runner.run(agent, session, ask("In sandbox."), () -> !model.extractions.isEmpty());
+
+        assertThat(model.prompts).isEmpty();
+        assertThat(caseConditions.current(session).values()).containsExactly(Map.entry("environment", "sandbox"));
+        assertThat(lastMessage().get("content")).isEqualTo(AgentNotices.STOPPED);
+    }
+
     // Scenarios: A Hybrid run reads no conditions; ask_user in Hybrid is unknown
     @Test
     void aHybridRunMakesNoExtractionAndTreatsAskUserAsUnknown() {

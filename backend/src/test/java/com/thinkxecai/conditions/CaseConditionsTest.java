@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Scenarios of "A new value for a field is a correction", "A changed scope field clears the ids not repeated" and "Ids
@@ -50,8 +51,8 @@ class CaseConditionsTest {
         CaseConditions.Merge merge = sandboxWithPayment.merge(given(Map.of("environment", "production"), Map.of()),
                 fields);
 
-        assertThat(merge.scopeChanged()).isTrue();
-        assertThat(merge.cleared()).containsExactly(ConditionChange.clear("paymentId", "pay_A1"));
+        assertThat(ConditionReading.of(merge).scopeChanged()).isTrue();
+        assertThat(ConditionReading.of(merge).cleared()).containsExactly(ConditionChange.clear("paymentId", "pay_A1"));
         assertThat(merge.conditions().ids()).isEmpty();
     }
 
@@ -61,7 +62,7 @@ class CaseConditionsTest {
         CaseConditions.Merge merge = sandboxWithPayment.merge(given(Map.of("environment", "production"),
                 Map.of("paymentId", List.of("pay_A1", "pay_B2"))), fields);
 
-        assertThat(merge.cleared()).isEmpty();
+        assertThat(ConditionReading.of(merge).cleared()).isEmpty();
         assertThat(merge.conditions().ids()).isEqualTo(Map.of("paymentId", Set.of("pay_A1", "pay_B2")));
         assertThat(merge.changes()).containsExactly(
                 ConditionChange.set("environment", ConditionField.Kind.SCOPE, "production", "sandbox"),
@@ -76,7 +77,7 @@ class CaseConditionsTest {
 
         CaseConditions.Merge merge = withPayment.merge(given(Map.of("accountId", "acct_7"), Map.of()), fields);
 
-        assertThat(merge.scopeChanged()).isFalse();
+        assertThat(ConditionReading.of(merge).scopeChanged()).isFalse();
         assertThat(merge.conditions().ids()).isEqualTo(Map.of("paymentId", Set.of("pay_A1")));
     }
 
@@ -118,6 +119,15 @@ class CaseConditionsTest {
 
         assertThat(CaseConditions.replay(log)).isEqualTo(second.conditions());
         assertThat(second.conditions().values().keySet()).containsExactly("accountId", "environment");
+    }
+
+    @Test
+    void onlyAnIdCanBeCleared() {
+        ConditionChange clearValue = new ConditionChange("asOf", ConditionField.Kind.VALUE, "2026-03-01",
+                ConditionChange.Action.CLEAR, null);
+
+        assertThatThrownBy(() -> CaseConditions.none().apply(List.of(clearValue)))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("asOf");
     }
 
     private static ConditionFields.Extracted given(Map<String, String> values, Map<String, List<String>> ids) {

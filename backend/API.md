@@ -231,7 +231,9 @@ never read, and `404` for an unknown session. Each entry has:
   value and an id kind with its ids.
 
 The fields are the agent's data tool packs' scope fields and id kinds, plus `asOf` and `apiVersion`. A new value
-corrects the old one; a changed scope field clears the ids the same message did not repeat.
+corrects the old one; a changed scope field clears the ids the same message did not repeat. Deleting a user
+message (`DELETE /chat-messages/{chatMessageId}`) deletes its reading, so what it gave is undone and an id it
+cleared comes back.
 
 ## Retrieval log
 

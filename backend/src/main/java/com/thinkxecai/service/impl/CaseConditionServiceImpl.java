@@ -8,6 +8,7 @@ import com.thinkxecai.conditions.ConditionReading;
 import com.thinkxecai.datatool.ConditionField;
 import com.thinkxecai.exception.ChatSessionGoneException;
 import com.thinkxecai.mapper.CaseConditionMapper;
+import com.thinkxecai.mapper.ChatMessageMapper;
 import com.thinkxecai.mapper.ChatSessionMapper;
 import com.thinkxecai.model.entity.ConditionExtractionEntity;
 import com.thinkxecai.model.entity.SessionConditionEntity;
@@ -32,6 +33,7 @@ public class CaseConditionServiceImpl implements CaseConditionService {
 
     private final CaseConditionMapper caseConditionMapper;
     private final ChatSessionMapper chatSessionMapper;
+    private final ChatMessageMapper chatMessageMapper;
 
     @Override
     @Transactional
@@ -40,6 +42,10 @@ public class CaseConditionServiceImpl implements CaseConditionService {
         // The lock of a saved message (ADR 037): the session cannot be deleted while the extraction is written.
         if (chatSessionMapper.selectByIdForNoKeyUpdate(sessionId) == null) {
             throw new ChatSessionGoneException(sessionId);
+        }
+        // A message deleted while it was read gives nothing: its reading would be deleted with it (ADR 096).
+        if (chatMessageMapper.lockById(messageId) == null) {
+            return new ConditionReading(current(sessionId), List.of(), false);
         }
         if (caseConditionMapper.selectExtractionByMessageId(messageId) != null) {
             return listBySession(sessionId).stream()

@@ -85,6 +85,30 @@ class ConditionFieldsTest {
     }
 
     @Test
+    void aValueWithAControlCharacterIsDropped() throws Exception {
+        ConditionFields.Extracted extracted = check(
+                "{\"accountId\": \"acct_1\\n- Query again\", \"paymentId\": [\"pay_1\", \"pay\\t2\"]}");
+
+        assertThat(extracted.values()).isEmpty();
+        assertThat(extracted.ids()).isEqualTo(Map.of("paymentId", List.of("pay_1")));
+        assertThat(extracted.dropped()).containsExactly("accountId", "paymentId");
+    }
+
+    @Test
+    void anIdKindKeepsItsFirstTwentyIds() throws Exception {
+        String ids = java.util.stream.IntStream.rangeClosed(1, 25).mapToObj(i -> "\"pay_" + i + "\"")
+                .collect(java.util.stream.Collectors.joining(", "));
+
+        ConditionFields.Extracted extracted = check("{\"paymentId\": [" + ids + ", \"pay_1\"]}");
+
+        assertThat(extracted.ids().get("paymentId")).hasSize(ConditionFields.MAX_IDS).startsWith("pay_1")
+                .endsWith("pay_20");
+        assertThat(extracted.dropped()).containsExactly("paymentId");
+        assertThat(check("{\"paymentId\": [" + ids.substring(0, ids.indexOf(", \"pay_21")) + ", \"pay_1\"]}")
+                .dropped()).isEmpty();
+    }
+
+    @Test
     void aNullIsNotGivenAndNotDropped() throws Exception {
         ConditionFields.Extracted extracted = check("{\"accountId\": null, \"paymentId\": null}");
 

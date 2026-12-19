@@ -20,6 +20,11 @@
         WHERE id = #{id}
     </select>
 
+    <!-- Holds the message until the transaction ends: it cannot be deleted meanwhile (ADR 096). -->
+    <select id="lockById" resultType="java.util.UUID">
+        SELECT id FROM chat_message WHERE id = #{id} FOR KEY SHARE
+    </select>
+
     <select id="listBySessionId" resultType="com.thinkxecai.model.entity.ChatMessageEntity">
         SELECT <include refid="columns"/>
         FROM chat_message

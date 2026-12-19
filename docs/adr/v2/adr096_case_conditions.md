@@ -38,17 +38,20 @@ calls have run (ADR 045).
 2. **An extraction call before each Agentic run.** It is made with the agent's model and no tools, on the new user
    message, the current conditions and the field list, and returns JSON: the values the message gives, by field. It
    is not one of the run's model calls (ADR 095). Code checks each value (a known field, non-blank, at most 200
-   characters, an allowed value where the pack lists them) and drops the rest.
+   characters with no control character, an allowed value where the pack lists them, at most 20 ids of a kind) and
+   drops the rest.
 3. **Merging is code.** A value for a field that had another is a correction. A changed scope field clears every id
    the same message did not repeat. Ids add up per kind; the time and the API version have one value each.
-4. **A change log.** `session_condition` holds one row per value set or cleared: the session, the field, the value,
-   set or cleared, the user message that caused it, and when. The current conditions are the latest row per field
-   (per value, for ids). Deleting the session deletes its rows.
+4. **A change log.** `condition_extraction` holds one row per user message read: the session, the message, when,
+   and whether the reading succeeded. `session_condition` holds that reading's changes in order, one row per value
+   set or cleared: the field, its kind, the value, set or cleared, and the value a correction replaced. The current
+   conditions are the rows replayed in order. Deleting the session deletes them; deleting a user message deletes its
+   reading, so what that message gave is undone, as if it had never been sent, and an id it cleared comes back.
 5. **Stated at the start of each run.** The system message lists the current conditions and marks what this message
    corrected or cleared. After a scope change it tells the model to query again under the new conditions and not to
    use the cleared ids.
-6. **When extraction fails** (the model fails, or its JSON does not parse), nothing is stored for that message, the
-   run starts with the conditions so far, and the failure is logged and shown on the question's band.
+6. **When extraction fails** (the model fails, or its JSON does not parse), the reading is stored as failed with no
+   changes, the run starts with the conditions so far, and the failure is logged and shown on the question's band.
 7. **`ask_user`.** An Agentic tool with the missing fields (names, typed fields or not) and the question. Like
    `terminate`, it ends the run after the reply's other calls have run, so the model can make the queries it can and
    ask in the same step. The run ends with the outcome `ASKED_USER`; the question is saved as the assistant's reply,

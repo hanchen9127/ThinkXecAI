@@ -57,7 +57,8 @@ public final class CaseConditions {
             } else if (change.action() == ConditionChange.Action.SET) {
                 newValues.put(change.field(), change.value());
             } else {
-                newValues.remove(change.field());
+                // Only ids are cleared (ConditionChange.clear; the table's check refuses anything else).
+                throw new IllegalStateException("A " + change.kind() + " field cannot be cleared: " + change.field());
             }
         }
         Map<String, Set<String>> frozen = new LinkedHashMap<>();
@@ -137,15 +138,6 @@ public final class CaseConditions {
 
     /** The conditions after a message, and what it changed. */
     public record Merge(CaseConditions conditions, List<ConditionChange> changes) {
-
-        public boolean scopeChanged() {
-            return changes.stream().anyMatch(ConditionChange::changesScope);
-        }
-
-        /** The ids this message cleared. */
-        public List<ConditionChange> cleared() {
-            return changes.stream().filter(change -> change.action() == ConditionChange.Action.CLEAR).toList();
-        }
     }
 
 }

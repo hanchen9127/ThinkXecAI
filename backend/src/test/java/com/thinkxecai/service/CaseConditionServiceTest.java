@@ -7,6 +7,7 @@ import com.thinkxecai.conditions.ConditionFields;
 import com.thinkxecai.conditions.ConditionReading;
 import com.thinkxecai.datatool.ConditionField;
 import com.thinkxecai.exception.ChatSessionGoneException;
+import com.thinkxecai.mapper.ChatMessageMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +30,9 @@ class CaseConditionServiceTest extends ServiceTestSupport {
 
     @Autowired
     private CaseConditionService service;
+
+    @Autowired
+    private ChatMessageMapper chatMessageMapper;
 
     private UUID session;
 
@@ -132,8 +136,48 @@ class CaseConditionServiceTest extends ServiceTestSupport {
         UUID message = userSays("first");
         jdbcTemplate.update("DELETE FROM chat_session WHERE id = ?", session);
 
-        assertThatThrownBy(() -> service.record(session, message, FIELDS, Optional.of(ConditionFields.Extracted.none())))
+        assertThatThrownBy(() -> service.record(session, message, FIELDS, Optional.of(given(Map.of(), Map.of()))))
                 .isInstanceOf(ChatSessionGoneException.class);
+    }
+
+    @Test
+    void theIdsOfOneKindKeepTheOrderTheMessageGaveThem() {
+        record("two payments", Map.of(), Map.of("paymentId", List.of("pay_2", "pay_1")));
+
+        assertThat(service.current(session).ids().get("paymentId")).containsExactly("pay_2", "pay_1");
+        assertThat(service.listBySession(session).get(0).after().ids().get("paymentId"))
+                .containsExactly("pay_2", "pay_1");
+    }
+
+    // Scenario: A message deleted while it is read
+    @Test
+    void aMessageDeletedBeforeItsReadingIsSavedStoresNothing() {
+        record("first", Map.of("accountId", "acct_7"), Map.of());
+        UUID gone = userSays("second");
+        jdbcTemplate.update("DELETE FROM chat_message WHERE id = ?", gone);
+
+        ConditionReading reading = service.record(session, gone, FIELDS,
+                Optional.of(given(Map.of("accountId", "acct_8"), Map.of())));
+
+        assertThat(reading.changes()).isEmpty();
+        assertThat(reading.failed()).isFalse();
+        assertThat(reading.conditions().values()).isEqualTo(Map.of("accountId", "acct_7"));
+        assertThat(countRows("condition_extraction", "session_id = ?", session)).isEqualTo(1);
+    }
+
+    // Scenario: Deleting a message undoes what it gave
+    @Test
+    void deletingAMessageUndoesWhatItGaveAndClearedIdsComeBack() {
+        record("first", Map.of("environment", "sandbox"), Map.of("paymentId", List.of("pay_A1")));
+        UUID correction = record("second", Map.of("environment", "production"), Map.of());
+        assertThat(service.current(session).ids()).isEmpty();
+
+        // Through the mapper, as the chat does: a delete by plain SQL would leave this transaction's cached reads.
+        chatMessageMapper.deleteById(correction);
+
+        assertThat(service.current(session).values()).isEqualTo(Map.of("environment", "sandbox"));
+        assertThat(service.current(session).ids().get("paymentId")).containsExactly("pay_A1");
+        assertThat(service.listBySession(session)).hasSize(1);
     }
 
     private UUID record(String text, Map<String, String> values, Map<String, List<String>> ids) {

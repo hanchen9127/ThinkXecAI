@@ -15,7 +15,8 @@ public interface CaseConditionService {
     /**
      * Stores the extraction of {@code messageId} and merges what it gave into the session's conditions; an empty
      * {@code extracted} is a failed extraction, stored with no rows. A message already read keeps its stored
-     * extraction, which is returned as it was.
+     * extraction, which is returned as it was, and a message that no longer exists stores nothing and returns the
+     * conditions so far.
      *
      * @throws com.thinkxecai.exception.ChatSessionGoneException when the session no longer exists
      */

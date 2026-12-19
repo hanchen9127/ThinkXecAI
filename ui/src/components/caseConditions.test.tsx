@@ -237,4 +237,35 @@ describe('a question to the user', () => {
     await userEvent.click(within(run).getByRole('button', { name: 'Show steps' }))
     expect(run).toHaveTextContent('ask_user')
   })
+
+  it('keeps the text of a reply that only asked as a Think step', async () => {
+    backend(
+      [],
+      [
+        message('m1', 'user', 'Why did my webhook fail?', 1),
+        message('m2', 'assistant', 'I need the environment first.', 2, {
+          toolCalls: [
+            call('c2', 'ask_user', '{"missingFields": ["environment"], "question": "Which?"}'),
+          ],
+        }),
+        message('m3', 'tool', null, 3, result('c2', 'ask_user', '"Question sent to the user."')),
+        message('m4', 'assistant', 'Which environment, sandbox or production?', 4, {
+          askUser: {
+            missingFields: ['environment'],
+            question: 'Which environment, sandbox or production?',
+          },
+        }),
+      ],
+    )
+    await openChat('Why did my webhook fail?')
+
+    const run = screen.getByRole('article', { name: 'Investigator' })
+    await within(run).findByText('Which environment, sandbox or production?')
+    await userEvent.click(within(run).getByRole('button', { name: 'Show steps' }))
+    const steps = within(run).getAllByRole('listitem')
+    expect(steps).toHaveLength(1)
+    expect(steps[0]).toHaveTextContent(/^Think/)
+    expect(steps[0]).toHaveTextContent('I need the environment first.')
+    expect(run).not.toHaveTextContent('ask_user')
+  })
 })
