@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/case-conditions/session/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCaseConditionsBySession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat-messages": {
         parameters: {
             query?: never;
@@ -621,6 +637,12 @@ export interface components {
             data: components["schemas"]["BenchmarkImportVO"][];
             message: string;
         };
+        ApiResponseListCaseConditionEntryVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["CaseConditionEntryVO"][];
+            message: string;
+        };
         ApiResponseListChatMessageVO: {
             /** Format: int32 */
             code: number;
@@ -734,6 +756,12 @@ export interface components {
             /** @enum {string} */
             status: "RUNNING" | "COMPLETED" | "FAILED";
         };
+        CaseConditionEntryVO: {
+            changes: components["schemas"]["ConditionChangeVO"][];
+            conditions: components["schemas"]["ConditionValueVO"][];
+            failed: boolean;
+            messageId: string;
+        };
         CaseResultVO: {
             caseId: string;
             /** Format: int32 */
@@ -798,6 +826,19 @@ export interface components {
             documentName: string | null;
             kbName: string | null;
             title: string | null;
+        };
+        ConditionChangeVO: {
+            /** @enum {string} */
+            action: "SET" | "CLEAR";
+            field: string;
+            /** @enum {string} */
+            kind: "SCOPE" | "ID" | "VALUE";
+            replaces: string | null;
+            value: string;
+        };
+        ConditionValueVO: {
+            field: string;
+            values: string[];
         };
         CreateAgentRequest: {
             allowedKbs?: string[];
@@ -1333,6 +1374,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseBenchmarkImportVO"];
+                };
+            };
+        };
+    };
+    listCaseConditionsBySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListCaseConditionEntryVO"];
                 };
             };
         };

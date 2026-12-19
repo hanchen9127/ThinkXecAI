@@ -110,6 +110,65 @@ class DataToolPackRegistryTest {
         }));
     }
 
+    // Scenario: A pack without fields
+    @Test
+    void aPackWithoutFieldsDeclaresNone() {
+        DataToolPackRegistry registry = new DataToolPackRegistry(List.of(TestPacks.pack("p", new TestPacks.EchoRecord())),
+                tools, objectMapper);
+
+        assertThat(registry.conditionFieldsFor(List.of("p"))).isEmpty();
+    }
+
+    // Scenario: Two packs disagree
+    @Test
+    void twoPacksDisagreeingOnAFieldStopStartupNamingItAndBoth() {
+        assertRefused("condition field accountId differs between packs one and two",
+                TestPacks.withFields(TestPacks.pack("one", new TestPacks.EchoRecord("a")),
+                        ConditionField.scope("accountId", "The account.")),
+                TestPacks.withFields(TestPacks.pack("two", new TestPacks.EchoRecord("b")),
+                        ConditionField.id("accountId", "The account.")));
+        assertRefused("condition field environment differs between packs one and two",
+                TestPacks.withFields(TestPacks.pack("one", new TestPacks.EchoRecord("a")),
+                        ConditionField.scope("environment", "Where.", List.of("live"))),
+                TestPacks.withFields(TestPacks.pack("two", new TestPacks.EchoRecord("b")),
+                        ConditionField.scope("environment", "Where.", List.of("test"))));
+    }
+
+    @Test
+    void conditionFieldsThatAreNotWellFormedStopStartup() {
+        assertRefused("p has a condition field not lower camel case: account_id", withField(
+                ConditionField.scope("account_id", "The account.")));
+        assertRefused("p has a condition field not lower camel case: AccountId", withField(
+                ConditionField.scope("AccountId", "The account.")));
+        assertRefused("p declares the condition field asOf, which every agent has", withField(
+                ConditionField.scope("asOf", "A time.")));
+        assertRefused("p declares the condition field apiVersion, which every agent has", withField(
+                ConditionField.scope("apiVersion", "A version.")));
+        assertRefused("p's condition field accountId has no kind or description", withField(
+                ConditionField.scope("accountId", " ")));
+        assertRefused("p's condition field accountId has no kind or description", withField(
+                new ConditionField("accountId", null, "The account.", List.of())));
+        assertRefused("p declares the condition field accountId twice", withField(
+                ConditionField.scope("accountId", "The account."), ConditionField.scope("accountId", "Again.")));
+    }
+
+    @Test
+    void fieldsFollowThePackListEachOnce() {
+        DataToolPack one = TestPacks.withFields(TestPacks.pack("one", new TestPacks.EchoRecord("a")),
+                ConditionField.scope("accountId", "The account."), ConditionField.id("paymentId", "A payment."));
+        DataToolPack two = TestPacks.withFields(TestPacks.pack("two", new TestPacks.EchoRecord("b")),
+                ConditionField.id("ticketId", "A ticket."), ConditionField.scope("accountId", "The account."));
+        DataToolPackRegistry registry = new DataToolPackRegistry(List.of(one, two), tools, objectMapper);
+
+        assertThat(registry.conditionFieldsFor(List.of("two", "one", "two", "gone")))
+                .extracting(ConditionField::name).containsExactly("ticketId", "accountId", "paymentId");
+        assertThat(registry.conditionFieldsFor(null)).isEmpty();
+    }
+
+    private static DataToolPack withField(ConditionField... fields) {
+        return TestPacks.withFields(TestPacks.pack("p", new TestPacks.EchoRecord()), fields);
+    }
+
     /** A pack named {@code name} with this label and description and one tool. */
     private static DataToolPack described(String name, String label, String description) {
         DataToolPack pack = TestPacks.pack(name, new TestPacks.EchoRecord());

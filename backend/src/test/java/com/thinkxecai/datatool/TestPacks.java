@@ -61,6 +61,36 @@ public class TestPacks {
         };
     }
 
+    /** {@code pack} declaring these condition fields. */
+    public static DataToolPack withFields(DataToolPack pack, ConditionField... fields) {
+        return new DataToolPack() {
+            @Override
+            public String name() {
+                return pack.name();
+            }
+
+            @Override
+            public String label() {
+                return pack.label();
+            }
+
+            @Override
+            public String description() {
+                return pack.description();
+            }
+
+            @Override
+            public List<DataTool> tools() {
+                return pack.tools();
+            }
+
+            @Override
+            public List<ConditionField> conditionFields() {
+                return List.of(fields);
+            }
+        };
+    }
+
     /**
      * Returns {@code count} records (1 by default) for {@code recordId}, each with the time it was asked at, fetched
      * as a pack fetches: at most the cap and one more.

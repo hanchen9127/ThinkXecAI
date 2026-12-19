@@ -54,6 +54,7 @@ class OpenApiExportTest {
             Map.entry("/api/tool-packs", List.of("get")),
             Map.entry("/api/rag-modes", List.of("get")),
             Map.entry("/api/retrieval-log/session/{sessionId}", List.of("get")),
+            Map.entry("/api/case-conditions/session/{sessionId}", List.of("get")),
             Map.entry("/api/benchmark/import", List.of("get", "post")),
             Map.entry("/api/benchmark/import/{importId}", List.of("get")),
             Map.entry("/api/eval/runs", List.of("get", "post")),
@@ -148,6 +149,17 @@ class OpenApiExportTest {
         // A section a knowledge tool read has no provenance; the field is nullable as the metadata is.
         assertThat(chunk.at("/properties/provenance").toString().replace("ProvenanceVO", "X"))
                 .isEqualTo(chunk.at("/properties/metadata").toString().replace("DocumentMetadataVO", "X"));
+        // Case conditions (ADR 096): every field present; only a correction's old value can be null.
+        JsonNode entry = schema("CaseConditionEntryVO");
+        assertThat(names(entry.get("required"))).containsExactlyInAnyOrder("messageId", "failed", "changes",
+                "conditions");
+        JsonNode change = schema("ConditionChangeVO");
+        assertThat(names(change.get("required"))).containsExactlyInAnyOrder("field", "kind", "value", "action",
+                "replaces");
+        assertThat(names(change.at("/properties/kind/enum"))).containsExactly("SCOPE", "ID", "VALUE");
+        assertThat(names(change.at("/properties/action/enum"))).containsExactly("SET", "CLEAR");
+        assertThat(names(change.at("/properties/replaces/type"))).containsExactly("string", "null");
+        assertThat(names(schema("ConditionValueVO").get("required"))).containsExactlyInAnyOrder("field", "values");
         JsonNode documentMetadata = schema("DocumentMetadataVO");
         assertThat(names(documentMetadata.get("required"))).containsExactlyInAnyOrder("docType", "effectiveFrom",
                 "effectiveTo", "apiVersions", "errorCodes");

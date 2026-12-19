@@ -22,4 +22,12 @@ public interface DataToolPack {
     /** The pack's tools in the order people see them. */
     List<DataTool> tools();
 
+    /**
+     * The case conditions the pack's tools take (ADR 096 §1), in the order the model reads them; none by default.
+     * Names are lower camel case, the tools' argument names, and never {@code asOf} or {@code apiVersion}.
+     */
+    default List<ConditionField> conditionFields() {
+        return List.of();
+    }
+
 }
