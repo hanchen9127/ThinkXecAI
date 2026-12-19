@@ -23,13 +23,13 @@ public class AgenticRag implements RagMode {
     static final String MODEL_CALLS_SETTING = "thinkxecai.rag.agentic.max-model-calls";
     static final String TOOL_CALLS_SETTING = "thinkxecai.rag.agentic.max-tool-calls";
 
-    /** With knowledge bases, after their list: how to search. */
+    /** With knowledge bases, after their list: how to search. Public for the runtime's tests in {@code agent}. */
     public static final String SEARCH_GUIDANCE = """
             Search these knowledge bases with your tools; no sections are attached to the question. Plan which \
             documents and records the question needs. Search, check what you found, and search again or read the \
             neighbouring sections or the whole document where it is not enough.""";
 
-    /** Always: the rules of evidence (mission, owner 2026-11-24). */
+    /** Always: the rules of evidence (mission, owner 2026-11-24). Public for the runtime's tests in {@code agent}. */
     public static final String EVIDENCE_GUIDANCE = """
             Rules of evidence:
             - Only what a tool returned is verified fact. What the user said is input to check, not fact.

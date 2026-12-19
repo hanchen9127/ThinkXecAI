@@ -45,6 +45,7 @@ import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -155,11 +156,7 @@ public class AgentRuntimeFactory {
                 .toolCallbacks(outcomes.callbacks())
                 // Request options replace the client's defaults, so this is set again here (ADR 040).
                 .internalToolExecutionEnabled(false)
-                // Passed to every tool call of the run, never to the model: the clock, the logs the data and
-                // knowledge tools write their calls to (ADR 094), and the knowledge bases the knowledge tools read.
-                .toolContext(Map.of(RunClock.CONTEXT_KEY, runClock, DataToolLog.CONTEXT_KEY, new DataToolLog(),
-                        KnowledgeToolLog.CONTEXT_KEY, new KnowledgeToolLog(),
-                        KnowledgeScope.CONTEXT_KEY, new KnowledgeScope(ragContext.knowledgeBaseIds())))
+                .toolContext(toolContext(runClock, ragContext, budget))
                 .temperature(temperature)
                 .topP(topP)
                 .build();
@@ -253,6 +250,22 @@ public class AgentRuntimeFactory {
     }
 
     /** A tool the agent does not have: the model gets an error text and can correct itself. */
+    /**
+     * Passed to every tool call of the run, never to the model: the clock, the logs the data and knowledge tools write
+     * their calls to (ADR 094), the knowledge bases the knowledge tools read, and the budget, if the mode has one.
+     */
+    private static Map<String, Object> toolContext(RunClock runClock, RagContext ragContext, RunBudget budget) {
+        Map<String, Object> context = new HashMap<>();
+        context.put(RunClock.CONTEXT_KEY, runClock);
+        context.put(DataToolLog.CONTEXT_KEY, new DataToolLog());
+        context.put(KnowledgeToolLog.CONTEXT_KEY, new KnowledgeToolLog());
+        context.put(KnowledgeScope.CONTEXT_KEY, new KnowledgeScope(ragContext.knowledgeBaseIds()));
+        if (budget != null) {
+            context.put(RunBudget.CONTEXT_KEY, budget);
+        }
+        return context;
+    }
+
     private static ToolCallback unknownTool(String name) {
         return new ToolCallback() {
             @Override
@@ -270,9 +283,13 @@ public class AgentRuntimeFactory {
             }
 
             // Every call of a run gets the run's tool context (ADR 073); Spring AI's default for this method logs
-            // that the context is ignored, once per made-up name. The answer needs no context.
+            // that the context is ignored, once per made-up name. A run with a budget counts the call (ADR 095).
             @Override
             public String call(String toolInput, ToolContext toolContext) {
+                Object budget = toolContext == null ? null : toolContext.getContext().get(RunBudget.CONTEXT_KEY);
+                if (budget instanceof RunBudget runBudget) {
+                    runBudget.unknownToolCalled();
+                }
                 return call(toolInput);
             }
         };

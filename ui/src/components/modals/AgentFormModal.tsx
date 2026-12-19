@@ -318,32 +318,27 @@ function ToolPacksField({
       ) : (
         <div className="flex flex-col gap-1.5">
           {packs.packs.map((pack) => (
-            <label
+            <ChoiceCard
               key={pack.name}
-              className={cx(
-                'flex cursor-pointer items-start gap-2.5 rounded-ui border bg-surface px-3 py-2',
-                'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink',
-                chosen.has(pack.name)
-                  ? 'border-ink ring-1 ring-ink'
-                  : 'border-line hover:border-field',
-              )}
-            >
-              <input
-                type="checkbox"
-                checked={chosen.has(pack.name)}
-                onChange={() => toggle(pack.name)}
-                className="mt-0.75 shrink-0 accent-ink"
-              />
-              <span className="flex min-w-0 flex-col">
-                <span className="font-semibold text-ink">
+              chosen={chosen.has(pack.name)}
+              control={
+                <input
+                  type="checkbox"
+                  checked={chosen.has(pack.name)}
+                  onChange={() => toggle(pack.name)}
+                  className="mt-0.75 shrink-0 accent-ink"
+                />
+              }
+              title={
+                <>
                   {pack.label}{' '}
                   <span className="text-xs font-normal text-muted">
                     {countLabel(pack.tools.length, 'tool', 'tools')}
                   </span>
-                </span>
-                <span className="text-xs text-muted">{pack.description}</span>
-              </span>
-            </label>
+                </>
+              }
+              description={pack.description}
+            />
           ))}
         </div>
       )}
@@ -400,40 +395,67 @@ function RagModeField({ value, onChange }: { value: string; onChange: (name: str
       ) : (
         <div className="flex flex-col gap-1.5">
           {ragModes.map((mode) => (
-            <label
+            <ChoiceCard
               key={mode.name}
-              className={cx(
-                'group flex cursor-pointer items-start gap-2.5 rounded-ui border bg-surface px-3 py-2',
-                'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink',
-                mode.name === value
-                  ? 'border-ink ring-1 ring-ink'
-                  : 'border-line hover:border-field',
-              )}
-            >
-              <input
-                type="radio"
-                name="agent-rag-mode"
-                value={mode.name}
-                checked={mode.name === value}
-                onChange={() => onChange(mode.name)}
-                className="sr-only"
-              />
-              <span
-                aria-hidden="true"
-                className={cx(
-                  'mt-0.5 size-3.5 shrink-0 rounded-full border',
-                  mode.name === value ? 'border-4 border-ink' : 'border-field',
-                )}
-              />
-              <span className="flex min-w-0 flex-col">
-                <span className="font-semibold text-ink">{mode.label}</span>
-                <span className="text-xs text-muted">{mode.description}</span>
-              </span>
-            </label>
+              chosen={mode.name === value}
+              control={
+                <>
+                  <input
+                    type="radio"
+                    name="agent-rag-mode"
+                    value={mode.name}
+                    checked={mode.name === value}
+                    onChange={() => onChange(mode.name)}
+                    className="sr-only"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={cx(
+                      'mt-0.5 size-3.5 shrink-0 rounded-full border',
+                      mode.name === value ? 'border-4 border-ink' : 'border-field',
+                    )}
+                  />
+                </>
+              }
+              title={mode.label}
+              description={mode.description}
+            />
           ))}
         </div>
       )}
     </fieldset>
+  )
+}
+
+/**
+ * A card that is one choice of a group, its input inside the label so a click anywhere on the card chooses it: the
+ * RAG mode cards (radio) and the data tool pack cards (checkbox).
+ */
+function ChoiceCard({
+  chosen,
+  control,
+  title,
+  description,
+}: {
+  chosen: boolean
+  control: ReactNode
+  title: ReactNode
+  description: string
+}) {
+  return (
+    <label
+      className={cx(
+        'flex cursor-pointer items-start gap-2.5 rounded-ui border bg-surface px-3 py-2',
+        'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink',
+        chosen ? 'border-ink ring-1 ring-ink' : 'border-line hover:border-field',
+      )}
+    >
+      {control}
+      <span className="flex min-w-0 flex-col">
+        <span className="font-semibold text-ink">{title}</span>
+        <span className="text-xs text-muted">{description}</span>
+      </span>
+    </label>
   )
 }
 

@@ -95,7 +95,8 @@ public final class DataToolArguments {
                 if (!node.isTextual()) {
                     throw invalid(name + " must be a string.");
                 }
-                String text = node.textValue();
+                // Trimmed, as a run's repeat check compares them (ADR 095): " sandbox" and "sandbox" are one value.
+                String text = node.textValue().strip();
                 if (text.isBlank()) {
                     throw invalid(name + " must not be blank.");
                 }
@@ -140,7 +141,7 @@ public final class DataToolArguments {
             if (item.textValue().length() > DataToolParameter.MAX_TEXT) {
                 throw invalid(name + " items must be at most " + DataToolParameter.MAX_TEXT + " characters.");
             }
-            texts.add(item.textValue());
+            texts.add(item.textValue().strip());
         }
         return List.copyOf(texts);
     }

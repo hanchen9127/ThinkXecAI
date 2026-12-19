@@ -98,6 +98,21 @@ class AgenticBudgetTest extends ServiceTestSupport {
         assertThat(offeredTools(model.prompts.get(1))).isEmpty();
     }
 
+    // Scenario: Failed calls count (a tool the agent does not have)
+    @Test
+    void aCallToAToolTheAgentDoesNotHaveCountsAgainstTheToolLimit() {
+        model.thenCall("", call("c1", "made_up", "{}"), call("c2", "made_up", "{\"x\": 1}"),
+                        call("c3", "made_up", "{\"x\": 2}"))
+                .thenReply("Answer");
+
+        runner.run(agent, session, ask(), () -> false);
+
+        assertThat(toolMessages()).extracting(tool -> tool.get("failure"))
+                .containsExactly("UNKNOWN_TOOL", "UNKNOWN_TOOL", "UNKNOWN_TOOL");
+        assertThat(offeredTools(model.prompts.get(1))).isEmpty();
+        assertThat(lastContent()).isEqualTo("Answer");
+    }
+
     // Scenario: A reply that asks for tools anyway
     @Test
     void aLastReplyThatStillAsksForToolsRunsNoneAndLeavesTheNotice() {

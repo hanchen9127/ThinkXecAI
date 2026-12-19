@@ -300,18 +300,24 @@ describe('agent profile', () => {
 
     const tools = within(row).getByLabelText('Payment platform tools')
     expect(count).toHaveAttribute('aria-expanded', 'true')
-    expect(tools).toHaveTextContent(
-      'query_accounts' +
-        TOOL_PACKS[0].tools
-          .slice(0, 5)
-          .map((tool) => tool.name)
-          .join(', '),
-    )
+    const groups = ['query_accounts', 'query_payments', 'query_webhooks', 'get_runtime_state']
     expect(
-      within(tools as HTMLElement)
+      within(tools)
         .getAllByRole('term')
         .map((term) => term.textContent),
-    ).toEqual(['query_accounts', 'query_payments', 'query_webhooks', 'get_runtime_state'])
+    ).toEqual(groups)
+    expect(
+      within(tools)
+        .getAllByRole('definition')
+        .map((names) => names.textContent),
+    ).toEqual(
+      groups.map((group) =>
+        TOOL_PACKS[0].tools
+          .filter((tool) => tool.group === group)
+          .map((tool) => tool.name)
+          .join(', '),
+      ),
+    )
     await userEvent.click(count)
     expect(count).toHaveAttribute('aria-expanded', 'false')
     expect(within(row).queryAllByRole('term')).toHaveLength(0)

@@ -203,7 +203,9 @@ function Chat({ sessionId }: { sessionId: string }) {
       onMessage: (message) => {
         receive(message)
         // A run's first message comes after its retrieval was logged: load the log until its question has a row.
-        // An agent without knowledge bases retrieves nothing, so its questions never get one.
+        // An agent without knowledge bases retrieves nothing, so its questions never get one. An Agentic question
+        // never gets a retrieval row either, so its log is loaded on each message: that is how the rows of its
+        // searches and reads show up while the run goes on (ADR 095).
         const question = messages.findLast((m) => m.role === 'user')
         const kbs = agents.agents.find((a) => a.id === session?.agentId)?.allowedKbs
         if (question && !byQuestion.has(question.id) && kbs?.length !== 0) retrievals.reload()

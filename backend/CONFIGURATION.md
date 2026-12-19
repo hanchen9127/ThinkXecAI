@@ -212,7 +212,7 @@ benchmark's development split.
 | Setting (`thinkxecai.rag.agentic.`) | Default | Range | What it sets |
 |---|---|---|---|
 | `max-model-calls` | 12 | 2–20 | Model calls in one run. The last is made without tools, so the run answers with what it has |
-| `max-tool-calls` | 30 | 1 or more | Tool calls in one run, failed and repeated ones included. Once they are used, every model call is made without tools |
+| `max-tool-calls` | 30 | 1 or more | Tool calls in one run, failed, repeated and unknown-tool ones included. Once they are used, every model call is made without tools |
 
 ## Database and migrations
 

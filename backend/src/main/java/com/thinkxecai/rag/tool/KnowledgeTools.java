@@ -45,11 +45,11 @@ public class KnowledgeTools {
     public static final String DOCUMENTS = "listDocuments";
 
     /** The most sections a document read returns. */
-    public static final int DOCUMENT_CAP = 30;
+    private static final int DOCUMENT_CAP = 30;
     /** The most documents a list returns. */
-    public static final int DOCUMENTS_CAP = 50;
+    private static final int DOCUMENTS_CAP = 50;
     /** The widest window on either side of a section. */
-    public static final int MAX_WINDOW = 2;
+    private static final int MAX_WINDOW = 2;
 
     private static final List<DataToolParameter> FILTERS = List.of(
             DataToolParameter.optional("knowledgeBaseIds", Type.TEXTS,

@@ -249,6 +249,16 @@ describe('choosing data tool packs', () => {
     expect(sent(api, 'PATCH')[0].body).toEqual({ name: 'Store analyst 2' })
   })
 
+  it('says when no pack is available', async () => {
+    backend({ 'GET /tool-packs': () => [] })
+    const dialog = await openTools()
+
+    expect(await within(dialog).findByText('No data tool packs are available.')).toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('checkbox', { name: /^Payment platform/ }),
+    ).not.toBeInTheDocument()
+  })
+
   it('says the packs are loading', async () => {
     backend({ 'GET /tool-packs': () => new Promise(() => {}) })
     const dialog = await openTools()

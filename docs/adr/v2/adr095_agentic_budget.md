@@ -27,7 +27,8 @@ finds a document's section; reading its neighbours or the whole document may fol
    and a tool-call limit below 1. The values are provisional: the measurement change checks them on the 60 dev
    questions before the test report, and a change of value amends this ADR. Naive and Hybrid have no budget beyond
    the step cap.
-2. **Every tool call counts**, whatever its outcome: one that ran, failed, was refused or repeated.
+2. **Every tool call counts**, whatever its outcome: one that ran, failed, was refused or repeated, or named
+   a tool the run does not offer.
 3. **A repeated call is refused without running.** Two calls repeat when they name the same tool and their
    arguments are equal after normalising: object keys in order, null fields dropped, text trimmed. The result is
    stored as `REFUSED` and reads: "This call repeats an earlier call in this run. Use that call's result."
@@ -36,8 +37,9 @@ finds a document's section; reading its neighbours or the whole document may fol
 5. **The tools are withdrawn near the limit.** The last allowed model call, and every model call after the tool
    limit is reached, is made with no tools, and the system message ends with: "You can make no more tool calls in
    this run. Answer now from what you have found, and say what is still unconfirmed." So an Agentic run that is not
-   stopped or failed ends with an answer. If that call still returns tool calls, none run and the run ends with the
-   notice "The agent used its <n> model calls without finishing the request."
+   stopped or failed ends with an answer. If such a call still returns tool calls, none run. At the model-call limit
+   the run then ends with the notice "The agent used its <n> model calls without finishing the request."; after
+   the tool limit, with model calls left, the model is asked again without tools, remembering only the reply's text.
 6. **No token or time limit.** The measurement change reports the context each run saw; a limit can be added from
    those numbers.
 

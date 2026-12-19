@@ -122,6 +122,13 @@ class KnowledgeToolsTest extends ServiceTestSupport {
         assertThat(log.take().filters()).isEqualTo(new MetadataFilter(null, null, List.of("runbook"), List.of()));
     }
 
+    @Test
+    void theItemsOfAListAreTrimmed() throws Exception {
+        call(KnowledgeTools.SEARCH, "{\"query\": \"retry\", \"docTypes\": [\" runbook \"]}", docs);
+
+        assertThat(log.take().filters()).isEqualTo(new MetadataFilter(null, null, List.of("runbook"), List.of()));
+    }
+
     // Scenario: A search over chosen knowledge bases
     @Test
     void aSearchOverChosenKnowledgeBasesReadsOnlyThose() throws Exception {

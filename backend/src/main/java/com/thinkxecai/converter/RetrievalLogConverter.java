@@ -103,7 +103,8 @@ public class RetrievalLogConverter {
                 .documentName(chunk.documentName())
                 .kbName(chunk.kbName())
                 .rank(chunk.rank())
-                .provenance(ProvenanceVO.builder()
+                // A section a knowledge tool read was not ranked by any stage: no provenance (ADR 095).
+                .provenance(provenance == null ? null : ProvenanceVO.builder()
                         .denseRank(provenance.denseRank())
                         .keywordRank(provenance.keywordRank())
                         .fusedScore(provenance.fusedScore())

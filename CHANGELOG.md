@@ -280,7 +280,7 @@ decisions are ADR 068–095 in [docs/adr/](docs/adr/README.md).
   thinking in the total only. The chat does not show usage.
 - An Agentic run makes at most 12 model calls and 30 tool calls (ADR 095), set by
   `thinkxecai.rag.agentic.max-model-calls` and `max-tool-calls` and checked at startup. A call that repeats an
-  earlier one, after keys are sorted, empty fields dropped and text trimmed, is refused and still counts. The
+  earlier one, after keys are sorted, null fields dropped and text trimmed, is refused and still counts. The
   last model call, and every one after the tool calls are used, is offered no tools and told to answer from what
   it has found; a run whose last reply still asks for tools ends with "The agent used its 12 model calls without
   finishing the request." Naive and Hybrid runs are unchanged.
@@ -337,7 +337,7 @@ decisions are ADR 068–095 in [docs/adr/](docs/adr/README.md).
 
 ### Quality
 
-- 1536 backend tests and 491 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1541 backend tests and 492 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

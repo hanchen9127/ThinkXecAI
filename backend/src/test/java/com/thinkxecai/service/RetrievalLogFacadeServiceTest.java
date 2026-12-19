@@ -80,6 +80,28 @@ class RetrievalLogFacadeServiceTest extends ServiceTestSupport {
                 .satisfies(chunk -> assertThat(chunk.getMetadata()).isNull());
     }
 
+    // A section a knowledge tool read was ranked by no stage, so it has no provenance (ADR 095)
+    @Test
+    void aReadSectionIsListedWithoutProvenance() {
+        UUID session = insertChatSession(insertAgent("Investigator"), "chat");
+        UUID kb = UUID.randomUUID();
+        UUID question = userSays(session, "Why was the retry late?");
+        UUID toolMessage = jdbcTemplate.queryForObject("INSERT INTO chat_message (session_id, role, content) "
+                + "VALUES (?, 'tool', '{}') RETURNING id", UUID.class, session);
+        RetrievedChunk read = new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), kb, "Step 6", List.of(),
+                "Wait, then retry.", "retries.md", "Docs", 1, null, null);
+        retrievalLog.record(RetrievalLogEntry.knowledgeTool(session, question, toolMessage, "AGENTIC",
+                "readNeighbours", null, "{}", MetadataFilter.NONE, List.of(kb), List.of(read), 3));
+
+        assertThat(service.listRetrievalLogBySession(session)).singleElement().satisfies(row -> {
+            assertThat(row.getKind()).isEqualTo(RetrievalLogEntry.Kind.KNOWLEDGE_TOOL);
+            assertThat(row.getChunks()).singleElement().satisfies(chunk -> {
+                assertThat(chunk.getTitle()).isEqualTo("Step 6");
+                assertThat(chunk.getProvenance()).isNull();
+            });
+        });
+    }
+
     @Test
     void aSessionWithoutRowsListsNothing() {
         assertThat(service.listRetrievalLogBySession(insertChatSession(insertAgent("Helper"), "chat"))).isEmpty();

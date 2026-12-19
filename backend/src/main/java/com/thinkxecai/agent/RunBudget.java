@@ -30,6 +30,9 @@ import java.util.TreeMap;
  */
 final class RunBudget {
 
+    /** The run's budget in the tool context, so a call to a tool the run lacks is counted too. */
+    static final String CONTEXT_KEY = "thinkxecai.runBudget";
+
     static final String REPEATED = "This call repeats an earlier call in this run. Use that call's result.";
 
     /** Ends the system message of a call made without tools. */
@@ -75,6 +78,16 @@ final class RunBudget {
 
     void modelCallMade() {
         modelCalls++;
+    }
+
+    /**
+     * Counts a call to a tool the run does not have, answered as {@code UNKNOWN_TOOL}: like any failed call it uses
+     * one of the tool calls, unless they are used up.
+     */
+    void unknownToolCalled() {
+        if (toolCalls < limits.maxToolCalls()) {
+            toolCalls++;
+        }
     }
 
     /** The callbacks, each asking this budget before it runs. */

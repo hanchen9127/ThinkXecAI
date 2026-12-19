@@ -66,6 +66,23 @@ class RunBudgetTest {
                 .hasMessage(RunBudget.usedUp(2));
     }
 
+    @Test
+    void theCountsStopAtTheLimitsAndAnUnknownToolUsesOneCall() {
+        RunBudget budget = new RunBudget(new RunLimits(2, 2));
+        ToolCallback search = budget.guard(List.of(echo("search"))).get(0);
+
+        budget.modelCallMade();
+        assertThat(budget.modelCalls()).isEqualTo(1);
+        budget.unknownToolCalled();
+        assertThat(budget.toolCalls()).isEqualTo(1);
+        assertThat(search.call("{\"query\":\"retry\"}")).isEqualTo("ran");
+        assertThat(budget.toolCalls()).isEqualTo(2);
+
+        assertThatThrownBy(() -> search.call("{\"query\":\"delay\"}")).cause().hasMessage(RunBudget.usedUp(2));
+        budget.unknownToolCalled();
+        assertThat(budget.toolCalls()).as("a call past the limit is not counted").isEqualTo(2);
+    }
+
     private static ToolCallback echo(String name) {
         ToolDefinition definition = ToolDefinition.builder().name(name).description(name).inputSchema("{}").build();
         return new ToolCallback() {
