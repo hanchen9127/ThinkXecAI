@@ -135,13 +135,18 @@ public final class DataToolArguments {
         }
         List<String> texts = new ArrayList<>(node.size());
         for (JsonNode item : node) {
-            if (!item.isTextual() || item.textValue().isBlank()) {
+            if (!item.isTextual()) {
                 throw invalid(name + " must hold only non-blank strings.");
             }
-            if (item.textValue().length() > DataToolParameter.MAX_TEXT) {
+            // Trimmed before the checks, like a single text value.
+            String text = item.textValue().strip();
+            if (text.isBlank()) {
+                throw invalid(name + " must hold only non-blank strings.");
+            }
+            if (text.length() > DataToolParameter.MAX_TEXT) {
                 throw invalid(name + " items must be at most " + DataToolParameter.MAX_TEXT + " characters.");
             }
-            texts.add(item.textValue().strip());
+            texts.add(text);
         }
         return List.copyOf(texts);
     }

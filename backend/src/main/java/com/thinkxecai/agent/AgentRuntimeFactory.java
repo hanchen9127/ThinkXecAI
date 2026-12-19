@@ -249,7 +249,6 @@ public class AgentRuntimeFactory {
         return "Tool " + name + " failed: " + reason + ".";
     }
 
-    /** A tool the agent does not have: the model gets an error text and can correct itself. */
     /**
      * Passed to every tool call of the run, never to the model: the clock, the logs the data and knowledge tools write
      * their calls to (ADR 094), the knowledge bases the knowledge tools read, and the budget, if the mode has one.
@@ -266,6 +265,7 @@ public class AgentRuntimeFactory {
         return context;
     }
 
+    /** A tool the agent does not have: the model gets an error text and can correct itself. */
     private static ToolCallback unknownTool(String name) {
         return new ToolCallback() {
             @Override

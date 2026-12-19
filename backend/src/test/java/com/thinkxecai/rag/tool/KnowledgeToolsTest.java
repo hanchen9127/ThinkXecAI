@@ -3,6 +3,7 @@ package com.thinkxecai.rag.tool;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.agent.tool.ToolCallFailure;
+import com.thinkxecai.datatool.DataToolParameter;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.model.ToolFailureKind;
 import com.thinkxecai.model.entity.ChunkEntity;
@@ -127,6 +128,14 @@ class KnowledgeToolsTest extends ServiceTestSupport {
         call(KnowledgeTools.SEARCH, "{\"query\": \"retry\", \"docTypes\": [\" runbook \"]}", docs);
 
         assertThat(log.take().filters()).isEqualTo(new MetadataFilter(null, null, List.of("runbook"), List.of()));
+    }
+
+    @Test
+    void anItemIsMeasuredAfterItIsTrimmed() throws Exception {
+        String item = " " + "r".repeat(DataToolParameter.MAX_TEXT) + " ";
+        call(KnowledgeTools.SEARCH, "{\"query\": \"retry\", \"docTypes\": [\"" + item + "\"]}", docs);
+
+        assertThat(log.take().filters().docTypes()).containsExactly("r".repeat(DataToolParameter.MAX_TEXT));
     }
 
     // Scenario: A search over chosen knowledge bases

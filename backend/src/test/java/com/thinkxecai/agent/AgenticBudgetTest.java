@@ -98,7 +98,7 @@ class AgenticBudgetTest extends ServiceTestSupport {
         assertThat(offeredTools(model.prompts.get(1))).isEmpty();
     }
 
-    // Scenario: Failed calls count (a tool the agent does not have)
+    // Scenario: A call to a tool the agent does not have counts
     @Test
     void aCallToAToolTheAgentDoesNotHaveCountsAgainstTheToolLimit() {
         model.thenCall("", call("c1", "made_up", "{}"), call("c2", "made_up", "{\"x\": 1}"),
