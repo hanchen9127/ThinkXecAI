@@ -18,6 +18,9 @@ public interface ChatMessageMapper {
 
     ChatMessageEntity selectById(@Param("id") UUID id);
 
+    /** Locks the message against deletion until the transaction ends; null when it is gone. */
+    UUID lockById(@Param("id") UUID id);
+
     /** All messages of a session, oldest first (the chat history view). */
     List<ChatMessageEntity> listBySessionId(@Param("sessionId") UUID sessionId);
 

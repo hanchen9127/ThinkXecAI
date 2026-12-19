@@ -7,7 +7,7 @@ import { useTools } from '../../hooks/useTools'
 import Tag from '../Tag'
 import Markdown from './Markdown'
 import { SectionsTable } from './RetrievedSections'
-import type { RetrievalLogEntry } from '../../api/api'
+import type { ChatMessage, RetrievalLogEntry } from '../../api/api'
 import {
   FAILURE_WORDS,
   isFailure,
@@ -52,7 +52,7 @@ export default function AgentRun({
 }: {
   agentName: string
   steps: Step[]
-  answers: { id: string; content: string | null }[]
+  answers: { id: string; content: string | null; metadata?: ChatMessage['metadata'] }[]
   /** From the user's message to the last answer. */
   ms?: number
   working?: boolean
@@ -165,7 +165,13 @@ export default function AgentRun({
         </div>
       )}
       {answers.map((answer) =>
-        isNotice(answer.content) ? (
+        answer.metadata?.askUser ? (
+          <Question
+            key={answer.id}
+            text={answer.content ?? ''}
+            missing={answer.metadata.askUser.missingFields}
+          />
+        ) : isNotice(answer.content) ? (
           <Notice
             key={answer.id}
             text={answer.content ?? ''}
@@ -181,6 +187,29 @@ export default function AgentRun({
         ),
       )}
     </article>
+  )
+}
+
+/**
+ * A run's question to the user (ADR 096; option B of 2026-12-19): the reply waits on them, so it has the Think
+ * indigo and a label instead of the answer's ink rule, with the missing fields as tokens after it.
+ */
+function Question({ text, missing }: { text: string; missing: string[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="max-w-prose border-l-2 border-think pl-3.5">
+        <p className="m-0 text-label text-think-ink">Question for you</p>
+        <Markdown text={text} className="text-answer" />
+      </div>
+      <p className="m-0 flex flex-wrap items-center gap-1.5 text-sm text-muted">
+        Missing:
+        {missing.map((field) => (
+          <Tag key={field} kind="tool">
+            {field}
+          </Tag>
+        ))}
+      </p>
+    </div>
   )
 }
 

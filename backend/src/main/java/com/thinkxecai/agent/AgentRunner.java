@@ -38,7 +38,8 @@ public class AgentRunner {
                 case MAX_STEPS -> notify(sessionId, AgentNotices.MAX_STEPS);
                 case MODEL_CALLS -> notify(sessionId, AgentNotices.modelCalls(runtime.maxModelCalls()));
                 case STOPPED -> notify(sessionId, AgentNotices.STOPPED);
-                case ANSWERED, TERMINATED -> {
+                // A run that asked the user saved its question as its reply (ADR 096): nothing to add.
+                case ANSWERED, TERMINATED, ASKED_USER -> {
                 }
             }
         } catch (ChatSessionGoneException e) {

@@ -56,4 +56,12 @@ public interface RagMode {
         return Optional.empty();
     }
 
+    /**
+     * Whether a run of this mode reads the case conditions of the message it answers and states them (ADR 096); the
+     * fixed pipelines do not.
+     */
+    default boolean keepsConditions() {
+        return false;
+    }
+
 }

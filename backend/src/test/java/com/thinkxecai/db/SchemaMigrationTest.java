@@ -230,6 +230,39 @@ class SchemaMigrationTest {
         assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM retrieval_log", Long.class)).isEqualTo(3);
     }
 
+    // Migrating a database with chats (case-conditions, ADR 096)
+    @Test
+    void aDatabaseWithChatsGainsAnEmptyChangeLogThatChecksItsRows() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("17").load().migrate();
+        UUID session = throwawayJdbc.queryForObject(
+                "INSERT INTO chat_session (agent_id, title) VALUES (?, 'kept') RETURNING id", UUID.class, insertAgent());
+        UUID message = throwawayJdbc.queryForObject(
+                "INSERT INTO chat_message (session_id, role, content) VALUES (?, 'user', 'kept') RETURNING id",
+                UUID.class, session);
+
+        flyway().migrate();
+
+        assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM condition_extraction", Long.class)).isZero();
+        assertThat(throwawayJdbc.queryForObject(
+                "SELECT content FROM chat_message WHERE id = ?", String.class, message)).isEqualTo("kept");
+        UUID extraction = throwawayJdbc.queryForObject("INSERT INTO condition_extraction (session_id, message_id, status) "
+                + "VALUES (?, ?, 'OK') RETURNING id", UUID.class, session, message);
+        String row = "INSERT INTO session_condition (extraction_id, position, field, kind, value, action, replaces) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+        throwawayJdbc.update(row, extraction, 0, "environment", "SCOPE", "production", "SET", "sandbox");
+        throwawayJdbc.update(row, extraction, 1, "paymentId", "ID", "pay_A1", "CLEAR", null);
+        assertThatThrownBy(() -> throwawayJdbc.update(row, extraction, 2, "environment", "SCOPE", "x", "CLEAR", null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> throwawayJdbc.update(row, extraction, 1, "paymentId", "ID", "pay_B2", "SET", null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> throwawayJdbc.update("INSERT INTO condition_extraction (session_id, message_id, status) "
+                + "VALUES (?, ?, 'OK')", session, message)).isInstanceOf(DataIntegrityViolationException.class);
+
+        throwawayJdbc.update("DELETE FROM chat_session WHERE id = ?", session);
+
+        assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM session_condition", Long.class)).isZero();
+    }
+
     // Scenario: Upgrading a database with chats (retrieval-log)
     @Test
     void aDatabaseWithChatsGainsAnEmptyRetrievalLogAndKeepsItsChats() {

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.thinkxecai.mapper.CaseConditionMapper">
+
+    <insert id="insertExtraction" useGeneratedKeys="true" keyProperty="id,createdAt" keyColumn="id,created_at">
+        INSERT INTO condition_extraction (session_id, message_id, status)
+        VALUES (#{sessionId}, #{messageId}, #{status})
+    </insert>
+
+    <insert id="insertCondition" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO session_condition (extraction_id, position, field, kind, value, action, replaces)
+        VALUES (#{extractionId}, #{position}, #{field}, #{kind}, #{value}, #{action}, #{replaces})
+    </insert>
+
+    <select id="selectExtractionByMessageId" resultType="com.thinkxecai.model.entity.ConditionExtractionEntity">
+        SELECT id, session_id, message_id, status, created_at
+        FROM condition_extraction
+        WHERE message_id = #{messageId}
+    </select>
+
+    <!-- id breaks a tie in created_at, so the order is stable. -->
+    <select id="listExtractionsBySession" resultType="com.thinkxecai.model.entity.ConditionExtractionEntity">
+        SELECT id, session_id, message_id, status, created_at
+        FROM condition_extraction
+        WHERE session_id = #{sessionId}
+        ORDER BY created_at, id
+    </select>
+
+    <select id="listConditionsBySession" resultType="com.thinkxecai.model.entity.SessionConditionEntity">
+        SELECT c.id, c.extraction_id, c.position, c.field, c.kind, c.value, c.action, c.replaces
+        FROM session_condition c
+        JOIN condition_extraction e ON e.id = c.extraction_id
+        WHERE e.session_id = #{sessionId}
+        ORDER BY e.created_at, e.id, c.position
+    </select>
+
+</mapper>

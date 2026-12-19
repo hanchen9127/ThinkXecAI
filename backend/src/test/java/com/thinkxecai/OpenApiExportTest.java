@@ -54,6 +54,7 @@ class OpenApiExportTest {
             Map.entry("/api/tool-packs", List.of("get")),
             Map.entry("/api/rag-modes", List.of("get")),
             Map.entry("/api/retrieval-log/session/{sessionId}", List.of("get")),
+            Map.entry("/api/case-conditions/session/{sessionId}", List.of("get")),
             Map.entry("/api/benchmark/import", List.of("get", "post")),
             Map.entry("/api/benchmark/import/{importId}", List.of("get")),
             Map.entry("/api/eval/runs", List.of("get", "post")),
@@ -111,7 +112,9 @@ class OpenApiExportTest {
         // the null belongs to the field, not to the shared type it refers to
         JsonNode metadata = schema("ChatMessageMetadata");
         assertThat(names(metadata.get("type"))).containsExactly("object");
-        assertThat(names(metadata.get("properties"))).containsExactlyInAnyOrder("toolCalls", "toolResponse", "usage");
+        assertThat(names(metadata.get("properties"))).containsExactlyInAnyOrder("toolCalls", "toolResponse", "usage",
+                "askUser");
+        assertThat(names(schema("AskUserMetadata").get("required"))).containsExactlyInAnyOrder("missingFields", "question");
         assertThat(names(schema("TokenUsage").get("required"))).containsExactlyInAnyOrder("promptTokens", "completionTokens", "totalTokens");
 
         assertThat(names(schema("ChatOptions").get("required"))).containsExactlyInAnyOrder("temperature", "topP", "messageLength");
@@ -148,6 +151,17 @@ class OpenApiExportTest {
         // A section a knowledge tool read has no provenance; the field is nullable as the metadata is.
         assertThat(chunk.at("/properties/provenance").toString().replace("ProvenanceVO", "X"))
                 .isEqualTo(chunk.at("/properties/metadata").toString().replace("DocumentMetadataVO", "X"));
+        // Case conditions (ADR 096): every field present; only a correction's old value can be null.
+        JsonNode entry = schema("CaseConditionEntryVO");
+        assertThat(names(entry.get("required"))).containsExactlyInAnyOrder("messageId", "failed", "changes",
+                "conditions");
+        JsonNode change = schema("ConditionChangeVO");
+        assertThat(names(change.get("required"))).containsExactlyInAnyOrder("field", "kind", "value", "action",
+                "replaces");
+        assertThat(names(change.at("/properties/kind/enum"))).containsExactly("SCOPE", "ID", "VALUE");
+        assertThat(names(change.at("/properties/action/enum"))).containsExactly("SET", "CLEAR");
+        assertThat(names(change.at("/properties/replaces/type"))).containsExactly("string", "null");
+        assertThat(names(schema("ConditionValueVO").get("required"))).containsExactlyInAnyOrder("field", "values");
         JsonNode documentMetadata = schema("DocumentMetadataVO");
         assertThat(names(documentMetadata.get("required"))).containsExactlyInAnyOrder("docType", "effectiveFrom",
                 "effectiveTo", "apiVersions", "errorCodes");

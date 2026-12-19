@@ -277,6 +277,16 @@ export function listRetrievalLog(sessionId: string) {
   )
 }
 
+/** What one user message gave as case conditions, and the conditions after it (ADR 096). */
+export type CaseConditionEntry = Schemas['CaseConditionEntryVO']
+
+/** A session's case conditions by user message read, oldest first; empty for a session never read. */
+export function listCaseConditions(sessionId: string) {
+  return http.get<ResponseData<'/api/case-conditions/session/{sessionId}', 'get'>>(
+    path`/case-conditions/session/${sessionId}`,
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Evaluation (ADR 076, 077, 079, 080)
 // ---------------------------------------------------------------------------

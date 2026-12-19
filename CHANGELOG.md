@@ -18,8 +18,9 @@ re-ranker, is tuned on the development split, is the default for new agents, and
 Naive on the test split. The chat shows how each retrieved section was found. A benchmark import also
 stores the release's business and runtime records, and the database tool reads only the sample tables. Data
 tool packs give an agent typed, read-only lookups of those records as they were at a given time, and the
-third RAG mode, Agentic, lets the model search, read and look records up itself within a limit per run. The
-decisions are ADR 068–095 in [docs/adr/](docs/adr/README.md).
+third RAG mode, Agentic, lets the model search, read and look records up itself within a limit per run. An
+Agentic chat keeps the case conditions the user gives, such as the account and environment, and a run can ask
+the user for what is missing. The decisions are ADR 068–096 in [docs/adr/](docs/adr/README.md).
 
 ### Database
 
@@ -54,6 +55,8 @@ decisions are ADR 068–095 in [docs/adr/](docs/adr/README.md).
 - `V16` adds each agent's data tool packs (`agent.allowed_tool_packs`); existing agents gain an empty list and
   keep their other settings.
 - `V17` lets the retrieval log hold `KNOWLEDGE_TOOL` rows; stored rows are kept.
+- `V18` adds the case conditions' change log (`condition_extraction`, `session_condition`, ADR 096); an existing
+  database gains it empty, keeping its chats.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -132,6 +135,19 @@ decisions are ADR 068–095 in [docs/adr/](docs/adr/README.md).
 - Each search and read an Agentic run makes is logged as a `KNOWLEDGE_TOOL` row with the sections it returned:
   a search with its query, filters and each section's provenance, a read with its arguments. Failed and refused
   calls, and document lists, are not logged.
+- Case conditions (ADR 096): an Agentic chat keeps the facts a user gives that scope its lookups. The fields are
+  each data tool pack's scope fields and id kinds (the payment platform pack has `accountId`, `environment` and
+  9 kinds of id), plus `asOf` and `apiVersion` for every Agentic agent. Before each Agentic run, one call with the
+  agent's model and no tools reads the new message and returns its values as JSON; values are checked (a known
+  field, at most 200 characters with no control character, an allowed value, an ISO-8601 time, at most 20 ids of
+  a kind) and merged by rule: a new value is a correction, a changed account or environment clears the ids the
+  message did not repeat, and ids add up. Each change is stored with the message that caused it, and deleting a
+  message undoes what it gave. A failed reading is stored as failed with no changes, and the run goes on with the
+  conditions so far. `GET /api/case-conditions/session/{sessionId}` lists a chat's readings,
+  oldest first, each with its changes and the conditions after it.
+- The run's system message lists the current conditions after the time line, marks a correction and the ids it
+  cleared, and after a changed scope tells the model to query again. Agentic's rules of evidence say to ask the
+  user with `ask_user` instead of guessing, and not to use a cleared id.
 - Retrieval strategies and RAG modes are two registries of named components checked at startup, so a
   new way of retrieving is one new component (PR #24, ADR 070).
 - Naive mode: before an agent's first step, its question is searched in all of its knowledge bases at
@@ -260,6 +276,12 @@ decisions are ADR 068–095 in [docs/adr/](docs/adr/README.md).
 - An Agentic search or read reads "10 sections" in the trace, or "Truncated: 30 sections" for a document cut at
   the cap, and Show opens its sections in the same table and side panel; a read has an Order column and no stage
   columns. An Agentic question has no sections line, and its folded line starts with the steps.
+- An Agentic question's band shows the conditions its run started with on one quiet line: "Conditions:", each
+  field and its values, a corrected value followed by "(corrected from …)" and a cleared id struck through. A
+  message that could not be read shows "Conditions so far:" with "(not read from this message)" in danger ink.
+  The chat loads the conditions with its messages and again when an Agentic run's first message arrives.
+- A question to the user is the run's reply: an indigo rule labelled "Question for you", with the missing fields
+  as tokens. The `ask_user` call that asked is not a step; a failed one is.
 
 ### Agent runs
 
@@ -284,6 +306,11 @@ decisions are ADR 068–095 in [docs/adr/](docs/adr/README.md).
   last model call, and every one after the tool calls are used, is offered no tools and told to answer from what
   it has found; a run whose last reply still asks for tools ends with "The agent used its 12 model calls without
   finishing the request." Naive and Hybrid runs are unchanged.
+- An Agentic run can call `ask_user` with the missing fields and a question (ADR 096). It counts as a tool call;
+  after the reply's other calls have run, the run ends with the outcome `ASKED_USER`, and the question is saved
+  as the run's reply with `metadata.askUser` `{ missingFields, question }`. The user's answer is an ordinary
+  message that starts the next run. A call without missing fields is refused as wrong arguments, and the run goes
+  on. The reading of the case conditions before a run is not one of its 12 model calls.
 
 ### Agents
 
@@ -337,7 +364,7 @@ decisions are ADR 068–095 in [docs/adr/](docs/adr/README.md).
 
 ### Quality
 
-- 1542 backend tests and 492 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1606 backend tests and 505 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

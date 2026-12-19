@@ -28,16 +28,20 @@ import java.util.stream.Stream;
  * Every {@link DataToolPack} bean under its name (ADR 083, 094). Startup stops, naming the cause, when a pack or tool
  * name is not lower case with digits and underscores, a label, group or description is blank, two packs share a
  * name, two tools share a name, a tool takes the name of another tool (stored or called), or a tool declares
- * {@code asOf} itself. Each tool's callback is built once here: it holds no state of a run.
+ * {@code asOf} itself. It also stops when a condition field (ADR 096) is not lower camel case, has no kind or
+ * description, is {@code asOf} or {@code apiVersion}, is declared twice by one pack, or is declared by two packs with a
+ * different kind or allowed values. Each tool's callback is built once here: it holds no state of a run.
  */
 @Slf4j
 @Component
 public class DataToolPackRegistry {
 
     private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]*");
+    private static final Pattern FIELD_NAME = Pattern.compile("[a-z][a-zA-Z0-9]*");
 
     private final Map<String, DataToolPack> packs;
     private final Map<String, List<ToolCallback>> callbacks;
+    private final Map<String, List<ConditionField>> conditionFields;
 
     /** Every pack bean; there may be none. */
     @Autowired
@@ -73,6 +77,7 @@ public class DataToolPackRegistry {
                 }
             }
         }
+        conditionFieldProblems(packs, problems);
         duplicates(packs.stream().map(DataToolPack::name)).forEach(name -> problems.add("duplicate pack name: " + name));
         duplicates(packs.stream().flatMap(pack -> pack.tools().stream()).map(DataTool::name))
                 .forEach(name -> problems.add("duplicate tool name: " + name));
@@ -88,6 +93,8 @@ public class DataToolPackRegistry {
                     .toList());
         }
         this.callbacks = Collections.unmodifiableMap(built);
+        this.conditionFields = this.packs.values().stream().collect(Collectors.toUnmodifiableMap(DataToolPack::name,
+                pack -> List.copyOf(pack.conditionFields())));
     }
 
     /** Sorted; the names an agent may list in {@code allowedToolPacks}. */
@@ -122,6 +129,57 @@ public class DataToolPackRegistry {
             log.warn("Skipping allowedToolPacks entries that are not packs: {}", LogText.safe(unknown));
         }
         return List.copyOf(selected);
+    }
+
+    /**
+     * The condition fields of every pack named, in the list's order, each field once (packs that share a field agree
+     * on it, checked at startup). A name no pack has is skipped, as in {@link #callbacksFor}.
+     */
+    public List<ConditionField> conditionFieldsFor(List<String> packNames) {
+        if (packNames == null || packNames.isEmpty()) {
+            return List.of();
+        }
+        Map<String, ConditionField> fields = new LinkedHashMap<>();
+        for (String name : new LinkedHashSet<>(packNames.stream().filter(Objects::nonNull).toList())) {
+            for (ConditionField field : conditionFields.getOrDefault(name, List.of())) {
+                fields.putIfAbsent(field.name(), field);
+            }
+        }
+        return List.copyOf(fields.values());
+    }
+
+    private static void conditionFieldProblems(List<DataToolPack> packs, List<String> problems) {
+        Map<String, ConditionField> first = new TreeMap<>();
+        Map<String, String> firstPack = new TreeMap<>();
+        for (DataToolPack pack : packs) {
+            Set<String> own = new TreeSet<>();
+            for (ConditionField field : pack.conditionFields()) {
+                String name = field.name();
+                if (name == null || !FIELD_NAME.matcher(name).matches()) {
+                    problems.add(pack.name() + " has a condition field not lower camel case: " + name);
+                    continue;
+                }
+                if (ConditionField.AS_OF.equals(name) || ConditionField.API_VERSION.equals(name)) {
+                    problems.add(pack.name() + " declares the condition field " + name + ", which every agent has");
+                    continue;
+                }
+                if (field.kind() == null || isBlank(field.description())) {
+                    problems.add(pack.name() + "'s condition field " + name + " has no kind or description");
+                    continue;
+                }
+                if (!own.add(name)) {
+                    problems.add(pack.name() + " declares the condition field " + name + " twice");
+                    continue;
+                }
+                ConditionField earlier = first.putIfAbsent(name, field);
+                if (earlier == null) {
+                    firstPack.put(name, pack.name());
+                } else if (earlier.kind() != field.kind() || !earlier.allowedValues().equals(field.allowedValues())) {
+                    problems.add("condition field " + name + " differs between packs " + firstPack.get(name)
+                            + " and " + pack.name());
+                }
+            }
+        }
     }
 
     private static Set<String> duplicates(Stream<String> names) {

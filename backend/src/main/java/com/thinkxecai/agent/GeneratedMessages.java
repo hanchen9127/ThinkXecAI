@@ -1,5 +1,6 @@
 package com.thinkxecai.agent;
 
+import com.thinkxecai.model.AskUserMetadata;
 import com.thinkxecai.model.ChatMessageMetadata;
 import com.thinkxecai.model.ChatMessageRole;
 import com.thinkxecai.model.TokenUsage;
@@ -68,6 +69,16 @@ public final class GeneratedMessages {
                     .build());
         }
         return rows;
+    }
+
+    /** The question {@code ask_user} asked, as the run's reply, with what is missing in its metadata (ADR 096 §7). */
+    public static ChatMessageDTO question(AskUserTool.Question question) {
+        return ChatMessageDTO.builder()
+                .role(ChatMessageRole.ASSISTANT)
+                .content(question.question())
+                .metadata(new ChatMessageMetadata(null, null, null,
+                        new AskUserMetadata(question.missingFields(), question.question())))
+                .build();
     }
 
     /** A plain assistant message telling the user why a run stopped (ADR 043). */

@@ -229,6 +229,86 @@ describe('the retrieval log', () => {
   })
 })
 
+describe('the case conditions', () => {
+  const read = {
+    messageId: 'm1',
+    failed: false,
+    changes: [],
+    conditions: [{ field: 'environment', values: ['sandbox'] }],
+  }
+  const agentic = { 'GET /agents': () => [{ ...storeAnalyst, ragMode: 'AGENTIC' }] }
+  const conditionLoads = (api: { calls: ApiCall[] }) =>
+    api.calls.filter((c) => c.path === '/case-conditions/session/s1').length
+
+  // Scenario: A live run's conditions appear
+  it("loads the conditions again when an Agentic run's message arrives, until its question has them", async () => {
+    let entries: object[] = []
+    const { api } = backend({ ...agentic, 'GET /case-conditions/session/s1': () => entries })
+    const source = await openChat()
+    await waitFor(() => expect(conditionLoads(api)).toBe(1))
+
+    entries = [read]
+    source.emit('message', generated(answer))
+
+    expect(await screen.findByText(/^Conditions:/)).toHaveTextContent(
+      'Conditions: environment sandbox',
+    )
+    expect(conditionLoads(api)).toBe(2)
+    source.emit('message', generated(message('m3', 'assistant', 'Restocked weekly.', 3)))
+    expect(await screen.findByText('Restocked weekly.')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(conditionLoads(api)).toBe(2)
+  })
+
+  it('does not load the conditions again for an agent that is not Agentic', async () => {
+    const { api } = backend({ 'GET /case-conditions/session/s1': () => [] })
+    const source = await openChat()
+    await waitFor(() => expect(conditionLoads(api)).toBe(1))
+
+    source.emit('message', generated(answer))
+
+    expect(await screen.findByText('One phone is out of stock.')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(conditionLoads(api)).toBe(1)
+  })
+
+  // Scenario: The conditions cannot be loaded (they are loaded again on the next occasion)
+  it('loads the conditions again after a failed load, on the next message', async () => {
+    let fail = true
+    const { api } = backend({
+      ...agentic,
+      'GET /case-conditions/session/s1': () => {
+        if (fail) throw { code: 500, message: 'Internal server error' }
+        return [read]
+      },
+    })
+    const source = await openChat()
+    await waitFor(() => expect(conditionLoads(api)).toBe(1))
+
+    fail = false
+    source.emit('message', generated(answer))
+
+    expect(await screen.findByText(/^Conditions:/)).toHaveTextContent(
+      'Conditions: environment sandbox',
+    )
+  })
+
+  it('loads the conditions again on init, with the history', async () => {
+    let entries: object[] = []
+    const { api } = backend({ 'GET /case-conditions/session/s1': () => entries })
+    const source = await openChat()
+    await waitFor(() => expect(conditionLoads(api)).toBe(1))
+
+    entries = [read]
+    source.emit('init', 'connected')
+
+    expect(await screen.findByText(/^Conditions:/)).toHaveTextContent(
+      'Conditions: environment sandbox',
+    )
+    expect(conditionLoads(api)).toBe(2)
+  })
+})
+
 describe('the chat open in another tab', () => {
   it('closes without reconnecting and offers to take the chat back', async () => {
     const { api } = backend()

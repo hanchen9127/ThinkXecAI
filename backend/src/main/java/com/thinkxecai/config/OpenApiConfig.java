@@ -32,7 +32,8 @@ import java.util.Set;
 public class OpenApiConfig {
 
     /** Nested response types whose fields are always present; ChatMessageMetadata is not (it omits nulls). */
-    static final Set<String> ALWAYS_COMPLETE = Set.of("ChatOptions", "ToolCallMetadata", "ToolResponseMetadata", "TokenUsage");
+    static final Set<String> ALWAYS_COMPLETE = Set.of("ChatOptions", "ToolCallMetadata", "ToolResponseMetadata", "TokenUsage",
+            "AskUserMetadata");
 
     @Bean
     public OpenApiCustomizer responseFieldsAreRequired() {
