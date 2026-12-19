@@ -1,4 +1,5 @@
 import type {
+  CaseConditionEntry,
   ChatMessage,
   RetrievalLogEntry,
   ToolCallMetadata,
@@ -78,6 +79,8 @@ export type HistoryItem =
  */
 /** The tool that ends a run when called in a reply with text (ADR 045). */
 const TERMINATE = 'terminate'
+/** The tool an Agentic run asks the user with (ADR 096): its question is the run's reply. */
+export const ASK_USER = 'ask_user'
 
 /** A reply with text that called `terminate`: the run ends with it, and its text is the answer. */
 export function endsRun(reply: ChatMessage | undefined) {
@@ -128,8 +131,13 @@ export function groupHistory(messages: ChatMessage[]): HistoryItem[] {
     const at = time(message)
     const toolCalls = message.metadata?.toolCalls ?? []
     const last = endsRun(message)
-    // `terminate` only closes the run; any other tool called with it is still a step.
-    const calls = last ? toolCalls.filter((call) => call.name !== TERMINATE) : toolCalls
+    // `terminate` only closes the run; any other tool called with it is still a step. An `ask_user` that
+    // succeeded is not a step either: its question follows as the run's reply (ADR 096).
+    const calls = toolCalls.filter(
+      (call) =>
+        !(last && call.name === TERMINATE) &&
+        !(call.name === ASK_USER && results.has(call.id) && results.get(call.id)?.failure === null),
+    )
     if (calls.length > 0) {
       run.steps.push({
         id: message.id,
@@ -323,4 +331,11 @@ export function retrievalLine(
   if (entry.chunks.length === 0) return `No matching sections in ${joinNames(kbNames(entry.kbIds))}`
   const sources = [...new Set(entry.chunks.map((chunk) => chunk.kbName))]
   return `With ${countLabel(entry.chunks.length, 'section', 'sections')} from ${joinNames(sources)}`
+}
+
+/** Each user message's case-condition entry by its id (ADR 096). */
+export function conditionsByQuestion(
+  entries: CaseConditionEntry[],
+): Map<string, CaseConditionEntry> {
+  return new Map(entries.map((entry) => [entry.messageId, entry]))
 }

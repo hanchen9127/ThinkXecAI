@@ -11,6 +11,8 @@ import { useChatStream } from '../../hooks/useChatStream'
 import { useFollowLatest } from '../../hooks/useFollowLatest'
 import { useKnowledgeBaseNames } from '../../hooks/useKnowledgeBaseNames'
 import { useRetrievalLog } from '../../hooks/useRetrievalLog'
+import { useCaseConditions } from '../../hooks/useCaseConditions'
+import CaseConditionsLine from '../chat/CaseConditionsLine'
 import { newestMessage, useWorking } from '../../hooks/useWorking'
 import { COLUMN, ITEM_HEADER } from '../../layout/column'
 import BackToList from '../BackToList'
@@ -24,6 +26,7 @@ import {
   retrievalLine,
   knowledgeRowsByToolMessage,
   retrievalsByQuestion,
+  conditionsByQuestion,
   retryQuestion,
   titleFrom,
 } from '../chat/messages'
@@ -180,6 +183,9 @@ function Chat({ sessionId }: { sessionId: string }) {
   // Before the list first arrives every id would read "Unknown knowledge base": a line naming the
   // knowledge bases searched waits for it.
   const { names: kbNames, pending: kbsPending } = useKnowledgeBaseNames()
+  // The case conditions each Agentic question's run started with (ADR 096), loaded with the history.
+  const conditions = useCaseConditions(sessionId)
+  const conditionsOf = useMemo(() => conditionsByQuestion(conditions.entries), [conditions.entries])
   const newest = useMemo(() => newestMessage(messages), [messages])
   // The newest message when a stop found no run (a backend restart ended it): nothing will follow.
   const [abandoned, setAbandoned] = useState<string>()
@@ -199,6 +205,7 @@ function Chat({ sessionId }: { sessionId: string }) {
       onInit: () => {
         reload()
         retrievals.reload()
+        conditions.reload()
       },
       onMessage: (message) => {
         receive(message)
@@ -209,6 +216,9 @@ function Chat({ sessionId }: { sessionId: string }) {
         const question = messages.findLast((m) => m.role === 'user')
         const kbs = agents.agents.find((a) => a.id === session?.agentId)?.allowedKbs
         if (question && !byQuestion.has(question.id) && kbs?.length !== 0) retrievals.reload()
+        // An Agentic run's conditions are stored before its first message: load them until its question has them.
+        const agentic = agents.agents.find((a) => a.id === session?.agentId)?.ragMode === 'AGENTIC'
+        if (question && agentic && !conditionsOf.has(question.id)) conditions.reload()
       },
       onGone: () => {
         chatSessions.reload()
@@ -346,6 +356,7 @@ function Chat({ sessionId }: { sessionId: string }) {
         {history.map((item, i) => {
           if (item.kind === 'user') {
             const retrieval = byQuestion.get(item.message.id)
+            const read = conditionsOf.get(item.message.id)
             // The user's message as a prompt line on a band, not a bubble (ADR 059); no border, so
             // the answer, not the question, is the strongest text of an exchange (critique of 2026-11-08).
             // What its retrieval returned is a line on the band, not a step on the rail (ADR 074).
@@ -365,6 +376,7 @@ function Chat({ sessionId }: { sessionId: string }) {
                 {retrieval && (retrieval.chunks.length > 0 || !kbsPending) && (
                   <RetrievedSections entry={retrieval} line={retrievalLine(retrieval, kbNames)} />
                 )}
+                {read && <CaseConditionsLine entry={read} />}
               </div>
             )
           }
