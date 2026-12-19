@@ -2,6 +2,7 @@ package com.thinkxecai.service;
 
 import com.thinkxecai.agent.AgentRunScheduler;
 import com.thinkxecai.exception.BizException;
+import com.thinkxecai.mapper.ChatMessageMapper;
 import com.thinkxecai.model.request.CreateChatMessageRequest;
 import com.thinkxecai.model.request.CreateChatSessionRequest;
 import com.thinkxecai.model.request.CreateDocumentRequest;
@@ -63,6 +64,9 @@ class ConcurrentWritesTest extends ServiceTestSupport {
 
     @Autowired
     private DocumentFacadeService documentService;
+
+    @Autowired
+    private ChatMessageMapper chatMessageMapper;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -142,6 +146,21 @@ class ConcurrentWritesTest extends ServiceTestSupport {
 
         assertCode(second, 400);
         assertThat(allowedKbs(agent)).isEqualTo("[]");
+    }
+
+    @Test
+    void aMessageBeingReadForItsConditionsCannotBeDeletedMeanwhile() throws Exception {
+        UUID session = insertChatSession(insertMarkedAgent(), MARKER);
+        UUID message = jdbcTemplate.queryForObject(
+                "INSERT INTO chat_message (session_id, role, content) VALUES (?, 'user', 'Hello') RETURNING id",
+                UUID.class, session);
+
+        Throwable second = race(
+                () -> assertThat(chatMessageMapper.lockById(message)).isEqualTo(message),
+                () -> chatMessageMapper.deleteById(message));
+
+        assertThat(second).isNull();
+        assertThat(countRows("chat_message", "id = ?", message)).isZero();
     }
 
     @Test

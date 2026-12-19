@@ -46,7 +46,8 @@ calls have run (ADR 045).
    and whether the reading succeeded. `session_condition` holds that reading's changes in order, one row per value
    set or cleared: the field, its kind, the value, set or cleared, and the value a correction replaced. The current
    conditions are the rows replayed in order. Deleting the session deletes them; deleting a user message deletes its
-   reading, so what that message gave is undone, as if it had never been sent, and an id it cleared comes back.
+   reading, so what that message gave is undone and an id it cleared comes back. A value a later message only
+   repeated goes too, since a repeat stores nothing, and a later correction still names the value it replaced.
 5. **Stated at the start of each run.** The system message lists the current conditions and marks what this message
    corrected or cleared. After a scope change it tells the model to query again under the new conditions and not to
    use the cleared ids.
