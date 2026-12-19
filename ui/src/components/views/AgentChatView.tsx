@@ -22,6 +22,7 @@ import {
   chatTitle,
   groupHistory,
   retrievalLine,
+  knowledgeRowsByToolMessage,
   retrievalsByQuestion,
   retryQuestion,
   titleFrom,
@@ -172,6 +173,10 @@ function Chat({ sessionId }: { sessionId: string }) {
   // What each question's retrieval returned (ADR 074), loaded with the history.
   const retrievals = useRetrievalLog(sessionId)
   const byQuestion = useMemo(() => retrievalsByQuestion(retrievals.entries), [retrievals.entries])
+  const knowledgeRows = useMemo(
+    () => knowledgeRowsByToolMessage(retrievals.entries),
+    [retrievals.entries],
+  )
   // Before the list first arrives every id would read "Unknown knowledge base": a line naming the
   // knowledge bases searched waits for it.
   const { names: kbNames, pending: kbsPending } = useKnowledgeBaseNames()
@@ -379,6 +384,7 @@ function Chat({ sessionId }: { sessionId: string }) {
                   : undefined
               }
               sections={sections}
+              knowledgeRows={knowledgeRows}
             />
           )
         })}

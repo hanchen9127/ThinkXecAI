@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { type Route, deferred, fakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
 import { RAG_MODES } from '../test/ragModes'
+import { TOOL_PACKS } from '../test/toolPacks'
 import { TOOLS } from '../test/tools'
 
 const storeAnalyst = {
@@ -13,6 +14,7 @@ const storeAnalyst = {
   model: 'deepseek-chat',
   ragMode: 'NAIVE',
   allowedTools: ['dataBaseTool', 'emailTool'],
+  allowedToolPacks: [],
   allowedKbs: ['k1'],
   chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
   systemPrompt: 'You are a careful analyst.\nPrefer data over guesses.',
@@ -34,6 +36,7 @@ function backend(
   agents: object[] = [storeAnalyst, tripPlanner],
   tools: Route = TOOLS,
   ragModes: Route = RAG_MODES,
+  toolPacks: Route = TOOL_PACKS,
 ) {
   return fakeApi({
     'GET /agents': agents,
@@ -41,6 +44,7 @@ function backend(
     'GET /chat-sessions': [],
     'GET /tools': tools,
     'GET /rag-modes': ragModes,
+    'GET /tool-packs': toolPacks,
   })
 }
 
@@ -241,6 +245,9 @@ describe('agent profile', () => {
     const setup = await screen.findByRole('region', { name: 'Setup' })
     expect(within(setup).getByText('Knowledge bases').nextElementSibling).toHaveTextContent('None')
     expect(within(setup).getByText('Instructions').nextElementSibling).toHaveTextContent('None')
+    expect(within(setup).getByText('Data tool packs').nextElementSibling).toHaveTextContent(
+      /^None$/,
+    )
     expect(within(setup).getByText('Tools').nextElementSibling).toHaveTextContent(
       /^Sample cityDateSample weather$/,
     )
@@ -276,6 +283,63 @@ describe('agent profile', () => {
     await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
     const setup = screen.getByRole('region', { name: 'Setup' })
     expect(await within(setup).findByText('Sample city')).toBeInTheDocument()
+  })
+
+  // Scenarios: An Agentic agent's profile; Opening a pack's tools
+  it("shows an Agentic agent's pack with its count, which opens its tools by group", async () => {
+    backend([{ ...storeAnalyst, ragMode: 'AGENTIC', allowedToolPacks: ['payment_platform'] }])
+    renderApp('/agent/a1')
+
+    const setup = await screen.findByRole('region', { name: 'Setup' })
+    const row = within(setup).getByText('Data tool packs').nextElementSibling as HTMLElement
+    expect(await within(row).findByText('Payment platform')).toBeInTheDocument()
+    expect(row).not.toHaveTextContent('Not used')
+    const count = within(row).getByRole('button', { name: '20 tools' })
+    expect(count).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(count)
+
+    const tools = within(row).getByLabelText('Payment platform tools')
+    expect(count).toHaveAttribute('aria-expanded', 'true')
+    expect(tools).toHaveTextContent(
+      'query_accounts' +
+        TOOL_PACKS[0].tools
+          .slice(0, 5)
+          .map((tool) => tool.name)
+          .join(', '),
+    )
+    expect(
+      within(tools as HTMLElement)
+        .getAllByRole('term')
+        .map((term) => term.textContent),
+    ).toEqual(['query_accounts', 'query_payments', 'query_webhooks', 'get_runtime_state'])
+    await userEvent.click(count)
+    expect(count).toHaveAttribute('aria-expanded', 'false')
+    expect(within(row).queryAllByRole('term')).toHaveLength(0)
+  })
+
+  it('says a pack is not used in a mode that offers none', async () => {
+    backend([{ ...storeAnalyst, ragMode: 'HYBRID', allowedToolPacks: ['payment_platform'] }])
+    renderApp('/agent/a1')
+
+    const setup = await screen.findByRole('region', { name: 'Setup' })
+    const row = within(setup).getByText('Data tool packs').nextElementSibling as HTMLElement
+    expect(await within(row).findByText('Payment platform')).toBeInTheDocument()
+    expect(within(row).getByText('Not used in Hybrid')).toBeInTheDocument()
+  })
+
+  it('shows the stored pack names until the packs load', async () => {
+    backend(
+      [{ ...storeAnalyst, ragMode: 'AGENTIC', allowedToolPacks: ['payment_platform'] }],
+      TOOLS,
+      RAG_MODES,
+      () => new Promise(() => {}),
+    )
+    renderApp('/agent/a1')
+
+    const setup = await screen.findByRole('region', { name: 'Setup' })
+    const row = within(setup).getByText('Data tool packs').nextElementSibling as HTMLElement
+    expect(within(row).getByText('payment_platform')).toBeInTheDocument()
+    expect(within(row).queryByRole('button')).toBeNull()
   })
 
   it('starts a chat with this agent chosen', async () => {

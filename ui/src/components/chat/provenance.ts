@@ -4,10 +4,11 @@ import type { RetrievedChunk } from '../../api/api'
  * Which stages a retrieval went through, read from its sections: the log names none (ADR 091). A section a knowledge
  * tool read has no provenance and shows no stage.
  */
-export type Stages = { fused: boolean; reranked: boolean }
+export type Stages = { searched: boolean; fused: boolean; reranked: boolean }
 
 export function stagesOf(chunks: RetrievedChunk[]): Stages {
   return {
+    searched: chunks.some(({ provenance }) => provenance !== null),
     fused: chunks.some(({ provenance }) => provenance !== null && provenance.fusedScore !== null),
     reranked: chunks.some(
       ({ provenance }) => provenance !== null && provenance.rerankScore !== null,

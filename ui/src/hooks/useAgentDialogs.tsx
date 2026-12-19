@@ -38,8 +38,8 @@ export function useAgentDialogs(): {
     dialogs = (
       <AgentFormModal
         onClose={close}
-        onSave={async (draft) => {
-          const agent = await create(toCreateRequest(draft))
+        onSave={async (draft, packsKnown) => {
+          const agent = await create(toCreateRequest(draft, packsKnown))
           close()
           navigate(path`/agent/${agent.id}`)
         }}

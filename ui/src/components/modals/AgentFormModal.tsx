@@ -1,11 +1,12 @@
 import { Alert, Input, Modal, Select, Slider } from 'antd'
 import { type ReactNode, useState } from 'react'
-import { AGENT_MODELS, type Agent } from '../../api/api'
+import { AGENT_MODELS, type Agent, type ToolVO } from '../../api/api'
 import { useKnowledgeBases } from '../../hooks/useKnowledgeBases'
 import { useRagModes } from '../../hooks/useRagModes'
+import { useToolPacks } from '../../hooks/useToolPacks'
 import { useTools } from '../../hooks/useTools'
 import { cx } from '../../utils/cx'
-import { errorMessage } from '../../utils/text'
+import { countLabel, errorMessage } from '../../utils/text'
 import LoadError from '../LoadError'
 import Tag from '../Tag'
 import {
@@ -28,7 +29,8 @@ type SectionId = (typeof SECTIONS)[number]['id']
 
 /**
  * Creates an agent, or edits `agent` (V2 A4 B: a wide dialog with sections). `onSave` gets the
- * whole draft and throws the backend's error to show; the dialog stays open until it succeeds.
+ * whole draft, and whether the data tool packs loaded, and throws the backend's error to show; the
+ * dialog stays open until it succeeds.
  */
 export default function AgentFormModal({
   agent,
@@ -36,7 +38,7 @@ export default function AgentFormModal({
   onClose,
 }: {
   agent?: Agent
-  onSave: (draft: AgentDraft) => Promise<void>
+  onSave: (draft: AgentDraft, packsKnown: boolean) => Promise<void>
   onClose: () => void
 }) {
   const [draft, setDraft] = useState<AgentDraft>(() => (agent ? draftFrom(agent) : emptyDraft()))
@@ -48,6 +50,7 @@ export default function AgentFormModal({
   // A new agent shows the backend's default as chosen until another is picked (ADR 071).
   const { defaultMode } = useRagModes()
   const ragMode = draft.ragMode || defaultMode?.name || ''
+  const packs = useToolPacks()
 
   async function save() {
     const found = validate(draft)
@@ -59,7 +62,7 @@ export default function AgentFormModal({
     setSaving(true)
     setSaveError(undefined)
     try {
-      await onSave({ ...draft, ragMode })
+      await onSave({ ...draft, ragMode }, packs.known)
     } catch (error) {
       setSaveError(error)
     } finally {
@@ -110,7 +113,9 @@ export default function AgentFormModal({
           )}
           {section === 'basics' && <Basics draft={draft} errors={errors} change={change} />}
           {section === 'model' && <ModelSection draft={draft} change={change} />}
-          {section === 'tools' && <ToolsSection draft={draft} change={change} />}
+          {section === 'tools' && (
+            <ToolsSection draft={{ ...draft, ragMode }} change={change} packs={packs} />
+          )}
           {section === 'knowledge' && (
             <KnowledgeSection draft={{ ...draft, ragMode }} change={change} />
           )}
@@ -216,9 +221,28 @@ function ModelSection({ draft, change }: SectionProps) {
   )
 }
 
-function ToolsSection({ draft, change }: SectionProps) {
+function ToolsSection({
+  draft,
+  change,
+  packs,
+}: SectionProps & { packs: ReturnType<typeof useToolPacks> }) {
   const { tools, error } = useTools()
   const fixed = tools.filter((tool) => tool.type === 'FIXED').map((tool) => tool.label)
+  return (
+    <>
+      <OptionalToolsField draft={draft} change={change} tools={tools} fixed={fixed} error={error} />
+      <ToolPacksField draft={draft} change={change} packs={packs} />
+    </>
+  )
+}
+
+function OptionalToolsField({
+  draft,
+  change,
+  tools,
+  fixed,
+  error,
+}: SectionProps & { tools: ToolVO[]; fixed: string[]; error: unknown }) {
   return (
     <Field
       id="agent-tools"
@@ -255,6 +279,94 @@ function ToolsSection({ draft, change }: SectionProps) {
         )}
       />
     </Field>
+  )
+}
+
+/**
+ * One checkbox card per data tool pack the backend lists, in its order, like the RAG mode cards (ADR 095, D10).
+ * A mode that offers no packs keeps them editable and says they are not used. While the packs load or after they
+ * failed, the stored ones stay chosen and are shown by name.
+ */
+function ToolPacksField({
+  draft,
+  change,
+  packs,
+}: SectionProps & { packs: ReturnType<typeof useToolPacks> }) {
+  const mode = useRagModes().find(draft.ragMode)
+  const chosen = new Set(draft.allowedToolPacks)
+  const toggle = (name: string) =>
+    change({
+      allowedToolPacks: chosen.has(name)
+        ? draft.allowedToolPacks.filter((pack) => pack !== name)
+        : [...draft.allowedToolPacks, name],
+    })
+  return (
+    <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+      <legend className="mb-1 p-0 text-xs font-semibold text-muted">Data tool packs</legend>
+      {packs.error !== undefined ? (
+        <>
+          <LoadError what="the tool packs" error={packs.error} onRetry={packs.reload} />
+          <StoredPacks names={draft.allowedToolPacks} />
+        </>
+      ) : !packs.known ? (
+        <>
+          <span className="text-sm text-muted">Loading tool packs…</span>
+          <StoredPacks names={draft.allowedToolPacks} />
+        </>
+      ) : packs.packs.length === 0 ? (
+        <span className="text-sm text-muted">No data tool packs are available.</span>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          {packs.packs.map((pack) => (
+            <label
+              key={pack.name}
+              className={cx(
+                'flex cursor-pointer items-start gap-2.5 rounded-ui border bg-surface px-3 py-2',
+                'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink',
+                chosen.has(pack.name)
+                  ? 'border-ink ring-1 ring-ink'
+                  : 'border-line hover:border-field',
+              )}
+            >
+              <input
+                type="checkbox"
+                checked={chosen.has(pack.name)}
+                onChange={() => toggle(pack.name)}
+                className="mt-0.75 shrink-0 accent-ink"
+              />
+              <span className="flex min-w-0 flex-col">
+                <span className="font-semibold text-ink">
+                  {pack.label}{' '}
+                  <span className="text-xs font-normal text-muted">
+                    {countLabel(pack.tools.length, 'tool', 'tools')}
+                  </span>
+                </span>
+                <span className="text-xs text-muted">{pack.description}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
+      {mode && !mode.offersDataToolPacks && (
+        <span className="text-xs text-muted">
+          Not used in {mode.label}: only Agentic offers data tool packs.
+        </span>
+      )}
+    </fieldset>
+  )
+}
+
+/** The packs an agent stores, by name, while the packs are not known. */
+function StoredPacks({ names }: { names: string[] }) {
+  if (names.length === 0) return null
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {names.map((name) => (
+        <Tag key={name} kind="tool">
+          {name}
+        </Tag>
+      ))}
+    </span>
   )
 }
 

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { type ApiCall, deferred, fakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
 import { NAIVE, RAG_MODES } from '../test/ragModes'
+import { TOOL_PACKS } from '../test/toolPacks'
 import { TOOLS } from '../test/tools'
 
 const storeAnalyst = {
@@ -13,6 +14,7 @@ const storeAnalyst = {
   model: 'deepseek-chat',
   ragMode: 'NAIVE',
   allowedTools: [],
+  allowedToolPacks: [],
   allowedKbs: [],
   chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
   systemPrompt: null,
@@ -28,6 +30,7 @@ function backend(extra: Record<string, (call: ApiCall) => unknown> = {}) {
     'GET /chat-sessions': [],
     'GET /tools': TOOLS,
     'GET /rag-modes': RAG_MODES,
+    'GET /tool-packs': TOOL_PACKS,
     'GET /chat-sessions/agent/a1': [{ id: 's1' }, { id: 's2' }],
     'POST /agents': ({ body }) => {
       const created = { ...storeAnalyst, ...(body as object), id: 'a2' }
@@ -136,6 +139,7 @@ describe('creating an agent', () => {
       model: 'deepseek-chat',
       ragMode: 'HYBRID',
       allowedTools: [],
+      allowedToolPacks: [],
       allowedKbs: [],
       chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
     })
@@ -193,6 +197,116 @@ describe('creating an agent', () => {
 
     await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
     expect(sent(api, 'POST')[0].body).toMatchObject({ allowedTools: ['emailTool'] })
+  })
+})
+
+describe('choosing data tool packs', () => {
+  async function openTools(
+    path = '/agent',
+    open = () => screen.findByRole('button', { name: 'New agent' }),
+  ) {
+    renderApp(path)
+    await userEvent.click(await open())
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tools' }))
+    return dialog
+  }
+
+  // Scenario: Choosing a pack
+  it('offers each pack as a card with its count and description, and sends the one chosen', async () => {
+    const api = backend()
+    const dialog = await openTools()
+
+    const pack = await within(dialog).findByRole('checkbox', { name: /^Payment platform/ })
+    expect(pack).not.toBeChecked()
+    expect(within(dialog).getByText('20 tools')).toBeInTheDocument()
+    expect(within(dialog).getByText(TOOL_PACKS[0].description)).toBeInTheDocument()
+    await userEvent.click(pack)
+    expect(pack).toBeChecked()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Basics' }))
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Payments')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create agent' }))
+
+    await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
+    expect(sent(api, 'POST')[0].body).toMatchObject({ allowedToolPacks: ['payment_platform'] })
+  })
+
+  // Scenario: An unchanged pack list is not sent
+  it('sends no packs in an edit that did not change them', async () => {
+    const api = backend({
+      'GET /agents': () => [{ ...storeAnalyst, allowedToolPacks: ['payment_platform'] }],
+    })
+    renderApp('/agent/a1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Store analyst' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tools' }))
+    expect(await within(dialog).findByRole('checkbox', { name: /^Payment platform/ })).toBeChecked()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Basics' }))
+    await userEvent.type(within(dialog).getByLabelText('Name'), ' 2')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(sent(api, 'PATCH')).toHaveLength(1))
+    expect(sent(api, 'PATCH')[0].body).toEqual({ name: 'Store analyst 2' })
+  })
+
+  it('says the packs are loading', async () => {
+    backend({ 'GET /tool-packs': () => new Promise(() => {}) })
+    const dialog = await openTools()
+
+    expect(within(dialog).getByText('Loading tool packs…')).toBeInTheDocument()
+  })
+
+  // Scenario: The packs failed to load
+  it('says the packs failed to load, keeps the stored ones by name, and sends none on create', async () => {
+    const api = backend({
+      'GET /tool-packs': () => {
+        throw { code: 500, message: 'Database unavailable' }
+      },
+    })
+    const dialog = await openTools()
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      /^Couldn't load the tool packs\. The server ran into a problem/,
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Basics' }))
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Payments')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create agent' }))
+
+    await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
+    expect(sent(api, 'POST')[0].body).not.toHaveProperty('allowedToolPacks')
+  })
+
+  it("shows a stored pack by name while the packs can't be loaded", async () => {
+    backend({
+      'GET /agents': () => [{ ...storeAnalyst, allowedToolPacks: ['payment_platform'] }],
+      'GET /tool-packs': () => {
+        throw { code: 500, message: 'Database unavailable' }
+      },
+    })
+    const dialog = await openTools('/agent/a1', () => screen.findByRole('button', { name: 'Edit' }))
+
+    await within(dialog).findByRole('alert')
+    expect(within(dialog).getByText('payment_platform')).toBeInTheDocument()
+  })
+
+  // Scenarios: A Hybrid agent with a pack; Switching to Agentic
+  it('says a pack is not used outside Agentic, keeps it chosen, and drops the note for Agentic', async () => {
+    backend({
+      'GET /agents': () => [
+        { ...storeAnalyst, ragMode: 'HYBRID', allowedToolPacks: ['payment_platform'] },
+      ],
+    })
+    const dialog = await openTools('/agent/a1', () => screen.findByRole('button', { name: 'Edit' }))
+
+    expect(await within(dialog).findByRole('checkbox', { name: /^Payment platform/ })).toBeChecked()
+    const note = 'Not used in Hybrid: only Agentic offers data tool packs.'
+    expect(within(dialog).getByText(note)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Knowledge' }))
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Agentic/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tools' }))
+
+    expect(within(dialog).getByRole('checkbox', { name: /^Payment platform/ })).toBeChecked()
+    expect(within(dialog).queryByText(/^Not used in/)).toBeNull()
   })
 })
 

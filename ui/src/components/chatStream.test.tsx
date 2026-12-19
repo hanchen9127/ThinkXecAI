@@ -13,6 +13,7 @@ const storeAnalyst = {
   description: null,
   model: 'deepseek-chat',
   allowedTools: [],
+  allowedToolPacks: [],
   allowedKbs: [],
   chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
   systemPrompt: null,

@@ -104,15 +104,35 @@ describe('groupHistory', () => {
         id: step1.id,
         think: 'I will look it up.',
         thinkMs: 1000,
-        calls: [{ call: call('c1', 'dataBaseTool'), result: '"| sku |"', ms: 1000, failure: null }],
+        calls: [
+          {
+            call: call('c1', 'dataBaseTool'),
+            result: '"| sku |"',
+            ms: 1000,
+            failure: null,
+            toolMessageId: result1.id,
+          },
+        ],
       },
       {
         id: step2.id,
         think: null,
         thinkMs: 1000,
         calls: [
-          { call: call('c2', 'knowledgeSearch'), result: undefined, ms: undefined, failure: null },
-          { call: call('c3', 'dateTool'), result: '"2026-11-02"', ms: 1000, failure: null },
+          {
+            call: call('c2', 'knowledgeSearch'),
+            result: undefined,
+            ms: undefined,
+            failure: null,
+            toolMessageId: undefined,
+          },
+          {
+            call: call('c3', 'dateTool'),
+            result: '"2026-11-02"',
+            ms: 1000,
+            failure: null,
+            toolMessageId: result3.id,
+          },
         ],
       },
     ])

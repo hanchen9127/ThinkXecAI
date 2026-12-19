@@ -46,9 +46,18 @@ describe('toCreateRequest', () => {
       description: undefined,
       systemPrompt: undefined,
       allowedTools: [],
+      allowedToolPacks: [],
       allowedKbs: [],
       chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
     })
+  })
+
+  // Scenario: The packs failed to load (the form offers none, so none is sent)
+  it('leaves the packs out while they are not known', () => {
+    const draft = { ...emptyDraft(), name: 'Trip planner', allowedToolPacks: ['payment_platform'] }
+
+    expect(toCreateRequest(draft).allowedToolPacks).toEqual(['payment_platform'])
+    expect(JSON.stringify(toCreateRequest(draft, false))).not.toContain('allowedToolPacks')
   })
 
   // Scenario: The modes failed to load (the form has no mode to show, so none is sent)

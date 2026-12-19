@@ -50,6 +50,8 @@ export type ChatOptionsInput = Schemas['ChatOptionsInput']
 export type ChatMessageRole = Schemas['ChatMessageVO']['role']
 
 export type ToolVO = Schemas['ToolVO']
+/** A set of data tools an agent can allow as one, with its tools by group (ADR 094). */
+export type ToolPack = Schemas['ToolPackVO']
 export type ToolType = ToolVO['type']
 
 /** A RAG mode an agent may store, with its label, description, and the default mark (ADR 071). */
@@ -241,6 +243,11 @@ export function deleteDocument(documentId: string, options?: { keepalive?: boole
 /** Every tool people are shown, fixed and optional, with its label (ADR 065). */
 export function listTools() {
   return http.get<ResponseData<'/api/tools', 'get'>>('/tools')
+}
+
+/** The data tool packs, in the order the form offers them (ADR 094). */
+export function listToolPacks() {
+  return http.get<ResponseData<'/api/tool-packs', 'get'>>('/tool-packs')
 }
 
 // ---------------------------------------------------------------------------

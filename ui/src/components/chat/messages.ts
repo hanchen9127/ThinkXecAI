@@ -19,6 +19,8 @@ export interface ToolCall {
   result: string | undefined
   ms: number | undefined
   failure: ToolFailure
+  /** The tool message that holds the result, which a log row names (ADR 095). */
+  toolMessageId?: string
 }
 
 /** A failure kind as the trace says it, before the result's own text (ADR 059, amended 2026-11-08). */
@@ -89,7 +91,10 @@ export function groupHistory(messages: ChatMessage[]): HistoryItem[] {
     (a, b) => parseApiTimestamp(a.createdAt).getTime() - parseApiTimestamp(b.createdAt).getTime(),
   )
   const time = (message: ChatMessage) => parseApiTimestamp(message.createdAt).getTime()
-  const results = new Map<string, { data: string; at: number; failure: ToolFailure }>()
+  const results = new Map<
+    string,
+    { data: string; at: number; failure: ToolFailure; messageId: string }
+  >()
   for (const message of ordered) {
     const response = message.role === 'tool' ? message.metadata?.toolResponse : undefined
     // Tool messages saved before ADR 064 have no failure: they read as successes.
@@ -98,6 +103,7 @@ export function groupHistory(messages: ChatMessage[]): HistoryItem[] {
         data: response.responseData,
         at: time(message),
         failure: response.failure ?? null,
+        messageId: message.id,
       })
     }
   }
@@ -136,6 +142,7 @@ export function groupHistory(messages: ChatMessage[]): HistoryItem[] {
             result: result?.data,
             ms: result && result.at - at,
             failure: result?.failure ?? null,
+            toolMessageId: result?.messageId,
           }
         }),
       })
@@ -276,14 +283,31 @@ export function joinNames(names: string[]): string {
 }
 
 /**
- * Each question's fixed retrieval by the user message it was made for (ADR 074). Data-tool calls are
- * logged for the same question (ADR 094); they are not its sections, so they are left out.
+ * Each question's fixed retrieval by the user message it was made for (ADR 074). Data-tool and knowledge-tool
+ * calls are logged for the same question (ADR 094, 095); they are not its sections, so they are left out, and an
+ * Agentic question, which has no fixed retrieval, has none.
  */
 export function retrievalsByQuestion(entries: RetrievalLogEntry[]): Map<string, RetrievalLogEntry> {
   return new Map(
     entries
       .filter((entry) => entry.kind === 'RETRIEVAL')
       .map((entry) => [entry.triggerMessageId, entry]),
+  )
+}
+
+/**
+ * The knowledge tool calls' rows by the tool message each one's result is in (ADR 095): a search or read that
+ * returned. A call without a row (failed, refused, or a document list) shows its result as any tool call does.
+ */
+export function knowledgeRowsByToolMessage(
+  entries: RetrievalLogEntry[],
+): Map<string, RetrievalLogEntry> {
+  return new Map(
+    entries.flatMap((entry) =>
+      entry.kind === 'KNOWLEDGE_TOOL' && entry.toolMessageId !== null
+        ? [[entry.toolMessageId, entry] as const]
+        : [],
+    ),
   )
 }
 
