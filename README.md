@@ -27,7 +27,9 @@ progress ([status](#project-status)).
   component, not a rewrite. Naive and Hybrid (vector and BM25 search, joined by reciprocal rank fusion
   and a re-ranker, ADR 087, 090) search once with the question. In Agentic the model searches, reads neighbouring
   sections or whole documents, and uses the data tools as it needs, within 12 model calls and 30 tool calls a run;
-  a repeated call is refused, and the last call answers with what was found (ADR 095). Markdown uploads
+  a repeated call is refused, and the last call answers with what was found (ADR 095). An Agentic chat keeps the
+  case conditions the user gives, such as the account, environment and ids, read from each message and corrected
+  by rule, and a run asks the user for what is missing instead of guessing (ADR 096). Markdown uploads
   are split into sections by heading, embedded with a local `bge-m3` model in pgvector, and their YAML front
   matter becomes metadata that retrieval can filter on. A setting chooses
   what is embedded for each section: its title, its title and text, or its heading path and text, the
@@ -53,7 +55,8 @@ progress ([status](#project-status)).
   refused by a rule, or a tool error, and a result cut at its cap is marked truncated.
 - **Live trace UI.** A React chat view shows each run as a trace of its steps and tool results as they
   arrive over SSE, with a timer, a Stop button, Try again, and the sections each answer was based on; an
-  Agentic search or read opens the sections it returned.
+  Agentic search or read opens the sections it returned, an Agentic question shows the case conditions its run
+  started with, and a question to the user shows as the run's reply.
 - **Engineered to last.** Schema changes are Flyway migrations, the frontend's API types are generated
   from OpenAPI and checked in CI, over 1,500 automated tests run on every pull request, and each decision is
   recorded as an [ADR](docs/adr/README.md).
@@ -198,6 +201,7 @@ ThinkXecAI/
 │       │   │   ├── memory/      Chat memory window sent to the model
 │       │   │   ├── model/       Chat client registry (DeepSeek, Qwen, Gemini)
 │       │   │   └── tool/        Fixed and optional tools (database, email, date, ...)
+│       │   ├── conditions/      Case conditions: the fields, the reading of each message, the merge rules
 │       │   ├── rag/
 │       │   │   ├── mode/        RAG modes and their registry (Naive, Hybrid, Agentic)
 │       │   │   ├── retrieval/   Retrieval strategies and their stages: search, fusion, re-ranker

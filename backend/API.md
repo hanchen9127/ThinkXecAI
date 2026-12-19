@@ -78,6 +78,8 @@ DELETE /chat-messages/{chatMessageId}
   a data tool list at 50 records (the 50 newest), a document read at 30 sections, or a document list at 50
   documents. The call worked. In Agentic, a repeated call and a call past the run's tool limit are `REFUSED`
   (ADR 095).
+- An Agentic run that asked the user (ADR 096) ends with an assistant message whose `content` is the question and
+  whose `metadata.askUser` is `{ missingFields, question }`. The user's answer is an ordinary `POST /chat-messages`.
 - An assistant message from a model call carries `metadata.usage`
   `{ promptTokens, completionTokens, totalTokens }` when the provider reported it; a usage of all zeros
   counts as not reported. The numbers are the provider's own: Qwen counts its thinking inside
@@ -206,6 +208,30 @@ A run makes at most 12 model calls and 30 tool calls, set in `thinkxecai.rag.age
 earlier one with the same arguments is refused. The last model call, and every call once the tool calls are used,
 is offered no tools and asked to answer from what it has. A run whose last reply still asks for tools ends with
 the notice "The agent used its 12 model calls without finishing the request."
+
+An Agentic run also has `ask_user`, with `missingFields` (1–20 names, such as `environment`, or other facts such
+as a symptom) and `question` (at most 1,000 characters). It counts as a tool call; after the reply's other calls
+have run, the run ends with its question as the reply (see Chat messages). Before each Agentic run, one model call
+that is not among the 12 reads the case conditions from the new message (see Case conditions).
+
+## Case conditions
+
+```
+GET    /case-conditions/session/{sessionId}
+```
+
+Lists what each user message of an Agentic chat gave as case conditions (ADR 096), oldest first; empty for a chat
+never read, and `404` for an unknown session. Each entry has:
+
+- `messageId`: the user message read; `failed`: true when the reading failed, which stores no changes;
+- `changes`: what the message changed, each `{ field, kind, value, action, replaces }`, where `kind` is `SCOPE`
+  (such as `accountId` or `environment`), `ID` (a kind of id, such as `paymentId`) or `VALUE` (`asOf`,
+  `apiVersion`), `action` is `SET` or `CLEAR`, and `replaces` is the value a `SET` corrected, or null;
+- `conditions`: the conditions after the message, each `{ field, values }`, a scope field or value with one
+  value and an id kind with its ids.
+
+The fields are the agent's data tool packs' scope fields and id kinds, plus `asOf` and `apiVersion`. A new value
+corrects the old one; a changed scope field clears the ids the same message did not repeat.
 
 ## Retrieval log
 
