@@ -143,8 +143,11 @@ public class AgentRuntimeFactory {
         if (ragMode.offersDataToolPacks()) {
             callbacks.addAll(dataToolPacks.callbacksFor(agent.getAllowedToolPacks()));
         }
+        // A mode with limits (Agentic) gets a budget, asked before every call (ADR 095); it sits inside the recording,
+        // so a refused call is stored as REFUSED like any other failure.
+        RunBudget budget = ragMode.limits().map(RunBudget::new).orElse(null);
         // Each call records why it failed, if it did, to be stored with its result (ADR 064).
-        ToolOutcomes outcomes = new ToolOutcomes(callbacks);
+        ToolOutcomes outcomes = new ToolOutcomes(budget == null ? callbacks : budget.guard(callbacks));
         // The agent's sampling options as the run starts, sent with every model call of the run (ADR 076).
         double temperature = agent.getChatOptions().getTemperature();
         double topP = agent.getChatOptions().getTopP();
@@ -174,7 +177,7 @@ public class AgentRuntimeFactory {
                 messageLength);
 
         return new AgentRuntime(agentId, sessionId, chatClient, memory, options, answerOnlyOptions, toolCallingManager, outcomes,
-                generatedMessageService, publisher, fixedRetrieval, retrievalLog, ragMode.name());
+                generatedMessageService, publisher, fixedRetrieval, retrievalLog, ragMode.name(), budget);
     }
 
     /**

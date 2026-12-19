@@ -19,7 +19,7 @@ public class RagModeFacadeServiceImpl implements RagModeFacadeService {
     public List<RagModeVO> listRagModes() {
         return ragModes.list().stream()
                 .map(mode -> new RagModeVO(mode.name(), mode.label(), mode.description(),
-                        mode.name().equals(catalog.defaultMode())))
+                        mode.name().equals(catalog.defaultMode()), mode.offersDataToolPacks()))
                 .toList();
     }
 

@@ -31,10 +31,12 @@ public class AgentRunner {
     public void run(UUID agentId, UUID sessionId, UUID messageId, BooleanSupplier stopRequested) {
         log.info("Agent {} runs for session {}", agentId, sessionId);
         try {
-            AgentRuntime.Outcome outcome = agentRuntimeFactory.create(agentId, sessionId, messageId).run(stopRequested);
+            AgentRuntime runtime = agentRuntimeFactory.create(agentId, sessionId, messageId);
+            AgentRuntime.Outcome outcome = runtime.run(stopRequested);
             log.info("Agent {} in session {} ended: {}", agentId, sessionId, outcome);
             switch (outcome) {
                 case MAX_STEPS -> notify(sessionId, AgentNotices.MAX_STEPS);
+                case MODEL_CALLS -> notify(sessionId, AgentNotices.modelCalls(runtime.maxModelCalls()));
                 case STOPPED -> notify(sessionId, AgentNotices.STOPPED);
                 case ANSWERED, TERMINATED -> {
                 }

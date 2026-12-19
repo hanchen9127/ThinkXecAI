@@ -1036,6 +1036,7 @@ export interface components {
             isDefault: boolean;
             label: string;
             name: string;
+            offersDataToolPacks: boolean;
         };
         RankedSectionVO: {
             chunk: components["schemas"]["ChunkRefVO"];

@@ -127,8 +127,10 @@ class OpenApiExportTest {
         assertThat(agent.at("/properties/ragMode/type").asText()).isEqualTo("string");
         assertThat(agent.at("/properties/ragMode/enum").isMissingNode()).isTrue();
         JsonNode ragMode = schema("RagModeVO");
-        assertThat(names(ragMode.get("required"))).containsExactlyInAnyOrder("name", "label", "description", "isDefault");
+        assertThat(names(ragMode.get("required"))).containsExactlyInAnyOrder("name", "label", "description", "isDefault",
+                "offersDataToolPacks");
         assertThat(ragMode.at("/properties/isDefault/type").asText()).isEqualTo("boolean");
+        assertThat(ragMode.at("/properties/offersDataToolPacks/type").asText()).isEqualTo("boolean");
 
         // The retrieval log (ADR 074): every field present; only the data-tool fields, the strategy, and the
         // stages a strategy may not run can be null.

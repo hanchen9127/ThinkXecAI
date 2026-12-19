@@ -36,12 +36,24 @@ class AgentFacadeServiceTest extends ServiceTestSupport {
         assertThat(created.getRagMode()).isEqualTo("HYBRID");
     }
 
+    // Scenario: An Agentic agent
+    @Test
+    void anAgenticAgentIsStored() {
+        CreateAgentRequest create = createRequest("Investigator");
+        create.setRagMode("AGENTIC");
+
+        UUID id = UUID.fromString(service.createAgent(create).getId());
+
+        assertThat(jdbcTemplate.queryForObject("SELECT rag_mode FROM agent WHERE id = ?", String.class, id))
+                .isEqualTo("AGENTIC");
+    }
+
     // Scenario: An unregistered or misspelt mode is refused
     @Test
     void anUnregisteredOrMisspeltModeIsRefusedAndWritesNothing() {
         UUID id = UUID.fromString(service.createAgent(createRequest("Research")).getId());
 
-        for (String mode : List.of("AGENTIC", "naive", "")) {
+        for (String mode : List.of("SEMANTIC", "agentic", "")) {
             CreateAgentRequest create = createRequest("Rejected");
             create.setRagMode(mode);
             UpdateAgentRequest update = new UpdateAgentRequest();
