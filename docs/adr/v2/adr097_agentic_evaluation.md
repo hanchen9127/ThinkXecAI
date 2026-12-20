@@ -42,7 +42,7 @@ the agent needs come in later messages from a simulated user, which comes with a
    to read their trace, and are deleted with the run.
 3. **What a case is scored on.** From its session's `retrieval_log` rows and model replies once its run ended:
    - **Sections:** the sections the knowledge tools returned, in the order first seen, each once. They are stored as
-     an ordinary `eval_result` row with the strategy `AGENTIC`, scored at k 3, 5 and 10 like a retrieval ranking, so
+     an ordinary `eval_result` row with the strategy `agentic`, scored at k 3, 5 and 10 like a retrieval ranking, so
      the existing report and per-case results read it unchanged. Recall and precision over all of them are stored
      with the rest.
    - **Records:** the record ids the data tools returned, each once, against the case's expected records: recall
