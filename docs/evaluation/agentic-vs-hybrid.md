@@ -10,14 +10,16 @@ model, not what it made of it. The answers of all three modes are measured in Ph
 
 - **Agentic's first 10 sections hold less of the evidence than Hybrid's:** 0.403 of it on average against 0.530, 0.127
   less (95% interval 0.069 to 0.186). All four metrics are lower. Against Naive no difference is shown over all questions.
+- **The gap comes from the agent's wording of the search.** Its first 10 sections always come from its first search,
+  which is Hybrid's search with a question the agent reworded.
 - **By the end of a run it has found most of the evidence:** 0.812 of it (0.774 to 0.847), among 53 sections on average.
   This cannot be compared with Hybrid's 0.530, which is over 10 sections; Hybrid was not measured with as many.
-- **Single-turn questions lose the most.** Recall is clearly lower for simple retrieval and multi-document questions
+- **Single-turn questions lose the most recall.** Recall is clearly lower for simple retrieval and multi-document questions
   than Hybrid's. For multi-hop, temporal, tool-use and multi-source questions no difference in recall is shown.
 - **Most multi-turn cases ended with a question.** 131 of 144 asked the user, which nothing answers here. No record of an
   account was looked up in any case, so this run does not test the tools that do that.
 - **It also asked in 22 of the 96 single-turn cases,** which have no further message to give.
-- **Cost:** 51,271 tokens, 5.5 model calls and 9.0 tool calls a case on average. No case was cut off by a limit.
+- **Cost:** 51,378 tokens, 5.5 model calls and 9.0 tool calls a case on average. No case was cut off by a limit.
 
 ## Setup
 
@@ -27,19 +29,24 @@ model, not what it made of it. The answers of all three modes are measured in Ph
   the question as written and call no chat model; their figures come from the runs of 2026-12-17.
 - **Corpus, cases and scoring** are those of the earlier reports: 813 sections and 240 test cases, 96 single-turn and 144
   multi-turn. Agentic gets each case's opening message only. A case's date is the run's clock.
-- **Measured:** 238 cases. One has no expected section, and one failed because the model's reply broke off twice.
+- **Measured:** 238 cases. One has no expected section, and one failed because the model's reply broke off.
   The figures below for Hybrid and Naive are over the same 238, so they differ slightly from the earlier reports.
 - **One run.** Agentic does not give the same result twice. The intervals cover the choice of questions, not how much a
   repeated run would differ.
 - **An earlier run was stopped** after 120 of these cases because of its token use. The prompts were then shortened
-  ([ADR 098](../adr/v2/adr098_agentic_prompt_size.md)) and checked on the dev split. Its results are not used here.
+  ([ADR 098](../adr/v2/adr098_agentic_prompt_size.md)) and checked on the dev split. The changes were
+  chosen from the run's token use and from what filled its prompts, not from its recall or precision. Its results are
+  not used here.
 
 ## How to read the ranking
 
 The terms are explained in the [Hybrid report](hybrid-vs-naive.md#terms). One thing differs: Hybrid ranks its sections by
-relevance, while Agentic's are ranked **in the order the agent first retrieved them**, over all its searches and reads. Its
-first 10 are therefore mostly what its first searches returned, and evidence found by a later search counts only in
-[Evidence by the end of a run](#evidence-by-the-end-of-a-run).
+relevance, while Agentic's are ranked **in the order the agent first retrieved them**, over all its searches and reads.
+
+One search returns 10 sections, and every case began with one. So the figures at k 3, 5 and 10 are those of **the agent's
+first search**, and evidence found later counts only in [Evidence by the end of a run](#evidence-by-the-end-of-a-run).
+That first search ran Hybrid's pipeline over the same five knowledge bases, in all but one case without a filter. What
+differs from Hybrid is the search text: the agent reworded the question in every case.
 
 ## Overall
 
@@ -67,11 +74,28 @@ first 10 are therefore mostly what its first searches returned, and evidence fou
 | Hybrid | 0.5303 | 0.1008 | 0.4257 | 0.3883 |
 | Agentic | 0.4029 | 0.0794 | 0.2883 | 0.2783 |
 
+### Recall at k = 10 by question type
+
+| Questions | Measured | Naive | Hybrid | Agentic |
+|---|---|---|---|---|
+| All | 238 | 0.384 | 0.530 | 0.403 |
+| Simple retrieval | 55 | 0.600 | 0.709 | 0.455 |
+| Multi-document | 40 | 0.512 | 0.562 | 0.375 |
+| Multi-hop | 48 | 0.312 | 0.490 | 0.427 |
+| Temporal / versioned | 20 | 0.280 | 0.429 | 0.355 |
+| Tool-use diagnostic | 20 | 0.229 | 0.450 | 0.352 |
+| Multi-source | 55 | 0.233 | 0.430 | 0.387 |
+| Single-turn | 95 | 0.563 | 0.647 | 0.421 |
+| Multi-turn | 143 | 0.266 | 0.453 | 0.391 |
+
 ## Differences at k = 10
 
 Each figure is the mean difference per question, Agentic minus the other mode, so a plus means that Agentic is better. Its
 95% interval is in brackets (10,000 resamples of the questions). **Bold** marks an interval that does not include 0. Where
 it does, no difference is shown: that is not proof that there is none.
+
+Two question types have only 20 cases, so results by type are indications only. An interval that ends close to 0, such as
+the MRR of multi-hop questions against Hybrid, could include it with another resampling.
 
 ### Agentic against Hybrid
 
@@ -129,10 +153,13 @@ Business and runtime records, in the cases that expect any. All of them are mult
 
 The records are low by the design of this run. A tool that looks up an account's records is offered only once the user's
 messages give the account and the environment, and no opening message led to such a lookup. The only data tool called was
-the service status, which needs neither: 100 calls in 88 cases. So these figures show that no account was guessed, and say
-nothing about how well the agent uses records once it has the facts.
+the service status, which needs neither: 100 calls in 88 cases. So these figures follow from that rule. They do not show
+whether the agent would guess an account, nor how well it uses records once it has the facts.
 
 ## How the runs ended
+
+"Answered" includes one run that the agent ended itself after answering, which the application counts as `TERMINATED`. "Cut
+off by a limit" is its `MODEL_CALLS` and `MAX_STEPS`.
 
 | Questions | Cases | Answered | Asked the user | Cut off by a limit | Failed |
 |---|---|---|---|---|---|
@@ -148,24 +175,24 @@ nothing about how well the agent uses records once it has the facts.
 
 ## Cost
 
-Means per case. The largest prompt is the most one model call was sent.
+Means per case, without the failed one. The largest prompt is the most one model call was sent.
 
 | Questions | Model calls | Tool calls | Largest prompt, tokens | Total tokens | Tool results, characters |
 |---|---|---|---|---|---|
-| All | 5.5 | 9.0 | 13,586 | 51,271 | 24,038 |
+| All | 5.5 | 9.0 | 13,602 | 51,378 | 24,047 |
 | Simple retrieval | 4.3 | 6.4 | 11,083 | 35,670 | 18,579 |
 | Multi-document | 5.7 | 8.8 | 13,994 | 55,063 | 25,025 |
 | Multi-hop | 5.6 | 9.3 | 13,478 | 50,404 | 23,587 |
 | Temporal / versioned | 6.5 | 11.6 | 16,451 | 69,571 | 30,614 |
 | Tool-use diagnostic | 5.9 | 10.3 | 14,565 | 56,113 | 25,832 |
-| Multi-source | 5.8 | 10.3 | 14,518 | 56,640 | 26,188 |
+| Multi-source | 5.9 | 10.3 | 14,604 | 57,205 | 26,270 |
 | Single-turn | 4.9 | 7.4 | 12,296 | 43,751 | 21,265 |
-| Multi-turn | 5.8 | 10.2 | 14,447 | 56,284 | 25,886 |
+| Multi-turn | 5.9 | 10.2 | 14,479 | 56,499 | 25,915 |
 
-- **In total:** 12.3 million tokens in 33 minutes, one case at a time. The call that reads a case's conditions
-  before each run is not counted. Naive and Hybrid use no chat model tokens for retrieval.
-- **Limits:** two cases used all 12 model calls, and both still answered. The most tool calls in a case were 22 of 30, and
-  the largest prompt was 29,136 tokens.
+- **In total:** 12.3 million tokens in 33 minutes, one case at a time, the failed case included. The
+  call that reads a case's conditions before each run is not counted. Naive and Hybrid use no chat model tokens for retrieval.
+- **Limits:** two cases used all 12 model calls. The last call is made without tools, so both answered from what they had
+  found by then. The most tool calls in a case were 22 of 30, and the largest prompt was 29,136 tokens.
 
 ## What this does not show
 

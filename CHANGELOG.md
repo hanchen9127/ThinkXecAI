@@ -265,8 +265,9 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
   section and every record the tools returned.
 - The Agentic results on the test split are recorded in
   [docs/evaluation/agentic-vs-hybrid.md](docs/evaluation/agentic-vs-hybrid.md): evidence, outcomes and cost. Its first 10
-  sections hold 0.403 of a question's evidence on average, against Hybrid's 0.530; everything it retrieved in a case
-  holds 0.812. Whether the answers are right is not measured yet.
+  sections hold 0.403 of a question's evidence on average, against Hybrid's 0.530; everything it retrieved in a case,
+  53 sections on average, holds 0.812, which is not comparable with Hybrid's 10. Whether the answers
+  are right is not measured yet.
 - The sessions of an Agentic run are in no chat list, can be opened from a case's result, and refuse every change
   with `409`. While the run runs, so does changing or deleting its agent or a knowledge base the agent uses.
 - Reads for the screens (ADR 080): `GET /api/benchmark/import` lists the imports, latest first;
