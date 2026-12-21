@@ -275,7 +275,7 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
   its runs with a form to start one and its cases with filters and evidence; on a run's page, its
   progress with Stop, then the means by question type and each case's ranking, with only the misses on
   request. The pages are laid out for a wide screen only.
-- The form to start a run offers the two kinds, and for an Agentic run the agents it can use. An Agentic run's page
+- The form to start a run offers the two kinds, and for an Agentic run the agents in Agentic mode. An Agentic run's page
   names its agent, model, packs and limits, and adds one table by question type that switches between Outcomes, Cost
   and Evidence. An open case shows its figures above its ranking and records, and links to its trace, a read-only chat.
 
@@ -320,7 +320,8 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
   thinking in the total only. The chat does not show usage.
 - An Agentic run makes at most 12 model calls and 30 tool calls (ADR 095), set by
   `thinkxecai.rag.agentic.max-model-calls` and `max-tool-calls` and checked at startup. A call that repeats an
-  earlier one, after keys are sorted, null fields dropped and text trimmed, is refused and still counts. The
+  earlier one, after keys are sorted, null fields dropped and text trimmed, is refused and still counts; one
+  that ended in `TOOL_ERROR` may be made again, unless the tool cannot say whether its action happened. The
   last model call, and every one after the tool calls are used, is offered no tools and told to answer from what
   it has found; a run whose last reply still asks for tools ends with "The agent used its 12 model calls without
   finishing the request." Naive and Hybrid runs are unchanged.
@@ -382,7 +383,7 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 
 ### Quality
 
-- 1643 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1648 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

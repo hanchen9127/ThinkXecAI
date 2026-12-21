@@ -82,8 +82,8 @@ DELETE /chat-messages/{chatMessageId}
 - A tool message's `metadata.toolResponse.failure` is `null` on success, or `UNKNOWN_TOOL`,
   `INVALID_ARGUMENTS`, `REFUSED`, `TOOL_ERROR`, or `TRUNCATED`. `TRUNCATED` marks a call whose result was cut:
   a data tool list at 50 records (the 50 newest), a document read at 30 sections, or a document list at 50
-  documents. The call worked. In Agentic, a repeated call and a call past the run's tool limit are `REFUSED`
-  (ADR 095).
+  documents. The call worked. In Agentic, a repeated call and a call past the run's tool limit are `REFUSED`;
+  a call that ended in `TOOL_ERROR` may be repeated (ADR 095).
 - An Agentic run that asked the user (ADR 096) ends with an assistant message whose `content` is the question and
   whose `metadata.askUser` is `{ missingFields, question }`. The user's answer is an ordinary `POST /chat-messages`.
 - An assistant message from a model call carries `metadata.usage`
@@ -212,7 +212,8 @@ four tools, as often as it needs, and uses the agent's data tool packs:
 - `listDocuments`: documents by name, at most 50, each with its section count and front matter.
 
 A run makes at most 12 model calls and 30 tool calls, set in `thinkxecai.rag.agentic.*`. A call that repeats an
-earlier one with the same arguments is refused. The last model call, and every call once the tool calls are used,
+earlier one with the same arguments is refused, unless the earlier one ended in `TOOL_ERROR`; an email that may
+have been sent is never sent again. The last model call, and every call once the tool calls are used,
 is offered no tools and asked to answer from what it has. A run whose last reply still asks for tools ends with
 the notice "The agent used its 12 model calls without finishing the request."
 

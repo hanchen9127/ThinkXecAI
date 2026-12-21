@@ -150,6 +150,23 @@ class AgenticRunTest extends ServiceTestSupport {
         assertThat(retrievalLog.listBySession(session)).hasSize(2);
     }
 
+    // Scenario: A call that broke is made again
+    @Test
+    void aSearchThatBrokeIsMadeAgainWithTheSameArguments() {
+        when(embeddingModel.embed(anyString())).thenThrow(new IllegalStateException("no answer"))
+                .thenReturn(unitVector(0f));
+        model.thenCall("", call("c1", KnowledgeTools.SEARCH, "{\"query\": \"retry schedule\"}"))
+                .thenCall("", call("c2", KnowledgeTools.SEARCH, "{\"query\": \"retry schedule\"}"))
+                .thenCall("", call("c3", KnowledgeTools.SEARCH, "{\"query\": \"retry schedule\"}"))
+                .thenReply("Answer");
+
+        runner.run(agent, session, ask(), () -> false);
+
+        assertThat(toolMessages()).extracting(tool -> tool.get("failure"))
+                .containsExactly("TOOL_ERROR", null, "REFUSED");
+        verify(embeddingModel, times(2)).embed(anyString());
+    }
+
     // Scenario: An Agentic agent answers a question that needs documents and records (roadmap step 13)
     @Test
     void itSearchesReadsLooksUpARecordAndAnswersWithEveryCallInTheLog() {

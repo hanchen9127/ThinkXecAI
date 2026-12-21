@@ -208,7 +208,8 @@ class GmailSenderTest {
         Instant start = Instant.now();
 
         assertThatThrownBy(() -> sender.send(new InternetAddress("alice@example.com"), "S", "B"))
-                .hasMessage("Not sent: Google did not issue an access token within 2 seconds.");
+                .hasMessage("Not sent: Google did not issue an access token within 2 seconds.")
+                .isInstanceOfSatisfying(GmailSender.SendFailure.class, failure -> assertThat(failure.isMaybeSent()).isFalse());
         assertThat(Duration.between(start, Instant.now())).isLessThan(Duration.ofMillis(3_500));
         assertThat(requests).extracting(Recorded::path).containsExactly(TOKEN_PATH);
     }
@@ -227,7 +228,8 @@ class GmailSenderTest {
         Instant start = Instant.now();
 
         assertThatThrownBy(() -> sender.send(new InternetAddress("alice@example.com"), "S", "B"))
-                .hasMessage("Gmail did not answer within 2 seconds. The email may or may not have been sent; check before trying again.");
+                .hasMessage("Gmail did not answer within 2 seconds. The email may or may not have been sent; check before trying again.")
+                .isInstanceOfSatisfying(GmailSender.SendFailure.class, failure -> assertThat(failure.isMaybeSent()).isTrue());
         // About 2 s in total; two full seconds for the send on top of the token's 1.2 s would take 3.2 s.
         assertThat(Duration.between(start, Instant.now())).isLessThan(Duration.ofMillis(2_700));
     }

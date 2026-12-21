@@ -120,7 +120,7 @@ public class GmailSender {
         } catch (HttpTimeoutException e) {
             log.warn("Gmail send timed out after {}", timeout);
             throw new SendFailure("Gmail did not answer within " + timeout.toSeconds()
-                    + " seconds. The email may or may not have been sent; check before trying again.");
+                    + " seconds. The email may or may not have been sent; check before trying again.", true);
         } catch (IOException e) {
             log.warn("Gmail send failed: {}", e.toString());
             throw new SendFailure("Not sent: Gmail could not be reached.");
@@ -254,8 +254,20 @@ public class GmailSender {
 
     /** The email was not sent, or might not have been; the message is meant for the model. */
     public static class SendFailure extends RuntimeException {
+
+        private final boolean maybeSent;
+
         public SendFailure(String message) {
+            this(message, false);
+        }
+
+        public SendFailure(String message, boolean maybeSent) {
             super(message);
+            this.maybeSent = maybeSent;
+        }
+
+        public boolean isMaybeSent() {
+            return maybeSent;
         }
     }
 
