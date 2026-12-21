@@ -1,6 +1,6 @@
 # ADR 098: An Agentic run's tools send only what the model can use
 
-- **Status:** Accepted, 2026-12-21
+- **Status:** Accepted, 2026-12-21; measured the same day (see the end)
 
 ## Context
 
@@ -56,3 +56,28 @@ This amends ADR 094: its tools are no longer all offered on every call.
   another section.
 - Shorter definitions would save in every chat; they remain possible later.
 - Owner, 2026-12-21.
+
+## Measured, 2026-12-21
+
+The 60 dev cases were asked once each before and after the change, of the same agent on `deepseek-chat`. Differences are
+per case, with 95% bootstrap intervals.
+
+| Mean per case                     | Before | After  | Difference               |
+|-----------------------------------|--------|--------|--------------------------|
+| Total tokens                      | 93,134 | 57,731 | -38% (-47% to -27%)      |
+| First prompt, tokens              | 7,027  | 2,717  | -4,310                   |
+| Tool results, characters          | 37,014 | 26,284 | -29% (-40% to -18%)      |
+| Model calls                       | 5.7    | 5.9    | +0.2 (-0.3 to +0.7)      |
+| Tool calls                        | 9.8    | 9.7    | -0.1 (-1.2 to +0.9)      |
+| Recall over all sections returned | 0.872  | 0.867  | -0.006 (-0.053 to 0.036) |
+| Recall at 10                      | 0.443  | 0.399  | -0.044 (-0.111 to 0.017) |
+
+- **The saving:** 5.59 million tokens became 3.46 million. About 1.5 of the 2.1 million came from pack tools that waited:
+  none of these cases began with both the account and the environment. The shorter results gave the rest. A chat whose
+  account is known saves only the second part.
+- **Evidence:** no loss is shown, but one run of 60 cases cannot rule out a small one, up to about 5 points over all
+  sections and 11 at 10.
+- **References:** 2 of 500 searches and reads returned nothing but references, so the model seldom fetched only what it
+  already had.
+- **Behaviour:** the agent asked the user in 34 cases, 46 before, and answered in 26, 14 before. One case used all 12
+  model calls and still answered; none failed.
