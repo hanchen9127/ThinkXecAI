@@ -31,8 +31,8 @@ public class EvalRunController {
     private final EvalResultService evalResultService;
 
     /**
-     * Starts a retrieval-only evaluation run in the background (ADR 079). Answers at once with the run, RUNNING; read
-     * it with GET until it is COMPLETED, FAILED, or STOPPED.
+     * Starts an evaluation run in the background, of retrieval strategies (ADR 079) or of an Agentic agent (ADR 097).
+     * Answers at once with the run, RUNNING; read it with GET until it is COMPLETED, FAILED, or STOPPED.
      */
     @PostMapping
     public ApiResponse<EvalRunVO> startEvalRun(@Valid @RequestBody StartEvalRunRequest request) {

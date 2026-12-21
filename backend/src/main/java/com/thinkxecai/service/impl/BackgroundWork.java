@@ -4,6 +4,7 @@ import com.thinkxecai.exception.BizException;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -51,6 +52,17 @@ public class BackgroundWork {
         held = new Job(kind, id, stillRunning);
         stopRequested = false;
         return id;
+    }
+
+    /**
+     * Runs {@code action} while no job can start. When an evaluation run held here still runs, {@code check} is given
+     * its id first and may refuse the action.
+     */
+    synchronized <T> T whileNoJobStarts(Consumer<UUID> check, Supplier<T> action) {
+        if (held != null && held.kind() == Kind.RUN && held.stillRunning().test(held.id())) {
+            check.accept(held.id());
+        }
+        return action.get();
     }
 
     /** Asks the job to stop when it is the one held here; a job not held here is left as it is. */

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -146,6 +147,33 @@ class ChatSessionFacadeServiceTest extends ServiceTestSupport {
     @Test
     void stopOfUnknownIdIsNotFound() {
         assertNotFound(() -> service.stopChatSession(UUID.randomUUID()));
+    }
+
+    // Scenario: A case's session is hidden and read-only (the message part: ChatMessageFacadeServiceTest)
+    @Test
+    void aSessionOfAnEvaluationRunIsNotListedAndCannotBeChanged() {
+        UUID agent = insertAgent("Research");
+        UUID chat = insertChatSession(agent, "chat");
+        UUID session = insertEvaluationSession(agent, "Q-1");
+
+        assertThat(service.listChatSessionsByAgent(agent)).extracting(ChatSessionVO::getId)
+                .containsExactly(chat.toString());
+        assertThat(service.listChatSessions()).extracting(ChatSessionVO::getId)
+                .contains(chat.toString()).doesNotContain(session.toString());
+        assertThat(service.getChatSession(chat).getEvalRunId()).isNull();
+        ChatSessionVO before = service.getChatSession(session);
+        assertThat(before.getEvalRunId()).isEqualTo(jdbcTemplate.queryForObject(
+                "SELECT eval_run_id FROM chat_session WHERE id = ?", String.class, session));
+
+        for (Runnable write : List.<Runnable>of(() -> service.updateChatSession(session, updateRequest("renamed")),
+                () -> service.deleteChatSession(session))) {
+            assertThatThrownBy(write::run).isInstanceOfSatisfying(BizException.class, ex -> {
+                assertThat(ex.getCode()).isEqualTo(409);
+                assertThat(ex.getMessage()).isEqualTo(
+                        "This session belongs to an evaluation run and cannot be changed.");
+            });
+        }
+        assertThat(service.getChatSession(session)).isEqualTo(before);
     }
 
     private static CreateChatSessionRequest createRequest(UUID agentId, String title) {

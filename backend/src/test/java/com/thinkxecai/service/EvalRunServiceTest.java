@@ -2,6 +2,7 @@ package com.thinkxecai.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.benchmark.BenchmarkFixture;
 import com.thinkxecai.config.FixedEmbeddingIdentityConfig;
 import com.thinkxecai.exception.BizException;
@@ -10,6 +11,9 @@ import com.thinkxecai.model.CaseSplit;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.request.StartEvalRunRequest;
+import com.thinkxecai.model.request.UpdateAgentRequest;
+import com.thinkxecai.model.request.UpdateKnowledgeBaseRequest;
+import com.thinkxecai.model.vo.EvalRunAgentVO;
 import com.thinkxecai.model.vo.EvalRunFiltersVO;
 import com.thinkxecai.model.vo.EvalRunReportVO;
 import com.thinkxecai.model.vo.EvalRunVO;
@@ -51,6 +55,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -80,6 +85,12 @@ class EvalRunServiceTest extends ServiceTestSupport {
     private EvalRunFacadeService service;
 
     @Autowired
+    private AgentFacadeService agents;
+
+    @Autowired
+    private KnowledgeBaseFacadeService knowledgeBases;
+
+    @Autowired
     private BenchmarkImportFacadeService imports;
 
     @Autowired
@@ -99,6 +110,16 @@ class EvalRunServiceTest extends ServiceTestSupport {
 
     @Value("${thinkxecai.rag.hybrid.rerank-candidates}")
     private int rerankCandidates;
+
+    @Value("${thinkxecai.rag.agentic.max-model-calls}")
+    private int maxModelCalls;
+
+    @Value("${thinkxecai.rag.agentic.max-tool-calls}")
+    private int maxToolCalls;
+
+    /** Without a client: an Agentic case ends FAILED, and no model service is called. */
+    @MockitoBean
+    private ChatClientRegistry chatClientRegistry;
 
     @MockitoBean
     private EmbeddingModel embeddingModel;
@@ -163,6 +184,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
             sleep();
         }
         jdbcTemplate.update("DELETE FROM eval_dataset WHERE release_id LIKE 'evalrun-%'");
+        jdbcTemplate.update("DELETE FROM agent WHERE name LIKE 'evalrun-%'");
         jdbcTemplate.update("DELETE FROM knowledge_base WHERE name LIKE 'evalrun-%'");
     }
 
@@ -174,6 +196,8 @@ class EvalRunServiceTest extends ServiceTestSupport {
         EvalRunVO started = service.startRun(request(List.of(1, 2)));
 
         assertThat(started.getStatus()).isEqualTo(Status.RUNNING);
+        assertThat(started.getKind()).isEqualTo(EvalRunVO.Kind.RETRIEVAL);
+        assertThat(started.getAgent()).isNull();
         assertThat(started.getCasesTotal()).isEqualTo(4);
         assertThat(started.getCasesDone()).isZero();
         assertThat(started.getFinishedAt()).isNull();
@@ -557,6 +581,152 @@ class EvalRunServiceTest extends ServiceTestSupport {
             assertThatThrownBy(call::run)
                     .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(404));
         }
+    }
+
+    // Scenarios: An Agentic run starts in the background; An Agentic run names its agent
+    @Test
+    void anAgenticRunIsAcceptedAndKeepsItsAgentAsItWas() {
+        UUID agent = agent("AGENTIC", kbB, kbA);
+
+        when(chatClientRegistry.get(anyString())).thenThrow(new IllegalArgumentException("no such model"));
+
+        EvalRunVO started = service.startRun(agenticRequest(agent));
+
+        EvalRunAgentVO asStarted = new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "deepseek-chat",
+                List.of("payment_platform"), maxModelCalls, maxToolCalls);
+        assertThat(started.getStatus()).isEqualTo(Status.RUNNING);
+        assertThat(started.getKind()).isEqualTo(EvalRunVO.Kind.AGENTIC);
+        assertThat(started.getStrategies()).containsExactly("agentic");
+        assertThat(started.getKValues()).containsExactly(3, 5, 10);
+        assertThat(started.getStrategySettings()).isEqualTo(Map.of("agentic",
+                Map.of("candidates", candidates, "rerankCandidates", rerankCandidates)));
+        assertThat(started.getAgent()).isEqualTo(asStarted);
+        assertThat(started.getCasesTotal()).isEqualTo(4);
+        assertThat(awaitFinished(started)).satisfies(done -> {
+            assertThat(done.getStatus()).isEqualTo(Status.COMPLETED);
+            assertThat(done.getCasesDone()).isEqualTo(4);
+        });
+        assertThat(count("eval_agent_case", "run_id = ? AND outcome = 'FAILED'", UUID.fromString(started.getId())))
+                .isEqualTo(4);
+        jdbcTemplate.update("UPDATE agent SET model = 'gemini-2.5-flash', name = 'evalrun-renamed' WHERE id = ?", agent);
+        assertThat(service.getRun(UUID.fromString(started.getId())).getAgent()).isEqualTo(asStarted);
+        jdbcTemplate.update("DELETE FROM agent WHERE id = ?", agent);
+        assertThat(service.getRun(UUID.fromString(started.getId())).getAgent()).isEqualTo(asStarted);
+    }
+
+    // Scenarios: An agent in another mode is refused; An agent over other knowledge bases is refused
+    @Test
+    void anAgentThatDoesNotFitTheDatasetIsRefused() {
+        UUID other = insertKnowledgeBase(PREFIX + "other");
+        UUID unknown = UUID.randomUUID();
+
+        assertRefused(agenticRequest(unknown), 404, "Agent not found: " + unknown);
+        assertRefused(agenticRequest(agent("HYBRID", kbA, kbB)), 400, "agentId: the agent is in HYBRID mode");
+        for (UUID[] kbs : new UUID[][] {{}, {kbA}, {kbA, kbB, other}, {kbA, other}}) {
+            assertRefused(agenticRequest(agent("AGENTIC", kbs)), 400,
+                    "agentId: the agent's knowledge bases must be exactly the dataset's");
+        }
+    }
+
+    // Scenario: An agent with optional tools is refused
+    @Test
+    void anAgentWithOptionalToolsIsRefused() {
+        UUID agent = agent("AGENTIC", kbA, kbB);
+        jdbcTemplate.update("UPDATE agent SET allowed_tools = '[\"emailTool\"]' WHERE id = ?", agent);
+
+        assertRefused(agenticRequest(agent), 400, "agentId: the agent has optional tools (emailTool)");
+    }
+
+    // Scenarios: An agent being evaluated is edited; The run has ended
+    @Test
+    void anAgentIsNotChangedWhileARunAsksItsCases() {
+        gate = new CountDownLatch(1);
+        when(chatClientRegistry.get(anyString())).thenAnswer(invocation -> {
+            gate.await(30, TimeUnit.SECONDS);
+            throw new IllegalArgumentException("no such model");
+        });
+        UUID agent = agent("AGENTIC", kbA, kbB);
+        UUID other = agent("AGENTIC", kbA);
+        UUID unusedKb = insertKnowledgeBase(PREFIX + "unused");
+        UpdateAgentRequest edit = new UpdateAgentRequest();
+        edit.setDescription("edited");
+        UpdateKnowledgeBaseRequest rename = new UpdateKnowledgeBaseRequest();
+        rename.setDescription("renamed");
+
+        EvalRunVO started = service.startRun(agenticRequest(agent));
+
+        for (Runnable change : List.<Runnable>of(() -> agents.updateAgent(agent, edit), () -> agents.deleteAgent(agent),
+                () -> knowledgeBases.deleteKnowledgeBase(kbA), () -> knowledgeBases.updateKnowledgeBase(kbA, rename))) {
+            assertThatThrownBy(change::run)
+                    .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409))
+                    .hasMessageContaining("being evaluated; stop the run or wait until it finishes.");
+        }
+        assertThat(count("agent", "id = ? AND description IS DISTINCT FROM 'edited'", agent)).isEqualTo(1);
+        assertThat(count("knowledge_base", "id = ? AND description IS DISTINCT FROM 'renamed'", kbA)).isEqualTo(1);
+        agents.updateAgent(other, edit);
+        knowledgeBases.updateKnowledgeBase(unusedKb, rename);
+        knowledgeBases.deleteKnowledgeBase(unusedKb);
+
+        service.stopRun(UUID.fromString(started.getId()));
+        gate.countDown();
+        awaitFinished(started);
+        assertThat(agents.updateAgent(agent, edit).getDescription()).isEqualTo("edited");
+        assertThat(knowledgeBases.updateKnowledgeBase(kbA, rename).getDescription()).isEqualTo("renamed");
+        agents.deleteAgent(agent);
+        assertThat(count("agent", "id = ?", agent)).isZero();
+    }
+
+    // Scenario: A retrieval run locks no agent
+    @Test
+    void agentsAndTheirKnowledgeBasesStayEditableDuringARetrievalRun() {
+        gate = new CountDownLatch(1);
+        UUID agent = agent("AGENTIC", kbA, kbB);
+        UpdateAgentRequest edit = new UpdateAgentRequest();
+        edit.setDescription("edited");
+
+        EvalRunVO started = service.startRun(request(List.of(1)));
+
+        assertThat(service.getRun(UUID.fromString(started.getId())).getStatus()).isEqualTo(Status.RUNNING);
+        assertThat(agents.updateAgent(agent, edit).getDescription()).isEqualTo("edited");
+    }
+
+    // Scenario: A run an earlier backend left
+    @Test
+    void aRunLeftRunningByAnEarlierBackendLocksNoAgent() {
+        UUID agent = agent("AGENTIC", kbA, kbB);
+        jdbcTemplate.update("""
+                INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status, cases_total)
+                VALUES (?, 'AGENTIC', ?, '{}', '["agentic"]', '[3]', '{}', 'RUNNING', 1)""", dataset, agent);
+
+        agents.deleteAgent(agent);
+
+        assertThat(count("agent", "id = ?", agent)).isZero();
+        jdbcTemplate.update("DELETE FROM eval_run WHERE dataset_id = ?", dataset);
+    }
+
+    // Scenario: Both kinds at once are refused (and neither)
+    @Test
+    void aRunOfBothKindsOrOfNeitherIsRefused() {
+        StartEvalRunRequest agentic = agenticRequest(agent("AGENTIC", kbA, kbB));
+
+        assertRefused(agentic.toBuilder().strategies(List.of("naive")).kValues(List.of(3)).build(), 400, "agentId:");
+        assertRefused(agentic.toBuilder().strategies(List.of("naive")).build(), 400, "agentId:");
+        assertRefused(agentic.toBuilder().kValues(List.of(3)).build(), 400, "agentId:");
+        assertRefused(agentic.toBuilder().agentId(null).build(), 400, "strategies:");
+        assertRefused(request(null), 400, "kValues:");
+        assertRefused(request(List.of(3)).toBuilder().strategies(null).build(), 400, "strategies:");
+    }
+
+    private UUID agent(String mode, UUID... kbs) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO agent (name, model, rag_mode, allowed_tool_packs, allowed_kbs)
+                VALUES ('evalrun-agent', 'deepseek-chat', ?, '["payment_platform"]', to_jsonb(?::text[]))
+                RETURNING id""", UUID.class, mode,
+                "{" + String.join(",", Stream.of(kbs).map(UUID::toString).toList()) + "}");
+    }
+
+    private StartEvalRunRequest agenticRequest(UUID agentId) {
+        return StartEvalRunRequest.builder().datasetId(dataset).agentId(agentId).build();
     }
 
     private void assertRefused(StartEvalRunRequest request, int code, String message) {

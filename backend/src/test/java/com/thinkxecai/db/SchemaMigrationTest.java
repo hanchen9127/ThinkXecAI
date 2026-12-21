@@ -263,6 +263,59 @@ class SchemaMigrationTest {
         assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM session_condition", Long.class)).isZero();
     }
 
+    // Migrating a database with runs and sessions (evaluation, ADR 097)
+    @Test
+    void storedRunsBecomeRetrievalRunsAndStoredSessionsStayChats() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("18").load().migrate();
+        UUID agent = insertAgent();
+        UUID chat = throwawayJdbc.queryForObject(
+                "INSERT INTO chat_session (agent_id, title) VALUES (?, 'kept') RETURNING id", UUID.class, agent);
+        UUID dataset = throwawayJdbc.queryForObject(
+                "INSERT INTO eval_dataset (name, source) VALUES ('kept', 'MANUAL') RETURNING id", UUID.class);
+        UUID earlier = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_run (dataset_id, strategies, k_values, filters, status, cases_total, finished_at)
+                VALUES (?, '["naive"]', '[3]', '{}', 'COMPLETED', 1, now()) RETURNING id""", UUID.class, dataset);
+
+        flyway().migrate();
+
+        assertThat(throwawayJdbc.queryForMap("SELECT kind, agent_id, agent FROM eval_run WHERE id = ?", earlier))
+                .containsEntry("kind", "RETRIEVAL").containsEntry("agent_id", null).containsEntry("agent", null);
+        assertThat(throwawayJdbc.queryForMap("SELECT title, eval_run_id FROM chat_session WHERE id = ?", chat))
+                .containsEntry("title", "kept").containsEntry("eval_run_id", null);
+
+        String insertRun = "INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, "
+                + "status, cases_total, finished_at) VALUES (?, ?, ?, ?::jsonb, '[]', '[]', '{}', 'COMPLETED', 1, now()) "
+                + "RETURNING id";
+        assertThatThrownBy(() -> throwawayJdbc.queryForObject(insertRun, UUID.class, dataset, "AGENTIC", null, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> throwawayJdbc.queryForObject(insertRun, UUID.class, dataset, "RETRIEVAL", agent, "{}"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        UUID run = throwawayJdbc.queryForObject(insertRun, UUID.class, dataset, "AGENTIC", agent, "{}");
+        UUID session = throwawayJdbc.queryForObject("INSERT INTO chat_session (agent_id, title, eval_run_id) "
+                + "VALUES (?, 'case', ?) RETURNING id", UUID.class, agent, run);
+        UUID evalCase = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_case (dataset_id, external_id, question, question_type, difficulty, split,
+                                       alignment_status, source)
+                VALUES (?, 'Q-1', 'q', 'MULTI_HOP', 1, 'DEV', 'ALIGNED', 'MANUAL')
+                RETURNING id""", UUID.class, dataset);
+        String insertCase = "INSERT INTO eval_agent_case (run_id, case_id, session_id, outcome, reason, model_calls, "
+                + "tool_calls, tool_result_chars, records_returned, records_relevant) "
+                + "VALUES (?, ?, ?, ?, ?, 1, 0, 0, '[]', '[]')";
+        for (String[] refused : new String[][] {{"FAILED", null}, {"ANSWERED", "why"}, {"STOPPED", null}}) {
+            assertThatThrownBy(() -> throwawayJdbc.update(insertCase, run, evalCase, session, refused[0], refused[1]))
+                    .as(refused[0]).isInstanceOf(DataIntegrityViolationException.class);
+        }
+        throwawayJdbc.update(insertCase, run, evalCase, session, "ANSWERED", null);
+
+        // The run outlives its agent; its sessions and case rows go with it, and the chat stays.
+        throwawayJdbc.update("DELETE FROM agent WHERE id = ?", agent);
+        assertThat(throwawayJdbc.queryForObject("SELECT agent_id FROM eval_run WHERE id = ?", UUID.class, run))
+                .isEqualTo(agent);
+        throwawayJdbc.update("DELETE FROM eval_run WHERE id = ?", run);
+        assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM eval_agent_case", Long.class)).isZero();
+        assertThat(throwawayJdbc.queryForList("SELECT id FROM chat_session", UUID.class)).containsExactly(chat);
+    }
+
     // Scenario: Upgrading a database with chats (retrieval-log)
     @Test
     void aDatabaseWithChatsGainsAnEmptyRetrievalLogAndKeepsItsChats() {
@@ -466,7 +519,7 @@ class SchemaMigrationTest {
         flyway().migrate();
 
         assertThat(throwawayJdbc.queryForObject(
-                "SELECT (to_jsonb(r) - 'strategy_settings')::text FROM eval_run r", String.class)).isEqualTo(before);
+                "SELECT (to_jsonb(r) - '{strategy_settings,kind,agent_id,agent}'::text[])::text FROM eval_run r", String.class)).isEqualTo(before);
         assertThat(throwawayJdbc.queryForObject("SELECT strategy_settings FROM eval_run", String.class)).isNull();
     }
 

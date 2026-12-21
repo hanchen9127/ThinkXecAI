@@ -1,10 +1,8 @@
 package com.thinkxecai.evaluation;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thinkxecai.agent.RunClockFactory;
+import com.thinkxecai.agent.tool.RunClock;
 import com.thinkxecai.common.FailureReason;
-import com.thinkxecai.evaluation.metric.RetrievalMetric;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.mapper.EvalDatasetMapper;
 import com.thinkxecai.mapper.EvalResultMapper;
@@ -25,33 +23,32 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 /**
- * Runs one retrieval-only evaluation (ADR 079), on the run executor's thread. It first rebuilds the keyword index, so
- * sections no longer stored do not change the rankings (ADR 089), and records what the run measures with (the
- * embedding identity and each knowledge base's chunk count). Then it takes the chosen cases one at a time: each
- * strategy retrieves the question once, at the largest k, over every knowledge base of the dataset with no metadata
- * filter, and every metric is computed at every k from that one ranking. A case's results and its count are stored
- * together. The first failing case fails the run; a stop ends it before the next case.
+ * Runs one evaluation, on the run executor's thread. It first rebuilds the keyword index, so sections no longer stored
+ * do not change the rankings (ADR 089), and records what the run measures with (the embedding identity and each
+ * knowledge base's chunk count). Then it takes the chosen cases one at a time, and stores each case's results and its
+ * count together. A stop ends the run before the next case.
  * <p>
- * No chat model is called and nothing is logged as a chat's retrieval: the strategies are called directly. The
- * search runs no transaction of the runner's, as the agent runtime's retrieval does.
+ * In a retrieval run (ADR 079) each strategy retrieves the question once, at the largest k, over every knowledge base
+ * of the dataset with no metadata filter, and every metric is computed at every k from that one ranking. No chat model
+ * is called and nothing is logged as a chat's retrieval: the strategies are called directly. The search runs no
+ * transaction of the runner's, as the agent runtime's retrieval does. The first failing case fails the run.
+ * <p>
+ * In an Agentic run (ADR 097) the {@link AgenticCaseRunner} asks each case of the agent. A stop also ends the case that
+ * is running, and a case whose agent run fails is stored as failed, and the run goes on.
  */
 @Slf4j
 @Component
 public class EvalRunner {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
-
     private final RetrievalStrategyRegistry strategies;
-    private final List<RetrievalMetric> metrics;
+    private final RankingScorer scorer;
+    private final AgenticCaseRunner agenticCases;
+    private final RunClockFactory runClocks;
     private final EmbeddingIdentitySource identitySource;
     private final EvalRunMapper runMapper;
     private final EvalResultMapper resultMapper;
@@ -64,19 +61,23 @@ public class EvalRunner {
      *
      * @param kbIds      every knowledge base of the dataset
      * @param cases      the chosen cases, by external id
-     * @param strategies registered strategy names, in the request's order
+     * @param agentId    the agent of an Agentic run (ADR 097); null for a retrieval run
+     * @param strategies registered strategy names, in the request's order; the one Agentic name for an Agentic run
      * @param kValues    distinct, ascending
      */
     public record Plan(UUID runId, UUID datasetId, List<UUID> kbIds, List<EvalCaseEntity> cases,
-                       List<String> strategies, List<Integer> kValues) {
+                       UUID agentId, List<String> strategies, List<Integer> kValues) {
     }
 
-    public EvalRunner(RetrievalStrategyRegistry strategies, List<RetrievalMetric> metrics,
+    public EvalRunner(RetrievalStrategyRegistry strategies, RankingScorer scorer,
+                      AgenticCaseRunner agenticCases, RunClockFactory runClocks,
                       EmbeddingIdentitySource identitySource, EvalRunMapper runMapper, EvalResultMapper resultMapper,
                       EvalDatasetMapper datasetMapper, ChunkMapper chunkMapper,
                       PlatformTransactionManager transactionManager) {
         this.strategies = strategies;
-        this.metrics = metrics;
+        this.scorer = scorer;
+        this.agenticCases = agenticCases;
+        this.runClocks = runClocks;
         this.identitySource = identitySource;
         this.runMapper = runMapper;
         this.resultMapper = resultMapper;
@@ -88,6 +89,7 @@ public class EvalRunner {
     /** Runs the plan to its end: COMPLETED, FAILED with the reason, or STOPPED once {@code stopRequested} says so. */
     public void run(Plan plan, BooleanSupplier stopRequested) {
         UUID runId = plan.runId();
+        RunClock runStart = runClocks.startRun();
         try {
             transaction.executeWithoutResult(status -> chunkMapper.rebuildKeywordIndex());
         } catch (RuntimeException e) {
@@ -100,7 +102,7 @@ public class EvalRunner {
             List<KbChunkCountVO> counts = datasetMapper.listKbChunkCounts(plan.datasetId()).stream()
                     .map(kb -> new KbChunkCountVO(kb.getKbId().toString(), kb.getKbName(), kb.getChunks()))
                     .toList();
-            runMapper.recordInputs(runId, json(identity), json(counts));
+            runMapper.recordInputs(runId, EvalJson.write(identity), EvalJson.write(counts));
         } catch (RuntimeException e) {
             log.warn("Evaluation run {} failed while reading the embedding identity and chunk counts", runId, e);
             runMapper.fail(runId, "Failed while reading the embedding identity and chunk counts: "
@@ -114,11 +116,12 @@ public class EvalRunner {
                 return;
             }
             try {
-                List<EvalResultEntity> results = results(plan, evalCase, largestK);
-                transaction.executeWithoutResult(status -> {
-                    results.forEach(resultMapper::insert);
-                    runMapper.countCaseDone(runId);
-                });
+                if (plan.agentId() == null) {
+                    retrieve(plan, evalCase, largestK);
+                } else if (!agenticCases.run(plan, evalCase, runStart, stopRequested)) {
+                    runMapper.stop(runId);
+                    return;
+                }
             } catch (RuntimeException e) {
                 log.warn("Evaluation run {} failed at case {}", runId, evalCase.getExternalId(), e);
                 runMapper.fail(runId, "Case " + evalCase.getExternalId() + ": " + FailureReason.of(e));
@@ -128,58 +131,18 @@ public class EvalRunner {
         runMapper.complete(runId);
     }
 
-    private List<EvalResultEntity> results(Plan plan, EvalCaseEntity evalCase, int largestK) {
-        Set<UUID> relevant = relevant(evalCase);
+    private void retrieve(Plan plan, EvalCaseEntity evalCase, int largestK) {
         List<EvalResultEntity> results = new ArrayList<>(plan.strategies().size());
         for (String name : plan.strategies()) {
             List<UUID> ranked = strategies.get(name)
                     .retrieve(new RetrievalRequest(evalCase.getQuestion(), plan.kbIds(), MetadataFilter.NONE, largestK))
                     .stream().map(RetrievedChunk::chunkId).toList();
-            results.add(EvalResultEntity.builder()
-                    .runId(plan.runId()).caseId(evalCase.getId()).strategy(name)
-                    .retrieved(json(ranked)).relevant(json(relevant))
-                    .metrics(relevant.isEmpty() ? null : json(scores(ranked, relevant, plan.kValues())))
-                    .build());
+            results.add(scorer.result(plan, evalCase, name, ranked));
         }
-        return results;
-    }
-
-    /** {@code {"<k>": {"<metric>": value}}}, every metric at every k from the one ranking. */
-    private Map<String, Map<String, Double>> scores(List<UUID> ranked, Set<UUID> relevant, List<Integer> kValues) {
-        Map<String, Map<String, Double>> byK = new LinkedHashMap<>();
-        for (int k : kValues) {
-            Map<String, Double> values = new LinkedHashMap<>();
-            for (RetrievalMetric metric : metrics) {
-                values.put(metric.name(), metric.score(ranked, relevant, k));
-            }
-            byK.put(Integer.toString(k), values);
-        }
-        return byK;
-    }
-
-    /** The chunks the case's document evidence aligned to, in evidence order; unaligned evidence has none. */
-    private static Set<UUID> relevant(EvalCaseEntity evalCase) {
-        Set<UUID> relevant = new LinkedHashSet<>();
-        try {
-            for (JsonNode document : JSON.readTree(evalCase.getExpectedEvidence()).path("documents")) {
-                JsonNode chunkId = document.path("chunkId");
-                if (chunkId.isTextual()) {
-                    relevant.add(UUID.fromString(chunkId.asText()));
-                }
-            }
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("The stored evidence of case " + evalCase.getExternalId()
-                    + " could not be read", e);
-        }
-        return relevant;
-    }
-
-    private static String json(Object value) {
-        try {
-            return JSON.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        transaction.executeWithoutResult(status -> {
+            results.forEach(resultMapper::insert);
+            runMapper.countCaseDone(plan.runId());
+        });
     }
 
 }

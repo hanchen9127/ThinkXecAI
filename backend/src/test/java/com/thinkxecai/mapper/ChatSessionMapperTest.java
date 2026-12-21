@@ -73,6 +73,18 @@ class ChatSessionMapperTest extends MapperTestSupport {
     }
 
     @Test
+    void anInsertedSessionKeepsItsEvaluationRun() {
+        UUID agent = insertAgent("agent");
+        UUID run = mapper.selectById(insertEvaluationSession(agent, "Q-1")).getEvalRunId();
+        ChatSessionEntity session = ChatSessionEntity.builder().agentId(agent).title("Q-2").evalRunId(run).build();
+
+        mapper.insert(session);
+
+        assertThat(run).isNotNull();
+        assertThat(mapper.selectById(session.getId()).getEvalRunId()).isEqualTo(run);
+    }
+
+    @Test
     void updateChangesOnlyNonNullFieldsAndRefreshesUpdatedAt() {
         UUID agent = insertAgent("agent");
         ChatSessionEntity session = insert(agent, "Trip planning");

@@ -25,6 +25,7 @@ const means = (recall: number | null, measured = 6, notMeasured = 0) => ({
 const report: EvalRunReport = {
   runId: 'r1',
   status: 'COMPLETED',
+  agentic: null,
   strategies: [
     {
       strategy: 'naive',
@@ -55,6 +56,7 @@ const found: EvalCaseResult = {
   difficulty: 2,
   split: 'TEST',
   measured: true,
+  agentic: null,
   metrics: { recall: 1, precision: 0.33, mrr: 0.5, ndcg: 0.63 },
   relevant: [{ chunk: chunk('a2', 'Keys > Rotation'), rank: 2 }],
   ranked: [

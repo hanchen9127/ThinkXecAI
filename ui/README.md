@@ -24,14 +24,17 @@ The icon rail on the left switches between four lists:
   release from the backend's dataset folder (Import benchmark) and shows the latest import: a banner
   while it runs, read every 2 seconds, then its report (knowledge bases, documents, cases, aligned and
   partial, and each piece of evidence that did not align, with its reason). A dataset's page shows
-  where it comes from and its counts, its runs with a form to start one (strategies, k from 1 to 20,
-  all cases or those the case filters show), and its cases with a filter column (question type,
+  where it comes from and its counts, its runs with a form to start one (retrieval with strategies and
+  k from 1 to 20, or Agentic with an agent; all cases or those the case filters show), and its cases with a filter column (question type,
   split, difficulty, each value with its count); a question opens its reference answer and evidence
   under its row. A run's page shows what it measured and its progress with Stop, read every 2
   seconds; once it completes or is stopped, a strategy and k switch, the means by question type with
   bars in the chosen metric's column, and each case's metrics with Misses only. A case opens to its
-  top k sections, the relevant ones marked, and the relevant sections not in the top k. These pages
-  are laid out for a wide screen.
+  top k sections, the relevant ones marked, and the relevant sections not in the top k. An Agentic
+  run's page also names its agent, model, packs and limits, and has a table by question type that
+  switches between Outcomes, Cost and Evidence; an open case shows how it ended, what it cost, and the
+  records it found, and opens its trace, a chat without a message box. These pages are laid out for a
+  wide screen.
 
 While the agent works, a **Stop** button sits beside Send, and stays there while you type a
 correction. Stopping takes effect between steps, so a model call or tool already running finishes

@@ -41,6 +41,7 @@ public class KnowledgeBaseFacadeServiceImpl implements KnowledgeBaseFacadeServic
     private final EmbeddingService embeddingService;
     private final EmbeddingIdentitySource embeddingIdentitySource;
     private final TransactionTemplate transactionTemplate;
+    private final EvaluatedAgents evaluatedAgents;
 
     @Override
     public List<KnowledgeBaseVO> listKnowledgeBases() {
@@ -59,27 +60,30 @@ public class KnowledgeBaseFacadeServiceImpl implements KnowledgeBaseFacadeServic
     }
 
     @Override
-    @Transactional
     public KnowledgeBaseVO updateKnowledgeBase(UUID knowledgeBaseId, UpdateKnowledgeBaseRequest request) {
-        // FOR UPDATE: a concurrent update waits instead of writing back the fields this one changes (ADR 037).
-        KnowledgeBaseEntity locked = knowledgeBaseMapper.selectByIdForUpdate(knowledgeBaseId);
-        if (locked == null) {
-            throw notFound();
-        }
-        KnowledgeBaseDTO updated = knowledgeBaseConverter.applyUpdateRequest(knowledgeBaseConverter.toDTO(locked), request);
-        knowledgeBaseMapper.update(knowledgeBaseConverter.toEntity(updated));
-        return toVO(findExisting(knowledgeBaseId));
+        return evaluatedAgents.changeKnowledgeBase(knowledgeBaseId, () -> {
+            // FOR UPDATE: a concurrent update waits instead of writing back the fields this one changes (ADR 037).
+            KnowledgeBaseEntity locked = knowledgeBaseMapper.selectByIdForUpdate(knowledgeBaseId);
+            if (locked == null) {
+                throw notFound();
+            }
+            KnowledgeBaseDTO updated =
+                    knowledgeBaseConverter.applyUpdateRequest(knowledgeBaseConverter.toDTO(locked), request);
+            knowledgeBaseMapper.update(knowledgeBaseConverter.toEntity(updated));
+            return toVO(findExisting(knowledgeBaseId));
+        });
     }
 
     @Override
-    @Transactional
     public void deleteKnowledgeBase(UUID knowledgeBaseId) {
-        if (knowledgeBaseMapper.deleteById(knowledgeBaseId) == 0) {
-            throw notFound();
-        }
-        agentMapper.removeAllowedKb(knowledgeBaseId);
-        FileCleanup.afterCommit("knowledge base " + knowledgeBaseId,
-                () -> documentStorageService.deleteKnowledgeBaseFiles(knowledgeBaseId));
+        evaluatedAgents.changeKnowledgeBase(knowledgeBaseId, () -> {
+            if (knowledgeBaseMapper.deleteById(knowledgeBaseId) == 0) {
+                throw notFound();
+            }
+            FileCleanup.afterCommit("knowledge base " + knowledgeBaseId,
+                    () -> documentStorageService.deleteKnowledgeBaseFiles(knowledgeBaseId));
+            return agentMapper.removeAllowedKb(knowledgeBaseId);
+        });
     }
 
     @Override

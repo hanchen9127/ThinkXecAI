@@ -126,12 +126,17 @@ public class AgentRuntimeFactory {
     }
 
     /**
+     * A run that starts now: its one time, for the instructions and the tools that tell the time (ADR 073).
+     *
      * @param triggerId the user message this run answers (ADR 046); null keeps the stored order
      * @throws AgentRunFailure if the agent no longer exists or its model is not registered
      */
     public AgentRuntime create(UUID agentId, UUID sessionId, UUID triggerId) {
-        // The run starts now: its one time, for the instructions and the tools that tell the time (ADR 073).
-        RunClock runClock = runClocks.startRun();
+        return create(agentId, sessionId, triggerId, runClocks.startRun());
+    }
+
+    /** As {@link #create(UUID, UUID, UUID)}, at the time of {@code runClock}: an evaluation case's moment (ADR 097). */
+    public AgentRuntime create(UUID agentId, UUID sessionId, UUID triggerId, RunClock runClock) {
         AgentEntity entity = agentMapper.selectById(agentId);
         if (entity == null) {
             throw new AgentRunFailure(AgentNotices.AGENT_GONE, "Agent not found: " + agentId, null);

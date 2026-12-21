@@ -20,7 +20,9 @@ stores the release's business and runtime records, and the database tool reads o
 tool packs give an agent typed, read-only lookups of those records as they were at a given time, and the
 third RAG mode, Agentic, lets the model search, read and look records up itself within a limit per run. An
 Agentic chat keeps the case conditions the user gives, such as the account and environment, and a run can ask
-the user for what is missing. The decisions are ADR 068–096 in [docs/adr/](docs/adr/README.md).
+the user for what is missing. An evaluation run can ask the benchmark's cases of an Agentic agent and report how they
+ended, what they cost and what evidence they found. The decisions are ADR 068–097 in
+[docs/adr/](docs/adr/README.md).
 
 ### Database
 
@@ -57,6 +59,8 @@ the user for what is missing. The decisions are ADR 068–096 in [docs/adr/](doc
 - `V17` lets the retrieval log hold `KNOWLEDGE_TOOL` rows; stored rows are kept.
 - `V18` adds the case conditions' change log (`condition_extraction`, `session_condition`, ADR 096); an existing
   database gains it empty, keeping its chats.
+- `V19` adds each evaluation run's kind and agent, the run a chat session belongs to, and the per-case figures of
+  Agentic runs (`eval_agent_case`, ADR 097). Stored runs become retrieval runs, and stored chats stay chats.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -246,6 +250,17 @@ the user for what is missing. The decisions are ADR 068–096 in [docs/adr/](doc
 - `GET /api/eval/runs/{id}/report` gives the mean of each metric per strategy and k, overall and by
   question type, with the measured and not-measured counts, computed from the stored results only.
 - One evaluation run or benchmark import runs at a time: each refuses the other with `409`.
+- An evaluation run can take an Agentic agent instead of strategies and k values (ADR 097): `POST /api/eval/runs` with
+  `agentId`. The agent must be in Agentic mode over exactly the dataset's knowledge bases, without optional tools.
+  Each case is asked once, its first message only, at the case's own moment, in a chat session of its own. The
+  sections the agent's tools returned are scored at k 3, 5 and 10 in the order first returned, so they read beside
+  Naive's and Hybrid's. A case that fails, or in which a tool broke and did not work again, is counted and the run
+  goes on. The answers themselves are not judged yet.
+- An Agentic run's report and per-case results have an `agentic` part, null for retrieval runs: how the cases ended,
+  the mean model calls, tool calls, tokens and characters of tool results, and recall and precision over every
+  section and every record the tools returned.
+- The sessions of an Agentic run are in no chat list, can be opened from a case's result, and refuse every change
+  with `409`. While the run runs, so does changing or deleting its agent or a knowledge base the agent uses.
 - Reads for the screens (ADR 080): `GET /api/benchmark/import` lists the imports, latest first;
   `GET /api/eval/datasets` and `/{id}` give each dataset with its knowledge bases and case counts;
   `GET /api/eval/datasets/{id}/cases` lists its cases, filtered by question type, split, and difficulty
@@ -260,6 +275,9 @@ the user for what is missing. The decisions are ADR 068–096 in [docs/adr/](doc
   its runs with a form to start one and its cases with filters and evidence; on a run's page, its
   progress with Stop, then the means by question type and each case's ranking, with only the misses on
   request. The pages are laid out for a wide screen only.
+- The form to start a run offers the two kinds, and for an Agentic run the agents it can use. An Agentic run's page
+  names its agent, model, packs and limits, and adds one table by question type that switches between Outcomes, Cost
+  and Evidence. An open case shows its figures above its ranking and records, and links to its trace, a read-only chat.
 
 ### Chat
 
@@ -364,7 +382,7 @@ the user for what is missing. The decisions are ADR 068–096 in [docs/adr/](doc
 
 ### Quality
 
-- 1606 backend tests and 505 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1643 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

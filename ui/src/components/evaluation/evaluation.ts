@@ -1,5 +1,6 @@
 import type {
   EvalCaseFilters,
+  EvalCaseResult,
   EvalDataset,
   EvalRun,
   QuestionType,
@@ -38,6 +39,16 @@ export const RUN_STATUSES: Record<EvalRun['status'], string> = {
   RUNNING: 'Running',
   COMPLETED: 'Completed',
   STOPPED: 'Stopped',
+  FAILED: 'Failed',
+}
+
+/** How the agent's run of a case ended (ADR 097). */
+export const OUTCOMES: Record<NonNullable<EvalCaseResult['agentic']>['outcome'], string> = {
+  ANSWERED: 'Answered',
+  TERMINATED: 'Terminated',
+  ASKED_USER: 'Asked the user',
+  MAX_STEPS: 'Step cap',
+  MODEL_CALLS: 'Call limit',
   FAILED: 'Failed',
 }
 
@@ -104,6 +115,13 @@ export const METRICS = [
 ] as const
 
 export type MetricName = (typeof METRICS)[number]['name']
+
+/** A count, or a mean of counts to `digits` decimals, with thousands marked; a dash for none. */
+export function formatCount(value: number | null, digits = 0): string {
+  return value === null
+    ? '–'
+    : value.toLocaleString('en', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
 
 /** A mean or a value to `digits` decimals; a dash when nothing was measured. */
 export function formatMetric(value: number | undefined, digits: number): string {

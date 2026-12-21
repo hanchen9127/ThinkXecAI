@@ -17,6 +17,8 @@ public class ChatSessionEntity {
     private UUID id;
     private UUID agentId;
     private String title;
+    /** The evaluation run the session belongs to (ADR 097); null for a chat. */
+    private UUID evalRunId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 

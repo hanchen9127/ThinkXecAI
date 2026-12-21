@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A retrieval-only evaluation run as the API gives it (ADR 079): its status, and what it measured, so two runs can
+ * An evaluation run as the API gives it (ADR 079, 097): its status, and what it measured, so two runs can
  * be compared. {@code embeddingIdentity} is the identity the run searched with, not a knowledge base's.
  */
 @Data
@@ -25,6 +25,9 @@ public class EvalRunVO {
     /** RUNNING until the run ends as COMPLETED, FAILED, or STOPPED. */
     public enum Status { RUNNING, COMPLETED, FAILED, STOPPED }
 
+    /** RETRIEVAL scores retrieval strategies; AGENTIC asks each case of an Agentic agent. */
+    public enum Kind { RETRIEVAL, AGENTIC }
+
     private String id;
     private String datasetId;
     /** The dataset's release when the run started; null for a hand-made dataset. */
@@ -32,6 +35,10 @@ public class EvalRunVO {
     private String releaseId;
     @Nullable
     private String manifestSha256;
+    private Kind kind;
+    /** AGENTIC only: the agent as it was when the run was accepted. */
+    @Nullable
+    private EvalRunAgentVO agent;
     private List<String> strategies;
     /**
      * Each strategy's settings when the run was accepted, by strategy name, empty for a strategy without any; null

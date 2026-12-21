@@ -1,20 +1,23 @@
 package com.thinkxecai.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.evaluation.metric.RetrievalMetric;
 import com.thinkxecai.exception.BizException;
+import com.thinkxecai.mapper.EvalAgentCaseMapper;
 import com.thinkxecai.mapper.EvalResultMapper;
+import com.thinkxecai.model.AgentCaseOutcome;
 import com.thinkxecai.model.CaseSplit;
 import com.thinkxecai.model.QuestionType;
+import com.thinkxecai.model.entity.EvalAgentCaseRowEntity;
 import com.thinkxecai.model.entity.EvalCaseResultRowEntity;
 import com.thinkxecai.model.entity.EvalRunEntity;
 import com.thinkxecai.model.vo.ChunkRefVO;
 import com.thinkxecai.model.vo.EvalCaseResultsVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO.AgenticCaseVO;
 import com.thinkxecai.model.vo.EvalCaseResultsVO.CaseResultVO;
 import com.thinkxecai.model.vo.EvalCaseResultsVO.RankedSectionVO;
 import com.thinkxecai.model.vo.EvalCaseResultsVO.RelevantSectionVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO.ReturnedRecordVO;
 import com.thinkxecai.service.EvalResultService;
 import org.springframework.stereotype.Service;
 
@@ -26,7 +29,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import static com.thinkxecai.service.impl.StoredJson.read;
 
 /**
  * Reads a run's results per case (ADR 080) from what the run stored: the ranking it retrieved at its largest k, cut
@@ -36,18 +42,20 @@ import java.util.stream.Collectors;
 @Service
 public class EvalResultServiceImpl implements EvalResultService {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final String RECALL = "recall";
 
     private final FinishedRuns finishedRuns;
     private final EvalResultMapper resultMapper;
+    private final EvalAgentCaseMapper agentCaseMapper;
     private final ChunkNames chunkNames;
     private final List<String> metricOrder;
 
-    public EvalResultServiceImpl(FinishedRuns finishedRuns, EvalResultMapper resultMapper, ChunkNames chunkNames,
+    public EvalResultServiceImpl(FinishedRuns finishedRuns, EvalResultMapper resultMapper,
+                                 EvalAgentCaseMapper agentCaseMapper, ChunkNames chunkNames,
                                  List<RetrievalMetric> metrics) {
         this.finishedRuns = finishedRuns;
         this.resultMapper = resultMapper;
+        this.agentCaseMapper = agentCaseMapper;
         this.chunkNames = chunkNames;
         this.metricOrder = metrics.stream().map(RetrievalMetric::name).toList();
     }
@@ -73,8 +81,12 @@ public class EvalResultServiceImpl implements EvalResultService {
                     + kValues.stream().map(String::valueOf).collect(Collectors.joining(", ")) + ")");
         }
 
+        // Empty for a retrieval run.
+        List<EvalAgentCaseRowEntity> agentCases = agentCaseMapper.listByRunId(runId);
+        Map<UUID, EvalAgentCaseRowEntity> agentCaseById = agentCases.stream()
+                .collect(Collectors.toMap(EvalAgentCaseRowEntity::getCaseId, Function.identity()));
         List<Stored> stored = new ArrayList<>();
-        for (EvalCaseResultRowEntity row : resultMapper.listCaseResults(runId, strategy)) {
+        for (EvalCaseResultRowEntity row : rows(runId, strategy, agentCases)) {
             Stored result = Stored.of(row, k);
             if (!missesOnly || result.missed()) {
                 stored.add(result);
@@ -102,7 +114,8 @@ public class EvalResultServiceImpl implements EvalResultService {
             EvalCaseResultRowEntity row = result.row();
             cases.add(new CaseResultVO(row.getCaseId().toString(), row.getExternalId(), row.getQuestion(),
                     QuestionType.valueOf(row.getQuestionType()), row.getDifficulty(), CaseSplit.valueOf(row.getSplit()),
-                    result.atK() != null, ordered(result.atK()), relevant, ranked));
+                    result.atK() != null, ordered(result.atK()), relevant, ranked,
+                    agentic(agentCaseById.get(row.getCaseId()))));
         }
         return new EvalCaseResultsVO(runId.toString(), strategy, k, missesOnly, cases);
     }
@@ -149,14 +162,34 @@ public class EvalResultServiceImpl implements EvalResultService {
         return ordered;
     }
 
-    private static <T> T read(String json, TypeReference<T> type) {
-        if (json == null) {
+    /**
+     * The run's stored results for the strategy, by external id. An Agentic run's failed case has no result, only its
+     * agent row: it is listed with nothing ranked and nothing measured.
+     */
+    private List<EvalCaseResultRowEntity> rows(UUID runId, String strategy, List<EvalAgentCaseRowEntity> agentCases) {
+        List<EvalCaseResultRowEntity> results = resultMapper.listCaseResults(runId, strategy);
+        if (agentCases.isEmpty()) {
+            return results;
+        }
+        Map<UUID, EvalCaseResultRowEntity> byCase = results.stream()
+                .collect(Collectors.toMap(EvalCaseResultRowEntity::getCaseId, Function.identity()));
+        return agentCases.stream().map(row -> byCase.getOrDefault(row.getCaseId(), new EvalCaseResultRowEntity(
+                row.getCaseId(), row.getExternalId(), row.getQuestion(), row.getQuestionType(), row.getDifficulty(),
+                row.getSplit(), "[]", "[]", null))).toList();
+    }
+
+    /** Null for a retrieval run's case, which has no row. */
+    private static AgenticCaseVO agentic(EvalAgentCaseRowEntity row) {
+        if (row == null) {
             return null;
         }
-        try {
-            return JSON.readValue(json, type);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("A stored evaluation result could not be read", e);
-        }
+        List<String> returned = read(row.getRecordsReturned(), new TypeReference<>() { });
+        List<String> expected = read(row.getRecordsRelevant(), new TypeReference<>() { });
+        return new AgenticCaseVO(AgentCaseOutcome.valueOf(row.getOutcome()), row.getReason(), row.getModelCalls(),
+                row.getToolCalls(), row.getMaxPromptTokens(), row.getTotalTokens(), row.getToolResultChars(),
+                read(row.getSectionMetrics(), new TypeReference<>() { }),
+                read(row.getRecordMetrics(), new TypeReference<>() { }),
+                returned.stream().map(id -> new ReturnedRecordVO(id, expected.contains(id))).toList(), expected,
+                row.getSessionId() == null ? null : row.getSessionId().toString());
     }
 }

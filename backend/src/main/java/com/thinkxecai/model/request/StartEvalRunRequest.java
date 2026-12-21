@@ -5,7 +5,6 @@ import com.thinkxecai.model.QuestionType;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Builder;
@@ -14,16 +13,18 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * A retrieval-only evaluation run (ADR 079): the dataset, the strategies and k values, and optional filters. A
- * filter left out (null) does not restrict; given, it must name at least one value. Distinct strategies and k
- * values, and registered strategies, are checked by the service. A record, so each constraint is checked once, on
- * its component (Lombok would copy the element constraints to a getter, which the validator checks again).
+ * An evaluation run: the dataset, optional filters, and either the strategies and k values of a retrieval run (ADR
+ * 079) or the agent of an Agentic run (ADR 097); the service checks that exactly one of the two is given. A filter left
+ * out (null) does not restrict; given, it must name at least one value. Distinct strategies and k values, and
+ * registered strategies, are checked by the service. A record, so each constraint is checked once, on its component
+ * (Lombok would copy the element constraints to a getter, which the validator checks again).
  */
 @Builder(toBuilder = true)
 public record StartEvalRunRequest(
         @NotNull UUID datasetId,
-        @NotEmpty List<@NotBlank String> strategies,
-        @NotEmpty List<@NotNull @Min(1) @Max(StartEvalRunRequest.MAX_K) Integer> kValues,
+        UUID agentId,
+        @Size(min = 1) List<@NotBlank String> strategies,
+        @Size(min = 1) List<@NotNull @Min(1) @Max(StartEvalRunRequest.MAX_K) Integer> kValues,
         @Size(min = 1) List<@NotNull QuestionType> questionTypes,
         @Size(min = 1) List<@NotNull CaseSplit> splits,
         @Size(min = 1) List<@NotNull @Min(1) @Max(5) Integer> difficulties) {

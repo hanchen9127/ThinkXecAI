@@ -78,6 +78,8 @@ export const completedRun: EvalRun = {
   datasetId: 'd1',
   releaseId: 'fixture-2026.1',
   manifestSha256: '3f9a0c21e',
+  kind: 'RETRIEVAL',
+  agent: null,
   strategies: ['naive'],
   strategySettings: { naive: {} },
   kValues: [3, 5, 10],

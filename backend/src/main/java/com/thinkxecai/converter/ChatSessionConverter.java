@@ -18,6 +18,7 @@ public class ChatSessionConverter {
                 .id(entity.getId())
                 .agentId(entity.getAgentId())
                 .title(entity.getTitle())
+                .evalRunId(entity.getEvalRunId())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .build();
@@ -31,6 +32,7 @@ public class ChatSessionConverter {
                 .id(dto.getId())
                 .agentId(dto.getAgentId())
                 .title(dto.getTitle())
+                .evalRunId(dto.getEvalRunId())
                 .createdAt(dto.getCreatedAt())
                 .updatedAt(dto.getUpdatedAt())
                 .build();
@@ -44,6 +46,7 @@ public class ChatSessionConverter {
                 .id(dto.getId() != null ? dto.getId().toString() : null)
                 .agentId(dto.getAgentId() != null ? dto.getAgentId().toString() : null)
                 .title(dto.getTitle())
+                .evalRunId(dto.getEvalRunId() != null ? dto.getEvalRunId().toString() : null)
                 .createdAt(dto.getCreatedAt())
                 .updatedAt(dto.getUpdatedAt())
                 .build();

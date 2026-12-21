@@ -62,6 +62,20 @@ class ChatMessageFacadeServiceTest extends ServiceTestSupport {
         assertThat(events.stream(ChatEvent.class)).isEmpty();
     }
 
+    // Scenario: A case's session is hidden and read-only (its messages)
+    @Test
+    void aSessionOfAnEvaluationRunTakesNoMessageAndLosesNone() {
+        UUID session = insertEvaluationSession(insertAgent("Research"), "Q-1");
+        UUID question = insertMessage(session, "user", "Which plan?", null);
+
+        assertCode(409, () -> service.createChatMessage(request(session, "Hello")));
+        assertCode(409, () -> service.deleteChatMessage(question));
+
+        assertThat(service.listChatMessagesBySession(session)).extracting(ChatMessageVO::getContent)
+                .containsExactly("Which plan?");
+        assertThat(events.stream(ChatEvent.class)).isEmpty();
+    }
+
     @Test
     void creatingAMessageRefreshesTheSessionsUpdatedAt() {
         UUID session = insertChatSession(insertAgent("Research"), "chat");
