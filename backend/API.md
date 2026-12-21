@@ -18,7 +18,7 @@ The HTTP status is always 200. An error sets `code`, an English `message`, and `
 |--------|----------------------------------------------------------------------------------------------|
 | `400`  | Invalid input; the message names the field                                                   |
 | `404`  | A missing resource                                                                           |
-| `409`  | A conflict, such as a user message to a session whose agent was deleted                      |
+| `409`  | A conflict, such as a user message to a session whose agent was deleted, or a change to an agent while it is being evaluated |
 | `503`  | A service the request needs did not answer, such as Ollama while it loads its model         |
 | `500`  | Anything else (a generic message)                                                            |
 
@@ -48,6 +48,8 @@ DELETE /agents/{agentId}
   anything else, or a null entry, is rejected with `400`, and a name given twice is kept once. A pack's tools are
   offered only in a mode that offers packs, which today is Agentic; Naive and Hybrid keep the list and offer
   none (ADR 083).
+- While an Agentic evaluation run asks its cases of an agent (see Evaluation runs), changing or deleting that
+  agent is refused with `409`: "This agent is being evaluated; stop the run or wait until it finishes."
 
 ## Chat sessions
 
@@ -63,6 +65,10 @@ GET    /chat-sessions/agent/{agentId}
 
 - `POST /chat-sessions/{chatSessionId}/stop` answers `true` when the chat had a run to stop. Stopping takes
   effect between steps, and also ends the messages queued behind the run.
+- `evalRunId` is null for a chat. A session an Agentic evaluation run made (ADR 097) carries the run's id: no list
+  gives it, `GET /chat-sessions/{chatSessionId}`, its messages, its retrieval log and its conditions read it, and
+  renaming or deleting it, sending it a message, or deleting one of its messages is refused with `409`: "This
+  session belongs to an evaluation run and cannot be changed."
 
 ## Chat messages
 
@@ -95,7 +101,8 @@ DELETE /knowledge-bases/{knowledgeBaseId}
 POST   /knowledge-bases/{knowledgeBaseId}/re-embed
 ```
 
-- Deleting a knowledge base removes it from every agent that used it.
+- Deleting a knowledge base removes it from every agent that used it. It is refused with `409` while an Agentic
+  evaluation run evaluates an agent that uses it.
 - **Embedding identity** (ADR 078). A knowledge base records what made its vectors: the provider (`ollama`),
   the model (`bge-m3`), the model's digest as Ollama lists it, the dimensions (1024), and what is embedded
   for each section (the configured input, ADR 081: `title`, `title-content`, or `path-content`). Its first upload records it; a knowledge base without chunks, new or emptied by deleting its
@@ -362,22 +369,36 @@ GET    /eval/runs/{runId}/report
 GET    /eval/runs/{runId}/results?strategy=&k=&missesOnly=
 ```
 
-A run measures how well retrieval strategies find the evidence of a dataset's cases, without calling a chat
-model (ADR 079). `POST` takes `{ datasetId, strategies, kValues, questionTypes?, splits?, difficulties? }`:
-one or more distinct registered strategies (today `hybrid` and `naive`), one or more distinct k values from 1 to 20, and
-optional filters. A filter left out does not restrict; given, it lists at least one value, from
+A run measures how well the evidence of a dataset's cases is found. There are two kinds:
+
+- A **retrieval run** (`kind` `RETRIEVAL`, ADR 079) scores retrieval strategies, without calling a chat model.
+  `POST` takes `{ datasetId, strategies, kValues, questionTypes?, splits?, difficulties? }`: one or more distinct
+  registered strategies (today `hybrid` and `naive`) and one or more distinct k values from 1 to 20.
+- An **Agentic run** (`kind` `AGENTIC`, ADR 097) asks each case of an agent and scores what its tools returned. It
+  calls the agent's model several times per case. `POST` takes `{ datasetId, agentId, questionTypes?, splits?,
+  difficulties? }`, without `strategies` and `kValues`: the run's strategy is `agentic` and its k values are 3, 5
+  and 10. The agent must be in `AGENTIC` mode, and its knowledge bases exactly the dataset's.
+
+The filters are optional and the same for both. A filter left out does not restrict; given, it lists at least one value, from
 `SIMPLE_RETRIEVAL`, `MULTI_DOCUMENT`, `MULTI_HOP`, `TEMPORAL_VERSIONED`, `TOOL_USE_DIAGNOSTIC`,
 `MULTI_SOURCE`; `DEV`, `TEST`; and 1 to 5. It answers at once with the run and `status` `RUNNING`; the run
 goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FAILED`, or `STOPPED`.
 
 - **Listing runs.** `GET /eval/runs` lists every run, the latest started first, each as `GET …/{runId}` gives
   it; with `datasetId`, only that dataset's (`404` for an unknown dataset).
-- **What a run does.** It first rebuilds the keyword index, so sections deleted or replaced before do not change
+- **What a retrieval run does.** It first rebuilds the keyword index, so sections deleted or replaced before do not change
   the rankings (ADR 089); uploads and all searches wait meanwhile. It waits at most
   5 seconds for each lock it needs, then the run ends `FAILED`. It then takes the
   dataset's cases that match the filters, in order of their external id. For each case and each strategy it
   retrieves the question once, with the largest k, over every knowledge base of the dataset and with no
   metadata filter, and scores every k from that one ranking. It creates no chat and no retrieval-log entry.
+- **What an Agentic run does.** It rebuilds the keyword index and takes the cases in the same way. Each case is asked
+  once, in a chat session of its own, as its question; of a case with several turns that is the first message, and
+  nothing answers when the agent asks the user. The agent works as in a chat, with its limits on model and tool
+  calls, at the case's own moment (`asOf`), or at the run's start for a case without one. The sections its knowledge
+  tools returned, each once and in the order first returned, are scored at each k as a ranking is. The record ids
+  its data tools returned are compared with those the case expects. The run judges evidence, outcomes and cost, not
+  the answers. The sessions are kept, read-only (see Chat sessions).
 - **What counts as found.** A case's relevant sections are the chunks its document evidence aligned to
   (see Benchmark import); another section of the same document is a miss. A case with no aligned evidence
   is retrieved but not measured.
@@ -386,31 +407,47 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   `mrr`: 1 over the rank of the first relevant section in the top k, 0 with none (its mean over cases is
   MRR). `ndcg`: relevance 1 or 0, discounted by log2(rank + 1), over the best order of as many relevant
   sections as fit in k.
-- **A run.** `id`, `datasetId`, the dataset's `releaseId` and `manifestSha256` when it started (null for a
+- **A run.** `id`, `kind`, `datasetId`, the dataset's `releaseId` and `manifestSha256` when it started (null for a
   dataset not imported), `strategies`, `strategySettings` (each strategy's settings when the run was accepted, by
-  strategy name: `candidates` and `rerankCandidates` for `hybrid`, none for `naive`; null for a run from before
-  they were recorded), `kValues` (ascending), `filters` (`questionTypes`, `splits`,
+  strategy name: `candidates` and `rerankCandidates` for `hybrid`, and for `agentic`, whose searches are Hybrid's;
+  none for `naive`; null for a run from before they were recorded), `agent` (Agentic runs only, else null: the agent
+  when the run was accepted, as `id`, `name`, `model`, `toolPacks`, `maxModelCalls`, `maxToolCalls`), `kValues` (ascending), `filters` (`questionTypes`, `splits`,
   `difficulties`, each null when not given), `embeddingIdentity` (`provider`, `model`, `digest`,
   `dimensions`, `input`: the identity the run searched with), `knowledgeBases` (`kbId`, `kbName`, `chunks`
   when it started), `status`, `reason` (why it failed, else null), `casesTotal` (the cases chosen),
   `casesDone` (the cases whose results are stored), `startedAt`, and `finishedAt` (null while it runs).
   `embeddingIdentity` and `knowledgeBases` are null until the run has read them.
 - **Failure.** When the keyword index cannot be rebuilt, the run ends `FAILED` before its first case, with a reason
-  naming it. The first case whose retrieval fails, for example because the embedding service or the re-ranker does not
+  naming it. In a retrieval run, the first case whose retrieval fails, for example because the embedding service or the re-ranker does not
   answer or a knowledge base was embedded with another identity, ends the run `FAILED` with
-  `Case <external id>: <cause>`; no further case is retrieved.
+  `Case <external id>: <cause>`; no further case is retrieved. In an Agentic run, a case whose agent run ends with
+  an error, such as a model service that does not answer, is stored as `FAILED` with its reason, and the run goes on
+  to the next case; any other error, such as a result that cannot be stored, ends the run `FAILED` as above.
 - **Stop.** `POST …/stop` stops a running run before its next case; it ends `STOPPED` and keeps the
-  results it finished. The answer is the run as it is at that moment. A run that is not running is
-  returned unchanged.
+  results it finished. An Agentic run also stops its running case between two steps, and keeps nothing of that case.
+  The answer is the run as it is at that moment. A run that is not running is returned unchanged.
+- **The agent stays as it was.** While an Agentic run runs, changing or deleting its agent, or deleting a knowledge
+  base the agent uses, is refused with `409`.
 - **One at a time.** A second run while one runs, or a run while a benchmark import runs, is refused with
   `409`, and an import while a run runs too. A run still `RUNNING` when the backend stopped is marked
   `FAILED` by the next `POST`, so only one backend may run evaluations against a database.
-- **The report.** `GET …/report` gives `{ runId, status, strategies }`: for each strategy, `byK` lists each
+- **The report.** `GET …/report` gives `{ runId, status, strategies, agentic }`: for each strategy, `byK` lists each
   k with `overall` and `byQuestionType` (only the types with cases). Each has `measured`, `notMeasured`,
   and `metrics`, which maps each metric's name to its mean over the measured cases, to 4 decimals, and is
   null when no case was measured. It is computed from the run's stored results only, so it does not
   change when knowledge bases do. A `COMPLETED` or `STOPPED` run has a report (a stopped run's covers the
   cases it finished).
+- **The report's `agentic` part**, null for a retrieval run, is `{ overall, byQuestionType }`, with
+  `{ questionType, figures }` for each type with cases. `overall` and each `figures` have:
+  - `cases`, and `failed`, how many of them failed. A failed case is left out of every other figure.
+  - `outcomes`: `{ outcome, cases }` for each way a case can end, 0 included: `ANSWERED`, `TERMINATED` (the agent
+    ended the run itself), `ASKED_USER`, `MAX_STEPS`, and `MODEL_CALLS` (it used its model calls without finishing).
+  - The means `modelCalls`, `toolCalls`, `maxPromptTokens` (the largest prompt of one model call), `totalTokens`, and
+    `toolResultChars`, to 4 decimals. The tokens are the provider's own, over the cases it reported any for; a mean
+    is null when no case has a value.
+  - `sections` and `records`, each `{ measured, recall, precision }`: over every section the knowledge tools
+    returned, not only the first k, and over every record the data tools returned. `measured` counts the cases that
+    expect such evidence; the means are null when it is 0.
 - **Per-case results.** `GET …/results` gives, for one `strategy` and one `k` the run used (both required),
   `{ runId, strategy, k, missesOnly, cases }`: each case the run stored, by external id, with `caseId`,
   `externalId`, `question`, `questionType`, `difficulty`, `split`, `measured`, `metrics` (each metric's value
@@ -420,11 +457,17 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   now and null for a chunk no longer stored; ranks and metrics are the stored ones and never change.
   `missesOnly=true` keeps only the measured cases with recall 0 at k. It is refused like the report while the
   run is running or when it failed.
+- **A case's `agentic` part**, null for a retrieval run, has `outcome` (one of the report's, or `FAILED`), `reason`
+  (why it failed, else null), `modelCalls`, `toolCalls`, `maxPromptTokens` and `totalTokens` (null when the provider
+  reported none), `toolResultChars`, `sections` and `records` (each `{ recall, precision }` over all of them, or null
+  when not measured), `returnedRecords` (`{ id, expected }`, in the order first returned), `expectedRecords`, and
+  `sessionId`, the session to read its trace from (null once it is gone). A failed case is listed as not measured,
+  with nothing ranked, and is never a miss.
 
 | `code` | When                                                                                         |
 |--------|----------------------------------------------------------------------------------------------|
-| `400`  | A field is missing or out of range, a strategy is not registered or repeated, a k value is repeated, the dataset has no knowledge bases, or no case matches the filters; per-case results without `strategy` or `k`, or with one the run did not use |
-| `404`  | An unknown dataset or run                                                                    |
+| `400`  | A field is missing or out of range, a strategy is not registered or repeated, a k value is repeated, the dataset has no knowledge bases, or no case matches the filters; `agentId` with `strategies` or `kValues`, or neither kind given in full; an agent that is not in `AGENTIC` mode, or whose knowledge bases are not exactly the dataset's; per-case results without `strategy` or `k`, or with one the run did not use |
+| `404`  | An unknown dataset, agent, or run                                                            |
 | `409`  | A run or an import is running; the report or per-case results of a run that is running or failed |
 
 ## Outside `/api`
