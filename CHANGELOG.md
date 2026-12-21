@@ -228,7 +228,8 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
   and the Evaluation page shows the sum as "Records". A release imported before gets its records when it is
   imported again. One release's records are held at a time; importing another is refused with `409` until
   they are cleared ([how](backend/CONFIGURATION.md#importing-another-benchmark-release)).
-- A CI check fails a pull request whose code, database, or ADR files contain a benchmark id.
+- A CI check fails a pull request whose code, database files, ADRs, evaluation reports, README or CHANGELOG contain a
+  benchmark id.
 - The Naive baseline on the test split is recorded in
   [docs/evaluation/naive-baseline.md](docs/evaluation/naive-baseline.md): 240 cases, retrieval only,
   overall and by question type at k 3, 5, and 10 (recall at 10: 0.3870; MRR at 10: 0.2666). Later
@@ -263,6 +264,11 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 - An Agentic run's report and per-case results have an `agentic` part, null for retrieval runs: how the cases ended,
   the mean model calls, tool calls, tokens and characters of tool results, and recall and precision over every
   section and every record the tools returned.
+- The Agentic results on the test split are recorded in
+  [docs/evaluation/agentic-vs-hybrid.md](docs/evaluation/agentic-vs-hybrid.md): evidence, outcomes and cost. Its first 10
+  sections hold 0.403 of a question's evidence on average, against Hybrid's 0.530; everything it retrieved in a case,
+  53 sections on average, holds 0.812, which is not comparable with Hybrid's 0.530 over 10
+  sections. Whether the answers are right is not measured yet.
 - The sessions of an Agentic run are in no chat list, can be opened from a case's result, and refuse every change
   with `409`. While the run runs, so does changing or deleting its agent or a knowledge base the agent uses.
 - Reads for the screens (ADR 080): `GET /api/benchmark/import` lists the imports, latest first;

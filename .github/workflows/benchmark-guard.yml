@@ -22,11 +22,11 @@ jobs:
           persist-credentials: false
 
       # The benchmark is read from a local path and never committed (ADR 077). Its document and question ids
-      # are written only here, and this file is outside the folders searched. The project's fixture uses ids
+      # are written only here, and this file is outside the paths searched. The project's fixture uses ids
       # of its own format, so any match is benchmark content; the log names its file and line.
       - name: No benchmark ids in committed files
         run: |
-          if git grep -nE 'KB-(BR|API|TS|REL|CASE)-[0-9]{3}|FP-BM-' -- backend ui db docs/adr; then
+          if git grep -nE 'KB-(BR|API|TS|REL|CASE)-[0-9]{3}|FP-BM-' -- backend ui db docs/adr docs/evaluation README.md CHANGELOG.md; then
             echo "::error::Benchmark ids found in committed files (listed above); benchmark content must stay out of the repository."
             exit 1
           fi
