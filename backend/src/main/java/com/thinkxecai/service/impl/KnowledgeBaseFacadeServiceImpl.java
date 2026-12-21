@@ -41,6 +41,7 @@ public class KnowledgeBaseFacadeServiceImpl implements KnowledgeBaseFacadeServic
     private final EmbeddingService embeddingService;
     private final EmbeddingIdentitySource embeddingIdentitySource;
     private final TransactionTemplate transactionTemplate;
+    private final EvaluatedAgents evaluatedAgents;
 
     @Override
     public List<KnowledgeBaseVO> listKnowledgeBases() {
@@ -72,14 +73,15 @@ public class KnowledgeBaseFacadeServiceImpl implements KnowledgeBaseFacadeServic
     }
 
     @Override
-    @Transactional
     public void deleteKnowledgeBase(UUID knowledgeBaseId) {
-        if (knowledgeBaseMapper.deleteById(knowledgeBaseId) == 0) {
-            throw notFound();
-        }
-        agentMapper.removeAllowedKb(knowledgeBaseId);
-        FileCleanup.afterCommit("knowledge base " + knowledgeBaseId,
-                () -> documentStorageService.deleteKnowledgeBaseFiles(knowledgeBaseId));
+        evaluatedAgents.deleteKnowledgeBase(knowledgeBaseId, () -> {
+            if (knowledgeBaseMapper.deleteById(knowledgeBaseId) == 0) {
+                throw notFound();
+            }
+            FileCleanup.afterCommit("knowledge base " + knowledgeBaseId,
+                    () -> documentStorageService.deleteKnowledgeBaseFiles(knowledgeBaseId));
+            return agentMapper.removeAllowedKb(knowledgeBaseId);
+        });
     }
 
     @Override

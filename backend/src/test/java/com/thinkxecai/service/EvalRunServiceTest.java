@@ -11,6 +11,7 @@ import com.thinkxecai.model.CaseSplit;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.request.StartEvalRunRequest;
+import com.thinkxecai.model.request.UpdateAgentRequest;
 import com.thinkxecai.model.vo.EvalRunAgentVO;
 import com.thinkxecai.model.vo.EvalRunFiltersVO;
 import com.thinkxecai.model.vo.EvalRunReportVO;
@@ -81,6 +82,12 @@ class EvalRunServiceTest extends ServiceTestSupport {
 
     @Autowired
     private EvalRunFacadeService service;
+
+    @Autowired
+    private AgentFacadeService agents;
+
+    @Autowired
+    private KnowledgeBaseFacadeService knowledgeBases;
 
     @Autowired
     private BenchmarkImportFacadeService imports;
@@ -618,6 +625,69 @@ class EvalRunServiceTest extends ServiceTestSupport {
             assertRefused(agenticRequest(agent("AGENTIC", kbs)), 400,
                     "agentId: the agent's knowledge bases must be exactly the dataset's");
         }
+    }
+
+    // Scenarios: An agent being evaluated is edited; The run has ended
+    @Test
+    void anAgentIsNotChangedWhileARunAsksItsCases() {
+        gate = new CountDownLatch(1);
+        when(chatClientRegistry.get(anyString())).thenAnswer(invocation -> {
+            gate.await(30, TimeUnit.SECONDS);
+            throw new IllegalArgumentException("no such model");
+        });
+        UUID agent = agent("AGENTIC", kbA, kbB);
+        UUID other = agent("AGENTIC", kbA);
+        UUID unusedKb = insertKnowledgeBase(PREFIX + "unused");
+        UpdateAgentRequest edit = new UpdateAgentRequest();
+        edit.setDescription("edited");
+
+        EvalRunVO started = service.startRun(agenticRequest(agent));
+
+        for (Runnable change : List.<Runnable>of(() -> agents.updateAgent(agent, edit), () -> agents.deleteAgent(agent),
+                () -> knowledgeBases.deleteKnowledgeBase(kbA))) {
+            assertThatThrownBy(change::run)
+                    .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409))
+                    .hasMessageContaining("being evaluated; stop the run or wait until it finishes.");
+        }
+        assertThat(count("agent", "id = ? AND description IS DISTINCT FROM 'edited'", agent)).isEqualTo(1);
+        assertThat(count("knowledge_base", "id = ?", kbA)).isEqualTo(1);
+        agents.updateAgent(other, edit);
+        knowledgeBases.deleteKnowledgeBase(unusedKb);
+
+        service.stopRun(UUID.fromString(started.getId()));
+        gate.countDown();
+        awaitFinished(started);
+        assertThat(agents.updateAgent(agent, edit).getDescription()).isEqualTo("edited");
+        agents.deleteAgent(agent);
+        assertThat(count("agent", "id = ?", agent)).isZero();
+    }
+
+    // Scenario: A retrieval run locks no agent
+    @Test
+    void agentsAndTheirKnowledgeBasesStayEditableDuringARetrievalRun() {
+        gate = new CountDownLatch(1);
+        UUID agent = agent("AGENTIC", kbA, kbB);
+        UpdateAgentRequest edit = new UpdateAgentRequest();
+        edit.setDescription("edited");
+
+        EvalRunVO started = service.startRun(request(List.of(1)));
+
+        assertThat(service.getRun(UUID.fromString(started.getId())).getStatus()).isEqualTo(Status.RUNNING);
+        assertThat(agents.updateAgent(agent, edit).getDescription()).isEqualTo("edited");
+    }
+
+    // Scenario: A run an earlier backend left
+    @Test
+    void aRunLeftRunningByAnEarlierBackendLocksNoAgent() {
+        UUID agent = agent("AGENTIC", kbA, kbB);
+        jdbcTemplate.update("""
+                INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status, cases_total)
+                VALUES (?, 'AGENTIC', ?, '{}', '["agentic"]', '[3]', '{}', 'RUNNING', 1)""", dataset, agent);
+
+        agents.deleteAgent(agent);
+
+        assertThat(count("agent", "id = ?", agent)).isZero();
+        jdbcTemplate.update("DELETE FROM eval_run WHERE dataset_id = ?", dataset);
     }
 
     // Scenario: Both kinds at once are refused (and neither)

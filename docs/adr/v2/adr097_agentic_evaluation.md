@@ -67,6 +67,10 @@ the agent needs come in later messages from a simulated user, which comes with a
 8. **The limits on dev first.** Before the test run, the 60 dev cases run with ADR 095's limits. If more than 3 of
    them end at the step cap or the model-call limit, the counts and a proposed raise go to the owner before the test
    run. ADR 095 is amended with the dev figures either way.
+9. **The agent stays as it was.** While a run asks its cases of an agent, changing or deleting that agent, or
+   deleting a knowledge base it lists, is refused with `409`; every case reads the agent again, so a change would
+   make later cases measure another agent than the run records. The agent is free again once the run ends. A run
+   left `RUNNING` by a backend that stopped refuses nothing.
 
 ## Trade-offs
 

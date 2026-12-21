@@ -34,6 +34,7 @@ public class AgentFacadeServiceImpl implements AgentFacadeService {
     private final ToolFacadeService toolFacadeService;
     private final RagModeRegistry ragModes;
     private final DataToolPackRegistry dataToolPacks;
+    private final EvaluatedAgents evaluatedAgents;
 
     @Override
     public List<AgentVO> listAgents() {
@@ -56,8 +57,11 @@ public class AgentFacadeServiceImpl implements AgentFacadeService {
     }
 
     @Override
-    @Transactional
     public AgentVO updateAgent(UUID agentId, UpdateAgentRequest request) {
+        return evaluatedAgents.changeAgent(agentId, () -> update(agentId, request));
+    }
+
+    private AgentVO update(UUID agentId, UpdateAgentRequest request) {
         findExisting(agentId);
         requireRegisteredMode(request.getRagMode());
         requireOptionalTools(request.getAllowedTools());
@@ -75,9 +79,8 @@ public class AgentFacadeServiceImpl implements AgentFacadeService {
     }
 
     @Override
-    @Transactional
     public void deleteAgent(UUID agentId) {
-        if (agentMapper.deleteById(agentId) == 0) {
+        if (evaluatedAgents.changeAgent(agentId, () -> agentMapper.deleteById(agentId)) == 0) {
             throw notFound();
         }
     }
