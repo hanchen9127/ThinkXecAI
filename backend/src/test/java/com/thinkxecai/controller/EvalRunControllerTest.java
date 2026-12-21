@@ -135,7 +135,7 @@ class EvalRunControllerTest {
                         new EvalRunReportVO.MeansVO(6, 2, metrics),
                         List.of(new EvalRunReportVO.QuestionTypeMeansVO(QuestionType.MULTI_HOP, 2, 0, metrics),
                                 new EvalRunReportVO.QuestionTypeMeansVO(QuestionType.TEMPORAL_VERSIONED, 0, 2,
-                                        null))))))));
+                                        null)))))), null));
 
         mockMvc.perform(get("/api/eval/runs/" + ID + "/report"))
                 .andExpect(jsonPath("$.code").value(200))
@@ -249,7 +249,7 @@ class EvalRunControllerTest {
                 "naive", 3, true, List.of(new CaseResultVO("c-1", "Q-1", "Which station?", QuestionType.MULTI_HOP, 2,
                 CaseSplit.DEV, true, metrics,
                 List.of(new RelevantSectionVO(new ChunkRefVO(chunk, "Deposit refunds", "deposits.md", "policies"), 2)),
-                List.of(new RankedSectionVO(1, new ChunkRefVO("c-x", null, null, null), false))))));
+                List.of(new RankedSectionVO(1, new ChunkRefVO("c-x", null, null, null), false)), null))));
 
         mockMvc.perform(get("/api/eval/runs/" + ID + "/results")
                         .param("strategy", "naive").param("k", "3").param("missesOnly", "true"))

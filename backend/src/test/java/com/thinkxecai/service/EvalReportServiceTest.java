@@ -1,17 +1,24 @@
 package com.thinkxecai.service;
 
 import com.thinkxecai.exception.BizException;
+import com.thinkxecai.model.AgentCaseOutcome;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.vo.EvalRunReportVO;
+import com.thinkxecai.model.vo.EvalRunReportVO.AgenticFiguresVO;
+import com.thinkxecai.model.vo.EvalRunReportVO.AgenticQuestionTypeVO;
+import com.thinkxecai.model.vo.EvalRunReportVO.AgenticReportVO;
 import com.thinkxecai.model.vo.EvalRunReportVO.KReportVO;
 import com.thinkxecai.model.vo.EvalRunReportVO.MeansVO;
+import com.thinkxecai.model.vo.EvalRunReportVO.OutcomeCountVO;
 import com.thinkxecai.model.vo.EvalRunReportVO.QuestionTypeMeansVO;
+import com.thinkxecai.model.vo.EvalRunReportVO.SetMeansVO;
 import com.thinkxecai.model.vo.EvalRunVO.Status;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -132,6 +139,37 @@ class EvalReportServiceTest extends ServiceTestSupport {
         assertThat(report.strategies().get(1).byK().get(0).overall().metrics()).isEqualTo(means(0, 0, 0, 0));
     }
 
+    // Scenario: An Agentic report (and by question type)
+    @Test
+    void anAgenticReportCountsFailedCasesAndLeavesThemOutOfItsMeans() {
+        UUID run = agenticRun();
+        UUID first = insertCase("Q-1", QuestionType.MULTI_HOP);
+        agentCase(run, first, "ANSWERED", 2, 3, 1000, 1500, 400, "0.5, 1.0", "1.0, 0.25");
+        // The same case in another run is not this run's.
+        agentCase(agenticRun(), first, "MAX_STEPS", 20, 20, 5000, 9000, 7000, "1.0, 1.0", "1.0, 1.0");
+        agentCase(run, insertCase("Q-2", QuestionType.MULTI_HOP), "ASKED_USER", 1, 1, null, null, 101, null, "0.0, 0.0");
+        agentCase(run, insertCase("Q-3", QuestionType.SIMPLE_RETRIEVAL), "ANSWERED", 2, 0, 2001, 2500, 0,
+                "0.16666, 0.33333", "0.0, 0.0");
+        agentCase(run, insertCase("Q-4", QuestionType.TEMPORAL_VERSIONED), "FAILED", 9, 9, 9000, 9000, 9000, null, null);
+
+        AgenticReportVO agentic = service.getReport(run).agentic();
+
+        assertThat(agentic.overall()).isEqualTo(new AgenticFiguresVO(4, 1, outcomes(2, 1), 1.6667, 1.3333, 1500.5,
+                2000.0, 167.0, new SetMeansVO(2, 0.3333, 0.6667), new SetMeansVO(3, 0.3333, 0.0833)));
+        assertThat(agentic.byQuestionType()).containsExactly(
+                new AgenticQuestionTypeVO(QuestionType.SIMPLE_RETRIEVAL, new AgenticFiguresVO(1, 0, outcomes(1, 0), 2.0,
+                        0.0, 2001.0, 2500.0, 0.0, new SetMeansVO(1, 0.1667, 0.3333), new SetMeansVO(1, 0.0, 0.0))),
+                new AgenticQuestionTypeVO(QuestionType.MULTI_HOP, new AgenticFiguresVO(2, 0, outcomes(1, 1), 1.5, 2.0,
+                        1000.0, 1500.0, 250.5, new SetMeansVO(1, 0.5, 1.0), new SetMeansVO(2, 0.5, 0.125))),
+                new AgenticQuestionTypeVO(QuestionType.TEMPORAL_VERSIONED, new AgenticFiguresVO(1, 1, outcomes(0, 0),
+                        null, null, null, null, null, new SetMeansVO(0, null, null), new SetMeansVO(0, null, null))));
+    }
+
+    @Test
+    void aRetrievalRunHasNoAgenticPart() {
+        assertThat(service.getReport(run("COMPLETED", "[\"naive\"]", "[1]")).agentic()).isNull();
+    }
+
     // A report does not change when the knowledge bases do (its stored half: the case's evidence changing)
     @Test
     void theReportReadsOnlyTheStoredResults() {
@@ -188,6 +226,38 @@ class EvalReportServiceTest extends ServiceTestSupport {
                 INSERT INTO eval_run (dataset_id, strategies, k_values, filters, status, cases_total, finished_at)
                 VALUES (?, ?::jsonb, ?::jsonb, '{}', ?, 3, CASE WHEN ? = 'RUNNING' THEN NULL ELSE now() END)
                 RETURNING id""", UUID.class, dataset, strategies, kValues, status, status);
+    }
+
+    private UUID agenticRun() {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status, cases_total,
+                                      finished_at)
+                VALUES (?, 'AGENTIC', gen_random_uuid(), '{}', '["agentic"]', '[3]', '{}', 'COMPLETED', 4, now())
+                RETURNING id""", UUID.class, dataset);
+    }
+
+    /** Sections and records as "recall, precision"; null when not measured. */
+    private void agentCase(UUID run, UUID kase, String outcome, int modelCalls, int toolCalls, Integer maxPrompt,
+                           Integer tokens, int characters, String sections, String records) {
+        jdbcTemplate.update("""
+                INSERT INTO eval_agent_case (run_id, case_id, outcome, reason, model_calls, tool_calls, max_prompt_tokens,
+                                             total_tokens, tool_result_chars, records_returned, records_relevant,
+                                             section_metrics, record_metrics)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '[]', ?::jsonb, ?::jsonb)""", run, kase, outcome,
+                "FAILED".equals(outcome) ? "down" : null, modelCalls, toolCalls, maxPrompt, tokens, characters,
+                scores(sections), scores(records));
+    }
+
+    private static String scores(String recallAndPrecision) {
+        return recallAndPrecision == null ? null
+                : "{\"recall\": " + recallAndPrecision.replace(", ", ", \"precision\": ") + "}";
+    }
+
+    private static List<OutcomeCountVO> outcomes(int answered, int askedUser) {
+        return List.of(new OutcomeCountVO(AgentCaseOutcome.ANSWERED, answered),
+                new OutcomeCountVO(AgentCaseOutcome.TERMINATED, 0),
+                new OutcomeCountVO(AgentCaseOutcome.ASKED_USER, askedUser),
+                new OutcomeCountVO(AgentCaseOutcome.MAX_STEPS, 0), new OutcomeCountVO(AgentCaseOutcome.MODEL_CALLS, 0));
     }
 
     private UUID insertCase(String externalId, QuestionType type) {

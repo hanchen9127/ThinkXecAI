@@ -11,6 +11,7 @@ import com.thinkxecai.mapper.ChatSessionMapper;
 import com.thinkxecai.mapper.EvalAgentCaseMapper;
 import com.thinkxecai.mapper.EvalResultMapper;
 import com.thinkxecai.mapper.EvalRunMapper;
+import com.thinkxecai.model.AgentCaseOutcome;
 import com.thinkxecai.model.ChatMessageRole;
 import com.thinkxecai.model.entity.ChatMessageEntity;
 import com.thinkxecai.model.entity.ChatSessionEntity;
@@ -32,8 +33,6 @@ import java.util.function.BooleanSupplier;
  */
 @Component
 class AgenticCaseRunner {
-
-    private static final String FAILED = "FAILED";
 
     private final AgentRunner agentRunner;
     private final AgentMapper agentMapper;
@@ -112,7 +111,7 @@ class AgenticCaseRunner {
         Set<String> expectedRecords = CaseEvidence.records(evalCase);
         EvalAgentCaseEntity row = EvalAgentCaseEntity.builder()
                 .runId(plan.runId()).caseId(evalCase.getId()).sessionId(sessionId)
-                .outcome(failed ? FAILED : ending.outcome().name())
+                .outcome(failed ? AgentCaseOutcome.FAILED.name() : ending.outcome().name())
                 .reason(failed ? ending.notice() : null)
                 .modelCalls(score.modelCalls()).toolCalls(score.toolCalls())
                 .maxPromptTokens(score.maxPromptTokens()).totalTokens(score.totalTokens())

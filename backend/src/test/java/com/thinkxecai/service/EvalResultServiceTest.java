@@ -1,13 +1,17 @@
 package com.thinkxecai.service;
 
+import com.thinkxecai.evaluation.metric.SetScores;
 import com.thinkxecai.exception.BizException;
+import com.thinkxecai.model.AgentCaseOutcome;
 import com.thinkxecai.model.CaseSplit;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.vo.ChunkRefVO;
 import com.thinkxecai.model.vo.EvalCaseResultsVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO.AgenticCaseVO;
 import com.thinkxecai.model.vo.EvalCaseResultsVO.CaseResultVO;
 import com.thinkxecai.model.vo.EvalCaseResultsVO.RankedSectionVO;
 import com.thinkxecai.model.vo.EvalCaseResultsVO.RelevantSectionVO;
+import com.thinkxecai.model.vo.EvalCaseResultsVO.ReturnedRecordVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,6 +74,7 @@ class EvalResultServiceTest extends ServiceTestSupport {
         assertThat(read.cases()).extracting(CaseResultVO::externalId).containsExactly("Q-1", "Q-2", "Q-3");
         CaseResultVO q1 = read.cases().get(0);
         assertThat(q1.question()).isEqualTo("q Q-1");
+        assertThat(q1.agentic()).isNull();
         assertThat(q1.questionType()).isEqualTo(QuestionType.MULTI_HOP);
         assertThat(q1.split()).isEqualTo(CaseSplit.DEV);
         assertThat(q1.measured()).isTrue();
@@ -102,6 +107,44 @@ class EvalResultServiceTest extends ServiceTestSupport {
         assertThat(hybrid.cases()).extracting(CaseResultVO::externalId).containsExactly("Q-1");
         assertThat(hybrid.cases().get(0).ranked().get(0).chunk()).isEqualTo(ref(refunds, "Deposit refunds"));
         assertThat(hybrid.cases().get(0).metrics()).containsEntry("mrr", 1.0);
+    }
+
+    // Scenario: A failed Agentic case is listed (in the order of external ids, next to cases that ended)
+    @Test
+    void anAgenticRunsCasesSayHowTheyWentAndAFailedOneIsListed() {
+        UUID session = insertChatSession(insertAgent("Support"), "Q-1");
+        jdbcTemplate.update("UPDATE eval_run SET kind = 'AGENTIC', agent_id = gen_random_uuid(), agent = '{}' "
+                + "WHERE id = ?", run);
+        jdbcTemplate.update("DELETE FROM eval_result WHERE run_id = ? AND case_id = "
+                + "(SELECT id FROM eval_case WHERE dataset_id = ? AND external_id = 'Q-2')", run, dataset);
+        agentCase("Q-1", session, "ANSWERED", null, 1900, 3400, "[\"r:2\", \"r:9\"]", "[\"r:1\", \"r:2\"]",
+                "{\"recall\": 1.0, \"precision\": 0.25}", "{\"recall\": 0.5, \"precision\": 0.75}");
+        agentCase("Q-2", session, "FAILED", "The model is down", null, null, "[\"r:7\"]", "[]", null, null);
+        agentCase("Q-3", null, "ASKED_USER", null, null, null, "[]", "[]", null, null);
+
+        List<CaseResultVO> cases = results.getCaseResults(run, "naive", 3, false).cases();
+
+        assertThat(cases).extracting(CaseResultVO::externalId).containsExactly("Q-1", "Q-2", "Q-3");
+        assertThat(cases.get(0).ranked()).hasSize(3);
+        assertThat(cases.get(0).agentic()).isEqualTo(new AgenticCaseVO(AgentCaseOutcome.ANSWERED, null, 2, 3, 1900, 3400,
+                812, new SetScores(1.0, 0.25), new SetScores(0.5, 0.75),
+                List.of(new ReturnedRecordVO("r:2", true), new ReturnedRecordVO("r:9", false)), List.of("r:1", "r:2"),
+                session.toString()));
+        CaseResultVO failed = cases.get(1);
+        assertThat(failed.question()).isEqualTo("q Q-2");
+        assertThat(failed.questionType()).isEqualTo(QuestionType.SIMPLE_RETRIEVAL);
+        assertThat(failed.difficulty()).isEqualTo(2);
+        assertThat(failed.split()).isEqualTo(CaseSplit.DEV);
+        assertThat(failed.measured()).isFalse();
+        assertThat(failed.metrics()).isNull();
+        assertThat(failed.ranked()).isEmpty();
+        assertThat(failed.relevant()).isEmpty();
+        assertThat(failed.agentic()).isEqualTo(new AgenticCaseVO(AgentCaseOutcome.FAILED, "The model is down", 2, 3, null,
+                null, 812, null, null, List.of(new ReturnedRecordVO("r:7", false)), List.of(), session.toString()));
+        assertThat(cases.get(2).agentic().sessionId()).isNull();
+        // A failed case was not measured, so it is no miss.
+        assertThat(results.getCaseResults(run, "naive", 1, true).cases()).extracting(CaseResultVO::externalId)
+                .containsExactly("Q-1");
     }
 
     // Scenario: A section found only beyond k
@@ -205,6 +248,18 @@ class EvalResultServiceTest extends ServiceTestSupport {
                 INSERT INTO eval_result (run_id, case_id, strategy, retrieved, relevant, metrics)
                 VALUES (?, ?, 'naive', ?::jsonb, ?::jsonb, ?::jsonb)""", run, evalCase, json(ranked), json(relevant),
                 metrics);
+    }
+
+    /** An agent's run of a case with 2 model calls, 3 tool calls and 812 characters of tool results. */
+    private void agentCase(String externalId, UUID session, String outcome, String reason, Integer maxPrompt,
+                           Integer tokens, String returned, String expected, String sections, String records) {
+        jdbcTemplate.update("""
+                INSERT INTO eval_agent_case (run_id, case_id, session_id, outcome, reason, model_calls, tool_calls,
+                                             max_prompt_tokens, total_tokens, tool_result_chars, records_returned,
+                                             records_relevant, section_metrics, record_metrics)
+                SELECT ?, id, ?, ?, ?, 2, 3, ?, ?, 812, ?::jsonb, ?::jsonb, ?::jsonb, ?::jsonb
+                FROM eval_case WHERE dataset_id = ? AND external_id = ?""", run, session, outcome, reason, maxPrompt,
+                tokens, returned, expected, sections, records, dataset, externalId);
     }
 
     private static String json(List<UUID> ids) {

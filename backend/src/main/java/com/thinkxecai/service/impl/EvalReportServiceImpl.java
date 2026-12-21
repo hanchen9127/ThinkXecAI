@@ -1,9 +1,8 @@
 package com.thinkxecai.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.evaluation.metric.RetrievalMetric;
+import com.thinkxecai.mapper.EvalAgentCaseMapper;
 import com.thinkxecai.mapper.EvalResultMapper;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.entity.EvalCaseResultEntity;
@@ -28,6 +27,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 
+import static com.thinkxecai.service.impl.StoredJson.read;
+
 /**
  * Computes a run's report from its stored results alone (ADR 079): no retrieval, no reading of chunks, knowledge
  * bases or the cases' current evidence, so the report changes only if the stored results do. The results are read
@@ -37,16 +38,18 @@ import java.util.UUID;
 @Service
 public class EvalReportServiceImpl implements EvalReportService {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final int DECIMALS = 4;
 
     private final FinishedRuns finishedRuns;
     private final EvalResultMapper resultMapper;
+    private final EvalAgentCaseMapper agentCaseMapper;
     private final List<String> metricOrder;
 
-    public EvalReportServiceImpl(FinishedRuns finishedRuns, EvalResultMapper resultMapper, List<RetrievalMetric> metrics) {
+    public EvalReportServiceImpl(FinishedRuns finishedRuns, EvalResultMapper resultMapper,
+                                 EvalAgentCaseMapper agentCaseMapper, List<RetrievalMetric> metrics) {
         this.finishedRuns = finishedRuns;
         this.resultMapper = resultMapper;
+        this.agentCaseMapper = agentCaseMapper;
         this.metricOrder = metrics.stream().map(RetrievalMetric::name).toList();
     }
 
@@ -79,7 +82,9 @@ public class EvalReportServiceImpl implements EvalReportService {
             }
             byStrategy.add(new StrategyReportVO(strategy, byK));
         }
-        return new EvalRunReportVO(runId.toString(), status, byStrategy);
+        boolean agentic = EvalRunVO.Kind.valueOf(run.getKind()) == EvalRunVO.Kind.AGENTIC;
+        return new EvalRunReportVO(runId.toString(), status, byStrategy,
+                agentic ? AgenticReport.of(agentCaseMapper.listByRunId(runId)) : null);
     }
 
     /** The means at {@code k} over the measured results, in their stored order; rounded once, here. */
@@ -112,7 +117,7 @@ public class EvalReportServiceImpl implements EvalReportService {
         return new MeansVO(measured, results.size() - measured, metrics);
     }
 
-    private static double rounded(double value) {
+    static double rounded(double value) {
         return BigDecimal.valueOf(value).setScale(DECIMALS, RoundingMode.HALF_UP).doubleValue();
     }
 
@@ -140,17 +145,6 @@ public class EvalReportServiceImpl implements EvalReportService {
         static Scored of(EvalCaseResultEntity result) {
             return new Scored(result.getExternalId(), result.getStrategy(), result.getQuestionType(),
                     read(result.getMetrics(), new TypeReference<>() { }));
-        }
-    }
-
-    private static <T> T read(String json, TypeReference<T> type) {
-        if (json == null) {
-            return null;
-        }
-        try {
-            return JSON.readValue(json, type);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("A stored evaluation run could not be read", e);
         }
     }
 

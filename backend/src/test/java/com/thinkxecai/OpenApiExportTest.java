@@ -212,7 +212,17 @@ class OpenApiExportTest {
         assertThat(names(schema("KbChunkCountVO").get("required"))).containsExactlyInAnyOrder("kbId", "kbName", "chunks");
         // The report: metrics by name, so a new metric needs no schema change.
         assertThat(names(schema("EvalRunReportVO").get("required"))).containsExactlyInAnyOrder("runId", "status",
-                "strategies");
+                "strategies", "agentic");
+        // An Agentic run's figures (ADR 097): null for a retrieval run; a mean is null without a value to average.
+        assertThat(schema("EvalRunReportVO").at("/properties/agentic/oneOf/0/$ref").asText())
+                .isEqualTo("#/components/schemas/AgenticReportVO");
+        assertThat(names(schema("AgenticFiguresVO").get("required"))).containsExactlyInAnyOrder("cases", "failed",
+                "outcomes", "modelCalls", "toolCalls", "maxPromptTokens", "totalTokens", "toolResultChars", "sections",
+                "records");
+        assertThat(names(schema("AgenticFiguresVO").at("/properties/totalTokens/type"))).containsExactly("number", "null");
+        assertThat(names(schema("SetMeansVO").at("/properties/recall/type"))).containsExactly("number", "null");
+        assertThat(names(schema("OutcomeCountVO").at("/properties/outcome/enum"))).containsExactly("ANSWERED",
+                "TERMINATED", "ASKED_USER", "MAX_STEPS", "MODEL_CALLS", "FAILED");
         assertThat(names(schema("MeansVO").get("required"))).containsExactlyInAnyOrder("measured", "notMeasured",
                 "metrics");
         assertThat(names(schema("MeansVO").at("/properties/metrics/type"))).containsExactly("object", "null");
@@ -250,7 +260,17 @@ class OpenApiExportTest {
         // rank is null when it is not in the top k.
         JsonNode caseResult = schema("CaseResultVO");
         assertThat(names(caseResult.get("required"))).containsExactlyInAnyOrder("caseId", "externalId", "question",
-                "questionType", "difficulty", "split", "measured", "metrics", "relevant", "ranked");
+                "questionType", "difficulty", "split", "measured", "metrics", "relevant", "ranked",
+                "agentic");
+        assertThat(caseResult.at("/properties/agentic/oneOf/0/$ref").asText())
+                .isEqualTo("#/components/schemas/AgenticCaseVO");
+        JsonNode agenticCase = schema("AgenticCaseVO");
+        assertThat(names(agenticCase.get("required"))).containsExactlyInAnyOrder("outcome", "reason", "modelCalls",
+                "toolCalls", "maxPromptTokens", "totalTokens", "toolResultChars", "sections", "records",
+                "returnedRecords", "expectedRecords", "sessionId");
+        assertThat(agenticCase.at("/properties/records/oneOf/0/$ref").asText())
+                .isEqualTo("#/components/schemas/SetScores");
+        assertThat(names(agenticCase.at("/properties/sessionId/type"))).containsExactly("string", "null");
         assertThat(names(caseResult.at("/properties/metrics/type"))).containsExactly("object", "null");
         assertThat(names(schema("RelevantSectionVO").at("/properties/rank/type"))).containsExactly("integer", "null");
         assertThat(names(schema("RankedSectionVO").get("required"))).containsExactlyInAnyOrder("rank", "chunk",

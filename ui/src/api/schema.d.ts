@@ -553,6 +553,54 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        AgenticCaseVO: {
+            expectedRecords: string[];
+            /** Format: int32 */
+            maxPromptTokens: number | null;
+            /** Format: int32 */
+            modelCalls: number;
+            /** @enum {string} */
+            outcome: "ANSWERED" | "TERMINATED" | "ASKED_USER" | "MAX_STEPS" | "MODEL_CALLS" | "FAILED";
+            reason: string | null;
+            records: components["schemas"]["SetScores"] | null;
+            returnedRecords: components["schemas"]["ReturnedRecordVO"][];
+            sections: components["schemas"]["SetScores"] | null;
+            sessionId: string | null;
+            /** Format: int32 */
+            toolCalls: number;
+            /** Format: int32 */
+            toolResultChars: number;
+            /** Format: int32 */
+            totalTokens: number | null;
+        };
+        AgenticFiguresVO: {
+            /** Format: int32 */
+            cases: number;
+            /** Format: int32 */
+            failed: number;
+            /** Format: double */
+            maxPromptTokens: number | null;
+            /** Format: double */
+            modelCalls: number | null;
+            outcomes: components["schemas"]["OutcomeCountVO"][];
+            records: components["schemas"]["SetMeansVO"];
+            sections: components["schemas"]["SetMeansVO"];
+            /** Format: double */
+            toolCalls: number | null;
+            /** Format: double */
+            toolResultChars: number | null;
+            /** Format: double */
+            totalTokens: number | null;
+        };
+        AgenticQuestionTypeVO: {
+            figures: components["schemas"]["AgenticFiguresVO"];
+            /** @enum {string} */
+            questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
+        };
+        AgenticReportVO: {
+            byQuestionType: components["schemas"]["AgenticQuestionTypeVO"][];
+            overall: components["schemas"]["AgenticFiguresVO"];
+        };
         ApiResponseAgentVO: {
             /** Format: int32 */
             code: number;
@@ -767,6 +815,7 @@ export interface components {
             messageId: string;
         };
         CaseResultVO: {
+            agentic: components["schemas"]["AgenticCaseVO"] | null;
             caseId: string;
             /** Format: int32 */
             difficulty: number;
@@ -991,6 +1040,7 @@ export interface components {
             splits: ("DEV" | "TEST")[] | null;
         };
         EvalRunReportVO: {
+            agentic: components["schemas"]["AgenticReportVO"] | null;
             runId: string;
             /** @enum {string} */
             status: "RUNNING" | "COMPLETED" | "FAILED" | "STOPPED";
@@ -1070,6 +1120,12 @@ export interface components {
             effectiveAt: string | null;
             errorCodes: string[];
         };
+        OutcomeCountVO: {
+            /** Format: int32 */
+            cases: number;
+            /** @enum {string} */
+            outcome: "ANSWERED" | "TERMINATED" | "ASKED_USER" | "MAX_STEPS" | "MODEL_CALLS" | "FAILED";
+        };
         ProvenanceVO: {
             /** Format: int32 */
             denseRank: number | null;
@@ -1146,6 +1202,24 @@ export interface components {
             /** Format: int32 */
             rank: number;
             title: string;
+        };
+        ReturnedRecordVO: {
+            expected: boolean;
+            id: string;
+        };
+        SetMeansVO: {
+            /** Format: int32 */
+            measured: number;
+            /** Format: double */
+            precision: number | null;
+            /** Format: double */
+            recall: number | null;
+        };
+        SetScores: {
+            /** Format: double */
+            precision?: number;
+            /** Format: double */
+            recall?: number;
         };
         StartEvalRunRequest: {
             /** Format: uuid */
