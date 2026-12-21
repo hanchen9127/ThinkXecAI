@@ -227,6 +227,10 @@ as a symptom) and `question` (at most 1,000 characters). It counts as a tool cal
 have run, the run ends with its question as the reply (see Chat messages). Before each Agentic run, one model call
 that is not among the 12 reads the case conditions from the new message (see Case conditions).
 
+A data tool that requires a scope field, such as `accountId` or `environment`, is offered only when the run starts
+with a value for each it requires (ADR 098); without them the payment platform's pack offers only
+`get_service_status`, and the model is told what the other tools wait for. All are offered when that reading failed.
+
 ## Case conditions
 
 ```

@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
 /**
  * The case conditions as the system message states them at the start of an Agentic run (ADR 096 §5): one field per
  * line, ids by kind, a correction marked with the value it replaced, and after a scope change the ids it cleared and
- * the instruction to query again.
+ * the instruction to query again. After it, the fields that record tools wait for (ADR 098).
  */
 public final class ConditionInstructions {
 
@@ -19,7 +19,17 @@ public final class ConditionInstructions {
     private ConditionInstructions() {
     }
 
-    public static String block(ConditionReading reading) {
+    /** The block and, when record tools wait for fields without a value, a line naming those. */
+    public static String block(ConditionReading reading, List<String> waitingFor) {
+        return waitingFor.isEmpty() ? block(reading) : block(reading) + "\n" + waiting(waitingFor);
+    }
+
+    static String waiting(List<String> fields) {
+        return "More tools to look up records are offered once the user has given: " + String.join(", ", fields)
+                + ". Ask for them with ask_user only if the question needs records.";
+    }
+
+    static String block(ConditionReading reading) {
         CaseConditions conditions = reading.conditions();
         List<ConditionChange> cleared = reading.cleared();
         if (conditions.isEmpty() && cleared.isEmpty()) {

@@ -56,6 +56,18 @@ class ConditionInstructionsTest {
                 .isEqualTo("Case conditions:\n- asOf: 2026-03-02T00:00:00Z (corrected from 2026-03-01T00:00:00Z)");
     }
 
+    // Scenarios: The account and environment are missing; Nothing waits
+    @Test
+    void theFieldsRecordToolsWaitForFollowTheConditionsAndNothingIsSaidWhenNoneDoes() {
+        ConditionReading none = new ConditionReading(CaseConditions.none(), List.of(), false);
+
+        assertThat(ConditionInstructions.block(none, List.of("accountId", "environment"))).isEqualTo("""
+                Case conditions: none given yet.
+                More tools to look up records are offered once the user has given: accountId, environment. \
+                Ask for them with ask_user only if the question needs records.""");
+        assertThat(ConditionInstructions.block(none, List.of())).isEqualTo(ConditionInstructions.NONE);
+    }
+
     private static String block(List<ConditionChange> earlier, List<ConditionChange> message) {
         List<ConditionChange> all = new ArrayList<>(earlier);
         all.addAll(message);
