@@ -1,18 +1,36 @@
 import { Button } from 'antd'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
-import { type EvalCaseFilters, startEvalRun } from '../../api/api'
+import { Link, useNavigate } from 'react-router'
+import { type Agent, type EvalCaseFilters, startEvalRun } from '../../api/api'
 import { path } from '../../api/http'
+import { useAgents } from '../../hooks/useAgents'
+import { useKnowledgeBaseNames } from '../../hooks/useKnowledgeBaseNames'
 import { cx } from '../../utils/cx'
 import { errorMessage } from '../../utils/text'
+import LoadError from '../LoadError'
 import { toggleValue } from './evaluation'
 
 const K_VALUES = Array.from({ length: 20 }, (_, i) => i + 1)
 const FIRST_K = [3, 5, 10]
 
+type Kind = 'RETRIEVAL' | 'AGENTIC'
+const KINDS: { kind: Kind; label: string; description: string }[] = [
+  {
+    kind: 'RETRIEVAL',
+    label: 'Retrieval',
+    description: 'Searches for each question and scores the ranking. Calls no chat model.',
+  },
+  {
+    kind: 'AGENTIC',
+    label: 'Agentic',
+    description: 'Asks an agent each question and scores what it retrieved. Calls its model.',
+  },
+]
+
 /**
- * Starting a run (element 8 A). Every registered strategy and k 3, 5, 10 are chosen at first, over all
- * cases; "the cases the filters show" sends the case filters as the run's. Starting opens the run's
+ * Starting a run (element 8 A) of one of two kinds. A retrieval run has every registered strategy and
+ * k 3, 5, 10 chosen at first; an Agentic run takes one agent in Agentic mode, and the backend sets its
+ * strategy and k values (ADR 097). Both start over all cases; "the cases the filters show" sends the case filters as the run's. Starting opens the run's
  * page; a refusal keeps every choice.
  */
 export default function RunForm({
@@ -33,6 +51,10 @@ export default function RunForm({
   filters: EvalCaseFilters
 }) {
   const navigate = useNavigate()
+  const agents = useAgents()
+  const agenticAgents = agents.agents.filter((agent) => agent.ragMode === 'AGENTIC')
+  const [kind, setKind] = useState<Kind>('RETRIEVAL')
+  const [chosenAgent, setChosenAgent] = useState<string>()
   // undefined until changed: every registered strategy, which arrive after the page opens.
   const [chosenStrategies, setChosenStrategies] = useState<string[]>()
   const [kValues, setKValues] = useState<number[]>(FIRST_K)
@@ -40,7 +62,10 @@ export default function RunForm({
   const [starting, setStarting] = useState(false)
   const [refusal, setRefusal] = useState<string>()
 
+  const agentic = kind === 'AGENTIC'
+  const agent = agenticAgents.find((a) => a.id === chosenAgent) ?? agenticAgents[0]
   const picked = chosenStrategies ?? strategies
+  const complete = agentic ? agent !== undefined : picked.length > 0 && kValues.length > 0
   // The chosen filters decide the scope, not their count: a run started while the count is read again
   // would otherwise go over every case.
   const useFilters = scope === 'filtered' && filtered
@@ -51,8 +76,9 @@ export default function RunForm({
     setRefusal(undefined)
     startEvalRun({
       datasetId,
-      strategies: picked,
-      kValues: [...kValues].sort((a, b) => a - b),
+      ...(agentic
+        ? { agentId: agent?.id }
+        : { strategies: picked, kValues: [...kValues].sort((a, b) => a - b) }),
       ...(useFilters ? filters : {}),
     }).then(
       (run) => navigate(path`/evaluation/run/${run.id}`),
@@ -73,46 +99,103 @@ export default function RunForm({
       className="flex flex-col gap-3 rounded-ui border border-line bg-surface px-5 py-4.5 text-sm"
     >
       <h3 className="m-0 text-base font-semibold">New run</h3>
-      <fieldset className="m-0 flex items-center gap-3 border-0 p-0">
-        <legend className="float-left w-24 p-0 text-muted">Strategies</legend>
-        {strategies.map((strategy) => (
-          <label
-            key={strategy}
-            className="flex cursor-pointer items-center gap-1.5 font-mono text-xs"
-          >
-            <input
-              type="checkbox"
-              checked={picked.includes(strategy)}
-              onChange={() => setChosenStrategies(toggleValue(picked, strategy))}
-            />
-            {strategy}
-          </label>
-        ))}
-      </fieldset>
-      <div role="group" aria-labelledby="run-k" className="flex items-center gap-3">
-        <span id="run-k" className="w-24 shrink-0 text-muted">
-          k
-        </span>
-        <div className="flex flex-wrap gap-1">
-          {K_VALUES.map((k) => {
-            const on = kValues.includes(k)
+      <fieldset className="m-0 border-0 p-0">
+        <legend className="sr-only">Kind</legend>
+        <div className="grid grid-cols-2 gap-3">
+          {KINDS.map((option) => {
+            const on = option.kind === kind
             return (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setKValues(toggleValue(kValues, k))}
+              <label
+                key={option.kind}
                 className={cx(
-                  'h-7 min-w-7 cursor-pointer rounded-xs border font-mono text-xs',
-                  on ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-ink',
+                  'flex cursor-pointer items-baseline gap-2 rounded-ui border px-3 py-2.5',
+                  on ? 'border-ink ring-1 ring-ink ring-inset' : 'border-line',
                 )}
               >
-                {k}
-              </button>
+                <input
+                  type="radio"
+                  name="run-kind"
+                  checked={on}
+                  onChange={() => setKind(option.kind)}
+                  aria-labelledby={`kind-${option.kind}`}
+                  aria-describedby={`kind-${option.kind}-text`}
+                />
+                <span className="flex flex-col">
+                  <span id={`kind-${option.kind}`} className="font-semibold">
+                    {option.label}
+                  </span>
+                  <span id={`kind-${option.kind}-text`} className="text-muted">
+                    {option.description}
+                  </span>
+                </span>
+              </label>
             )
           })}
         </div>
-      </div>
+      </fieldset>
+      {agentic ? (
+        agents.error !== undefined ? (
+          <LoadError what="agents" error={agents.error} onRetry={agents.reload} />
+        ) : agent ? (
+          <AgentChoice agents={agenticAgents} agent={agent} onChoose={setChosenAgent} />
+        ) : (
+          <p className="m-0 text-muted">
+            {agents.loading ? (
+              'Loading agents…'
+            ) : (
+              <>
+                No agent uses the Agentic mode.{' '}
+                <Link to="/agent" className="text-ink underline">
+                  Go to agents
+                </Link>
+              </>
+            )}
+          </p>
+        )
+      ) : (
+        <>
+          <fieldset className="m-0 flex items-center gap-3 border-0 p-0">
+            <legend className="float-left w-24 p-0 text-muted">Strategies</legend>
+            {strategies.map((strategy) => (
+              <label
+                key={strategy}
+                className="flex cursor-pointer items-center gap-1.5 font-mono text-xs"
+              >
+                <input
+                  type="checkbox"
+                  checked={picked.includes(strategy)}
+                  onChange={() => setChosenStrategies(toggleValue(picked, strategy))}
+                />
+                {strategy}
+              </label>
+            ))}
+          </fieldset>
+          <div role="group" aria-labelledby="run-k" className="flex items-center gap-3">
+            <span id="run-k" className="w-24 shrink-0 text-muted">
+              k
+            </span>
+            <div className="flex flex-wrap gap-1">
+              {K_VALUES.map((k) => {
+                const on = kValues.includes(k)
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setKValues(toggleValue(kValues, k))}
+                    className={cx(
+                      'h-7 min-w-7 cursor-pointer rounded-xs border font-mono text-xs',
+                      on ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-ink',
+                    )}
+                  >
+                    {k}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </>
+      )}
       <fieldset className="m-0 flex items-center gap-4 border-0 p-0">
         <legend className="float-left w-24 p-0 text-muted">Cases</legend>
         <label className="flex cursor-pointer items-center gap-1.5">
@@ -151,11 +234,55 @@ export default function RunForm({
           type="primary"
           htmlType="submit"
           loading={starting}
-          disabled={picked.length === 0 || kValues.length === 0 || counting}
+          disabled={!complete || counting}
         >
           Start run
         </Button>
       </div>
     </form>
+  )
+}
+
+/** The agent a run asks, with what it answers with: its model, packs, and knowledge bases. */
+function AgentChoice({
+  agents,
+  agent,
+  onChoose,
+}: {
+  agents: Agent[]
+  agent: Agent
+  onChoose: (agentId: string) => void
+}) {
+  const { names, pending } = useKnowledgeBaseNames()
+  return (
+    <div className="flex items-baseline gap-3">
+      <label htmlFor="run-agent" className="w-24 shrink-0 text-muted">
+        Agent
+      </label>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <select
+          id="run-agent"
+          value={agent.id}
+          onChange={(event) => onChoose(event.target.value)}
+          aria-describedby="run-agent-uses"
+          className="max-w-80 rounded-ui border border-field bg-surface px-2 py-1.5 text-sm text-ink"
+        >
+          {agents.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+        <p id="run-agent-uses" className="m-0 text-muted">
+          <span className="font-mono text-xs">{agent.model}</span>; tool packs:{' '}
+          {agent.allowedToolPacks.length === 0 ? (
+            'none'
+          ) : (
+            <span className="font-mono text-xs">{agent.allowedToolPacks.join(', ')}</span>
+          )}
+          ; knowledge bases: {pending ? '…' : names(agent.allowedKbs).join(', ') || 'none'}
+        </p>
+      </div>
+    </div>
   )
 }

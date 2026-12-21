@@ -16,7 +16,7 @@ export default function RunTable({ runs }: { runs: EvalRun[] }) {
         <tr className="text-left text-muted">
           <th className={HEAD}>Started</th>
           <th className={HEAD}>Status</th>
-          <th className={HEAD}>Strategies</th>
+          <th className={HEAD}>Strategies or agent</th>
           <th className={HEAD}>k</th>
           <th className={HEAD}>Filters</th>
           <th className={cx(HEAD, 'text-right')}>Cases</th>
@@ -33,7 +33,9 @@ export default function RunTable({ runs }: { runs: EvalRun[] }) {
             <td className={cx(CELL, run.status === 'FAILED' && 'text-danger')}>
               {RUN_STATUSES[run.status]}
             </td>
-            <td className={cx(CELL, 'font-mono text-xs')}>{run.strategies.join(', ')}</td>
+            <td className={cx(CELL, !run.agent && 'font-mono text-xs')}>
+              {run.agent ? run.agent.name : run.strategies.join(', ')}
+            </td>
             <td className={cx(CELL, 'font-mono text-xs')}>{run.kValues.join(', ')}</td>
             <td
               className={cx(

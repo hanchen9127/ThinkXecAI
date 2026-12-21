@@ -3,6 +3,7 @@ import { type ChunkRef, type EvalCaseResult, getEvalRunResults } from '../../api
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { cx } from '../../utils/cx'
 import LoadError from '../LoadError'
+import AgenticCase from './AgenticCase'
 import { METRICS, QUESTION_TYPES, formatMetric } from './evaluation'
 
 const HEAD = 'border-b border-line px-3 py-2 font-medium'
@@ -88,6 +89,11 @@ export default function CaseResults({
                       >
                         {c.question}
                       </button>
+                      {c.agentic?.outcome === 'FAILED' && (
+                        <span className="ml-2 rounded-xs border border-danger/30 px-1.5 text-xs text-danger">
+                          Failed
+                        </span>
+                      )}
                     </td>
                     <td className={cx(CELL, 'text-muted', edge)}>
                       {QUESTION_TYPES[c.questionType]}
@@ -116,7 +122,15 @@ export default function CaseResults({
                         colSpan={3 + METRICS.length}
                         className="border-b border-hairline px-3 pt-1 pb-4"
                       >
-                        <Ranking result={c} k={k} />
+                        {c.agentic ? (
+                          <AgenticCase run={c.agentic}>
+                            <Ranking result={c} k={k} />
+                          </AgenticCase>
+                        ) : (
+                          <div className="pl-24">
+                            <Ranking result={c} k={k} />
+                          </div>
+                        )}
                       </td>
                     </tr>
                   )}
@@ -140,12 +154,18 @@ function isMiss(c: EvalCaseResult): boolean {
  */
 function Ranking({ result, k }: { result: EvalCaseResult; k: number }) {
   const missed = result.relevant.filter((section) => section.rank === null)
+  const failed = result.agentic?.outcome === 'FAILED'
   return (
     <section
       aria-label={`Ranking of ${result.externalId}`}
-      className="flex flex-col gap-1.5 pl-24 text-sm"
+      className="flex flex-col gap-1.5 text-sm"
     >
-      {!result.measured && (
+      {result.ranked.length === 0 && (
+        <p className="m-0 text-muted">
+          {failed ? 'No ranking: a failed case is not measured.' : 'No sections were retrieved.'}
+        </p>
+      )}
+      {!result.measured && !failed && (
         <p className="m-0 text-muted">Not measured: none of this case's evidence aligned.</p>
       )}
       <ol aria-label={`Top ${k}`} className="m-0 flex list-none flex-col gap-1.5 p-0">

@@ -1,7 +1,7 @@
 import { Alert, Button, Select } from 'antd'
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { type ChatSession, createChatMessage, stopChatSession } from '../../api/api'
+import { type ChatSession, createChatMessage, getChatSession, stopChatSession } from '../../api/api'
 import { ApiError, path } from '../../api/http'
 import { useAgentDialogs } from '../../hooks/useAgentDialogs'
 import { useAgents } from '../../hooks/useAgents'
@@ -10,6 +10,7 @@ import { useChatSessions } from '../../hooks/useChatSessions'
 import { useChatStream } from '../../hooks/useChatStream'
 import { useFollowLatest } from '../../hooks/useFollowLatest'
 import { useKnowledgeBaseNames } from '../../hooks/useKnowledgeBaseNames'
+import { useRemoteData } from '../../hooks/useRemoteData'
 import { useRetrievalLog } from '../../hooks/useRetrievalLog'
 import { useCaseConditions } from '../../hooks/useCaseConditions'
 import CaseConditionsLine from '../chat/CaseConditionsLine'
@@ -189,15 +190,22 @@ function Chat({ sessionId }: { sessionId: string }) {
   const newest = useMemo(() => newestMessage(messages), [messages])
   // The newest message when a stop found no run (a backend restart ended it): nothing will follow.
   const [abandoned, setAbandoned] = useState<string>()
-  const working = useWorking(messages) && abandoned !== newest?.id
+  const awaiting = useWorking(messages) && abandoned !== newest?.id
   const since = newest?.createdAt
   const [stopping, setStopping] = useState(false)
   // The run Try again was used on: a second click must not send its question twice.
   const retried = useRef<string>(undefined)
+  // An evaluation run's session is in no list (ADR 097), so a chat the list lacks is read by its id. Any
+  // other one stays "not found": a chat just deleted can still be read until its Undo has passed.
+  const listed = chatSessions.chatSessions.find((s) => s.id === sessionId)
+  const unlisted = !listed && !chatSessions.loading && chatSessions.error === undefined
+  const readSession = useCallback(() => getChatSession(sessionId), [sessionId])
+  const single = useRemoteData(unlisted ? readSession : null)
+  const evalRunId = single.data?.evalRunId ?? null
+  const session = listed ?? (evalRunId === null ? undefined : single.data)
+  const working = awaiting && evalRunId === null
   // "Stopping…" lasts until the run ends with its notice.
   if (stopping && !working) setStopping(false)
-
-  const session = chatSessions.chatSessions.find((s) => s.id === sessionId)
   const follow = useFollowLatest(`${session !== undefined}:${messages.length}:${working}`)
   const stream = useChatStream(
     sessionId,
@@ -225,16 +233,19 @@ function Chat({ sessionId }: { sessionId: string }) {
         navigate('/chat/new', { replace: true, state: { deleted: true } })
       },
     },
-    session !== undefined,
+    listed !== undefined, // an evaluation session gets no more messages
   )
   if (!session) {
     return (
       <div className={cx(COLUMN, 'flex flex-col gap-3 py-9')}>
         <BackToList className="-mt-5 -ml-3" />
-        {chatSessions.loading ? (
+        {chatSessions.loading || single.loading ? (
           <p className="m-0 text-muted">Loading the chat…</p>
         ) : chatSessions.error !== undefined ? (
           <LoadError what="chats" error={chatSessions.error} />
+        ) : single.error !== undefined &&
+          !(single.error instanceof ApiError && single.error.code === 404) ? (
+          <LoadError what="the chat" error={single.error} onRetry={single.reload} />
         ) : (
           <>
             <h1 className="m-0 text-xl font-semibold">Chat not found</h1>
@@ -293,7 +304,7 @@ function Chat({ sessionId }: { sessionId: string }) {
     })
   }
 
-  const question = agentGone ? null : retryQuestion(history)
+  const question = agentGone || evalRunId !== null ? null : retryQuestion(history)
 
   return (
     <>
@@ -336,7 +347,7 @@ function Chat({ sessionId }: { sessionId: string }) {
           </div>
         </div>
       )}
-      {agentGone && (
+      {agentGone && evalRunId === null && (
         <div role="status" className="border-b border-line bg-surface text-sm text-ink">
           <div className={cx(COLUMN, 'flex flex-wrap items-center justify-between gap-3 py-2.5')}>
             <span>Its agent was deleted. You can read this chat but not continue it.</span>
@@ -418,7 +429,23 @@ function Chat({ sessionId }: { sessionId: string }) {
             description={errorMessage(problem.error)}
           />
         )}
-        {stream.status === 'replaced' ? (
+        {evalRunId !== null ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-ui border border-dashed border-field bg-surface px-4 py-3.5 text-sm"
+          >
+            <span>
+              <strong>This chat belongs to an evaluation run.</strong> You can read it but not
+              change it.
+            </span>
+            <Link
+              to={path`/evaluation/run/${evalRunId}`}
+              className="font-semibold text-ink underline"
+            >
+              Open the run
+            </Link>
+          </div>
+        ) : stream.status === 'replaced' ? (
           // Replies would only reach the other tab, so nothing is sent from here (V4 C4 C).
           <div
             role="status"

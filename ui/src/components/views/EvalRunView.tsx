@@ -10,6 +10,7 @@ import { COLUMN } from '../../layout/column'
 import { cx } from '../../utils/cx'
 import { errorMessage } from '../../utils/text'
 import { formatApiTimestamp } from '../../utils/time'
+import AgenticReport from '../evaluation/AgenticReport'
 import CaseResults from '../evaluation/CaseResults'
 import { RUN_STATUSES, describeFilters, describeStrategies } from '../evaluation/evaluation'
 import RunReport from '../evaluation/RunReport'
@@ -101,7 +102,10 @@ function RunPage({ first }: { first: EvalRun }) {
   )
 }
 
-/** Element 10 A: title, Stop while running, the progress, and one line of what the run used. */
+/**
+ * Element 10 A: title, Stop while running, the progress, an Agentic run's agent as a row of facts,
+ * and one line of what the run used.
+ */
 function RunHeader({
   run,
   onStop,
@@ -155,7 +159,13 @@ function RunHeader({
           <span className="text-sm">{done}</span>
         </div>
       )}
-      <p className="m-0 border-t border-line pt-3 text-sm leading-relaxed text-muted">
+      {run.agent && <AgentFacts agent={run.agent} />}
+      <p
+        className={cx(
+          'm-0 text-sm leading-relaxed text-muted',
+          !run.agent && 'border-t border-line pt-3',
+        )}
+      >
         {run.releaseId && (
           <>
             Release <span className="font-mono text-xs">{run.releaseId}</span>.{' '}
@@ -185,7 +195,28 @@ function RunHeader({
   )
 }
 
-/** The switch (element 11 A), the report by question type, and each case's results. */
+/** The agent as it was when the run started; it may have been changed or deleted since. */
+function AgentFacts({ agent }: { agent: NonNullable<EvalRun['agent']> }) {
+  const facts: [string, string][] = [
+    ['Agent', agent.name],
+    ['Model', agent.model],
+    ['Tool packs', agent.toolPacks.join(', ') || 'None'],
+    ['Model calls a case', `at most ${agent.maxModelCalls}`],
+    ['Tool calls a case', `at most ${agent.maxToolCalls}`],
+  ]
+  return (
+    <dl className="m-0 grid grid-cols-5 gap-3 border-t border-line pt-3">
+      {facts.map(([label, value]) => (
+        <div key={label} className="flex flex-col-reverse justify-end">
+          <dt className="text-xs text-muted">{label}</dt>
+          <dd className="m-0 text-base font-semibold break-words">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** An Agentic run's own figures, the switch (element 11 A), the report by question type, and each case's results. */
 function RunResults({ run }: { run: EvalRun }) {
   const load = useCallback(() => getEvalRunReport(run.id), [run.id])
   const report = useRemoteData(load)
@@ -198,19 +229,23 @@ function RunResults({ run }: { run: EvalRun }) {
 
   return (
     <>
+      {report.data?.agentic && <AgenticReport report={report.data.agentic} />}
       <div className="flex items-center gap-5 text-sm">
-        <label className="flex items-center gap-2">
-          <span className="text-muted">Strategy</span>
-          <select
-            value={strategy}
-            onChange={(event) => setStrategy(event.target.value)}
-            className="rounded-ui border border-field bg-surface px-2 py-1.5 font-mono text-xs text-ink"
-          >
-            {run.strategies.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
+        {/* An Agentic run has one strategy, the agent itself. */}
+        {run.kind === 'RETRIEVAL' && (
+          <label className="flex items-center gap-2">
+            <span className="text-muted">Strategy</span>
+            <select
+              value={strategy}
+              onChange={(event) => setStrategy(event.target.value)}
+              className="rounded-ui border border-field bg-surface px-2 py-1.5 font-mono text-xs text-ink"
+            >
+              {run.strategies.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <div role="group" aria-label="k" className="flex items-center gap-2">
           <span aria-hidden="true" className="text-muted">
             k
@@ -243,7 +278,7 @@ function RunResults({ run }: { run: EvalRun }) {
         ) : !byK ? (
           <p className="m-0 text-muted">Loading the report…</p>
         ) : (
-          <RunReport report={byK} />
+          <RunReport report={byK} agentic={run.kind === 'AGENTIC'} />
         )}
       </section>
 
