@@ -24,12 +24,13 @@ public final class ConditionInstructions {
         return waitingFor.isEmpty() ? block(reading) : block(reading) + "\n" + waiting(waitingFor);
     }
 
-    static String waiting(List<String> fields) {
-        return "More tools to look up records are offered once the user has given: " + String.join(", ", fields)
-                + ". Ask for them with ask_user only if the question needs records.";
+    private static String waiting(List<String> fields) {
+        return "More tools to look up records are offered once a new message from the user states: "
+                + String.join(", ", fields) + ". Only if the question needs records, ask for them with ask_user, even if"
+                + " an earlier message gave them.";
     }
 
-    static String block(ConditionReading reading) {
+    private static String block(ConditionReading reading) {
         CaseConditions conditions = reading.conditions();
         List<ConditionChange> cleared = reading.cleared();
         if (conditions.isEmpty() && cleared.isEmpty()) {

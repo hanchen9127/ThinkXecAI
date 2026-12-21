@@ -188,7 +188,7 @@ final class RunBudget {
             }
             try {
                 return toolContext == null ? delegate.call(toolInput) : delegate.call(toolInput, toolContext);
-            } catch (RuntimeException | Error e) {
+            } catch (RuntimeException e) {
                 if (mayRepeat(e)) {
                     seen.remove(call);
                 }

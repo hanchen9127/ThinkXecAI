@@ -51,7 +51,12 @@ This amends ADR 094: its tools are no longer all offered on every call.
 - To learn a listed document's other metadata, such as what it supersedes, the model must read the document.
 - Waiting saves nothing once the account is known, so its gain is large in a first message without one and none in most
   later runs.
-- When the extraction misses an account the message gives, the run cannot query records and asks for the account again.
+- Only stored conditions count, not the chat's text. When the extraction misses an account the message gives, the run
+  cannot query records and asks for the account again. So does the next run after an extraction that failed, or after
+  the agent was switched to Agentic, for an account an earlier message gave; and a run whose account is written only in
+  the agent's system prompt asks for it once a chat. Offering every tool while an earlier message is unread, or reading
+  it again, was left out because failed extractions are rare (none in the 60 dev cases); the system message tells the
+  model to ask even if an earlier message gave the value. Owner, 2026-12-21.
 - Short ids would save about 6% more. They need a map kept per run, and an id from an earlier run could then name
   another section.
 - Shorter definitions would save in every chat; they remain possible later.

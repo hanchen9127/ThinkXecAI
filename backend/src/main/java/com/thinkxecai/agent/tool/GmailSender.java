@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
@@ -117,6 +118,10 @@ public class GmailSender {
         HttpResponse<String> response;
         try {
             response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (HttpConnectTimeoutException e) {
+            // A timeout too, but nothing was sent: there was no connection.
+            log.warn("Gmail send could not connect within {}", timeout);
+            throw new SendFailure("Not sent: Gmail could not be reached.");
         } catch (HttpTimeoutException e) {
             log.warn("Gmail send timed out after {}", timeout);
             throw new SendFailure("Gmail did not answer within " + timeout.toSeconds()

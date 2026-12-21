@@ -94,7 +94,7 @@ class CaseConditionRunTest extends ServiceTestSupport {
         assertThat(model.prompts).hasSize(1);
         assertThat(model.extractions).hasSize(1);
         assertThat(systemText(model.prompts.get(0))).contains("Case conditions:\n- recordId: r1\n"
-                + "More tools to look up records are offered once the user has given: environment.");
+                + "More tools to look up records are offered once a new message from the user states: environment.");
         assertThat(offeredTools(model.prompts.get(0))).contains(AskUserTool.NAME).doesNotContain(TOOL);
         Map<String, Object> asked = lastMessage();
         assertThat(asked.get("content")).isEqualTo("Which environment?");
@@ -193,6 +193,19 @@ class CaseConditionRunTest extends ServiceTestSupport {
         assertThat(offeredTools(model.prompts.get(0))).contains(TOOL);
         assertThat(systemText(model.prompts.get(0))).contains("Case conditions: none given yet.")
                 .doesNotContain("More tools");
+    }
+
+    // Scenario: An account in a message that could not be read
+    @Test
+    void afterAFailedReadingTheNextRunAsksForWhatThatMessageGave() {
+        model.thenExtractionFails().thenReply("First");
+        runner.run(agent, session, ask("Check r1 in sandbox."), () -> false);
+        model.thenReply("Second");
+
+        runner.run(agent, session, ask("And its refunds?"), () -> false);
+
+        assertThat(offeredTools(model.prompts.get(1))).doesNotContain(TOOL);
+        assertThat(systemText(model.prompts.get(1))).contains("states: environment.", "even if an earlier message gave them.");
     }
 
     @Test

@@ -19,7 +19,7 @@ class ConditionInstructionsTest {
     // Scenario: Nothing given yet
     @Test
     void withNothingGivenItSaysSo() {
-        assertThat(ConditionInstructions.block(new ConditionReading(CaseConditions.none(), List.of(), false)))
+        assertThat(ConditionInstructions.block(new ConditionReading(CaseConditions.none(), List.of(), false), List.of()))
                 .isEqualTo(ConditionInstructions.NONE);
     }
 
@@ -63,15 +63,16 @@ class ConditionInstructionsTest {
 
         assertThat(ConditionInstructions.block(none, List.of("accountId", "environment"))).isEqualTo("""
                 Case conditions: none given yet.
-                More tools to look up records are offered once the user has given: accountId, environment. \
-                Ask for them with ask_user only if the question needs records.""");
+                More tools to look up records are offered once a new message from the user states: accountId, \
+                environment. Only if the question needs records, ask for them with ask_user, even if an earlier \
+                message gave them.""");
         assertThat(ConditionInstructions.block(none, List.of())).isEqualTo(ConditionInstructions.NONE);
     }
 
     private static String block(List<ConditionChange> earlier, List<ConditionChange> message) {
         List<ConditionChange> all = new ArrayList<>(earlier);
         all.addAll(message);
-        return ConditionInstructions.block(new ConditionReading(CaseConditions.replay(all), message, false));
+        return ConditionInstructions.block(new ConditionReading(CaseConditions.replay(all), message, false), List.of());
     }
 
 }

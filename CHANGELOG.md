@@ -21,7 +21,7 @@ tool packs give an agent typed, read-only lookups of those records as they were 
 third RAG mode, Agentic, lets the model search, read and look records up itself within a limit per run. An
 Agentic chat keeps the case conditions the user gives, such as the account and environment, and a run can ask
 the user for what is missing. An evaluation run can ask the benchmark's cases of an Agentic agent and report how they
-ended, what they cost and what evidence they found. The decisions are ADR 068–097 in
+ended, what they cost and what evidence they found. The decisions are ADR 068–098 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -155,7 +155,7 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
   cleared, and after a changed scope tells the model to query again. Agentic's rules of evidence say to ask the
   user with `ask_user` instead of guessing, and not to use a cleared id.
 - A data tool that needs the account and environment is offered only once the chat has them (ADR 098); until then
-  the model is told what its record tools wait for. When the message could not be read, all are offered.
+  the model is told what its record tools wait for. When the message could not be read, that run is offered all.
 - Retrieval strategies and RAG modes are two registries of named components checked at startup, so a
   new way of retrieving is one new component (PR #24, ADR 070).
 - Naive mode: before an agent's first step, its question is searched in all of its knowledge bases at
@@ -387,7 +387,7 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 
 ### Quality
 
-- 1661 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1663 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

@@ -81,8 +81,9 @@ then stayed out of reach for that call, and an evaluation case could be marked f
 - **Except when its action may have happened.** A tool can mark a failure as one whose outcome it does not know. Today
   only the email tool does, when Gmail does not answer a send in time (ADR 027): the same email is then not sent again
   in that run.
-- **A send whose connection dropped, or that was interrupted, may be repeated.** The tool reports both as not sent. In
-  rare cases Gmail has already taken the email, and a repeat then sends it twice; this is accepted.
+- **A send whose connection dropped, that was interrupted, or that Gmail answered with a server error (5xx) may be
+  repeated.** The tool reports all three as not sent. In rare cases Gmail has already taken the email, and a repeat then
+  sends it twice; this is accepted.
 - A call with wrong arguments, or one a rule refused, is still not repeated: it would fail in the same way.
 
 The alternatives were to keep refusing every repeat, to never repeat an email, and to allow every repeat. A tool that
