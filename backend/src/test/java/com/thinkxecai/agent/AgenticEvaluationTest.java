@@ -1,0 +1,287 @@
+package com.thinkxecai.agent;
+
+import com.thinkxecai.agent.model.ChatClientRegistry;
+import com.thinkxecai.datatool.TestPacks;
+import com.thinkxecai.evaluation.EvalRunner;
+import com.thinkxecai.mapper.ChunkMapper;
+import com.thinkxecai.mapper.EvalCaseMapper;
+import com.thinkxecai.model.entity.ChunkEntity;
+import com.thinkxecai.rag.retrieval.Reranker;
+import com.thinkxecai.rag.retrieval.RetrievedChunk;
+import com.thinkxecai.rag.tool.KnowledgeTools;
+import com.thinkxecai.service.ServiceTestSupport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+
+import static com.thinkxecai.agent.ScriptedChatModel.call;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+
+/**
+ * Agentic evaluation runs through the real runtime (evaluation spec, ADR 097): a scripted model, a pack that exists only
+ * in tests, and one document of three sections, read whole with the document tool. The runner is called directly, in the
+ * test's transaction; starting a run is EvalRunServiceTest's.
+ */
+@Import(TestPacks.class)
+@TestPropertySource(properties = {"thinkxecai.rag.agentic.max-model-calls=3", "thinkxecai.run-clock.zone=UTC"})
+class AgenticEvaluationTest extends ServiceTestSupport {
+
+    private static final BooleanSupplier NO_STOP = () -> false;
+
+    @Autowired
+    private EvalRunner runner;
+
+    @Autowired
+    private EvalCaseMapper caseMapper;
+
+    @Autowired
+    private ChunkMapper chunkMapper;
+
+    @MockitoBean
+    private ChatClientRegistry chatClientRegistry;
+
+    @MockitoBean
+    private GeneratedMessagePublisher publisher;
+
+    @MockitoBean
+    private EmbeddingModel embeddingModel;
+
+    @MockitoBean
+    private Reranker reranker;
+
+    private final ScriptedChatModel model = new ScriptedChatModel();
+    private UUID agent;
+    private UUID kb;
+    private UUID document;
+    private UUID first;
+    private UUID third;
+    private UUID dataset;
+    private UUID run;
+
+    @BeforeEach
+    void aRunOfAnAgenticAgent() {
+        when(chatClientRegistry.get("deepseek-chat")).thenReturn(ChatClient.builder(model).build());
+        when(embeddingModel.embed(anyString())).thenReturn(unitVector(0f));
+        when(reranker.rerank(anyString(), any(), anyInt())).thenAnswer(call ->
+                ((List<RetrievedChunk>) call.getArgument(1)).stream().limit(call.<Integer>getArgument(2)).toList());
+        jdbcTemplate.update("DELETE FROM eval_run");
+        kb = insertKnowledgeBase("Docs");
+        document = insertDocument(kb, "guide.md");
+        first = section(1);
+        section(2);
+        third = section(3);
+        recordTestIdentity(kb);
+        agent = insertAgent("Support");
+        jdbcTemplate.update("UPDATE agent SET rag_mode = 'AGENTIC', allowed_tool_packs = ?::jsonb, allowed_kbs = ?::jsonb "
+                + "WHERE id = ?", "[\"" + TestPacks.PACK + "\"]", "[\"" + kb + "\"]", agent);
+        dataset = jdbcTemplate.queryForObject(
+                "INSERT INTO eval_dataset (name, source) VALUES ('agentic', 'MANUAL') RETURNING id", UUID.class);
+        run = jdbcTemplate.queryForObject("""
+                INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status, cases_total)
+                VALUES (?, 'AGENTIC', ?, '{}', '["agentic"]', '[3, 5, 10]', '{}', 'RUNNING', 3) RETURNING id""",
+                UUID.class, dataset, agent);
+    }
+
+    // Scenarios: The run clock is the case's moment; Usage is read from the replies; Records by hand (stored)
+    @Test
+    void aCaseIsAskedOnceAtItsOwnMomentAndItsSessionIsScored() {
+        insertCase("Q-1", "2026-01-15T10:00:00Z", evidence(List.of(first, third), "sql:test:r1", "sql:test:r2"));
+        model.then(() -> ScriptedChatModel.withUsage(ScriptedChatModel.calls("", lookup("c1", "r1"), read("c2")), 1200, 100))
+                .then(() -> ScriptedChatModel.withUsage(ScriptedChatModel.reply("Answer"), 1900, 200));
+
+        execute(NO_STOP);
+
+        assertThat(runRow()).containsEntry("status", "COMPLETED").containsEntry("cases_done", 1);
+        Map<String, Object> row = caseRow("Q-1");
+        UUID session = (UUID) row.get("session_id");
+        assertThat(row).containsEntry("outcome", "ANSWERED").containsEntry("reason", null)
+                .containsEntry("model_calls", 2).containsEntry("tool_calls", 2)
+                .containsEntry("max_prompt_tokens", 1900).containsEntry("total_tokens", 3400)
+                .containsEntry("returned", "[\"sql:test:r1\"]")
+                .containsEntry("relevant", "[\"sql:test:r1\", \"sql:test:r2\"]")
+                .containsEntry("record_metrics", "{\"recall\": 0.5, \"precision\": 1.0}");
+        assertThat(jdbcTemplate.queryForMap("SELECT title, agent_id, eval_run_id FROM chat_session WHERE id = ?", session))
+                .containsEntry("title", "Q-1").containsEntry("agent_id", agent).containsEntry("eval_run_id", run);
+        List<Map<String, Object>> messages = messages(session);
+        assertThat(messages).extracting(message -> message.get("role"))
+                .containsExactly("user", "assistant", "tool", "tool", "assistant");
+        assertThat(messages.get(0)).containsEntry("content", "Question Q-1");
+        assertThat((String) messages.get(2).get("content")).contains("2026-01-15T10:00:00Z");
+        assertThat(row).containsEntry("tool_result_chars",
+                ((String) messages.get(2).get("content")).length() + ((String) messages.get(3).get("content")).length());
+        assertThat(model.prompts.get(0).getInstructions().get(0).getText()).contains("2026-01-15");
+        // The document's three sections in order, two of them the case's evidence.
+        assertThat(row.get("section_metrics").toString()).startsWith("{\"recall\": 1.0, \"precision\": 0.66");
+        Map<String, Object> result = jdbcTemplate.queryForMap("SELECT strategy, retrieved->>0 AS top, "
+                + "jsonb_array_length(retrieved) AS sections, metrics->'3'->>'recall' AS at3, metrics->'3'->>'mrr' AS mrr, "
+                + "(SELECT string_agg(k, ',' ORDER BY k::int) FROM jsonb_object_keys(metrics) k) AS ks "
+                + "FROM eval_result WHERE run_id = ?", run);
+        assertThat(result).containsEntry("strategy", "agentic").containsEntry("top", first.toString())
+                .containsEntry("sections", 3).containsEntry("at3", "1.0").containsEntry("mrr", "1.0")
+                .containsEntry("ks", "3,5,10");
+    }
+
+    // Scenarios: A case that asks the user; A provider without usage; No knowledge tool was called
+    @Test
+    void aCaseThatAsksTheUserIsStoredAndNobodyAnswers() {
+        insertCase("Q-1", null, evidence(List.of(first)));
+        model.thenCall("", call("c1", AskUserTool.NAME,
+                "{\"missingFields\": [\"account\"], \"question\": \"Which account?\"}"));
+
+        execute(NO_STOP);
+
+        Map<String, Object> row = caseRow("Q-1");
+        assertThat(row).containsEntry("outcome", "ASKED_USER").containsEntry("model_calls", 1)
+                .containsEntry("tool_calls", 1).containsEntry("total_tokens", null)
+                .containsEntry("max_prompt_tokens", null).containsEntry("record_metrics", null)
+                .containsEntry("section_metrics", "{\"recall\": 0.0, \"precision\": 0.0}");
+        assertThat(messages((UUID) row.get("session_id"))).extracting(message -> message.get("role"))
+                .containsExactly("user", "assistant", "tool", "assistant");
+        assertThat(jdbcTemplate.queryForObject("SELECT (metrics->'10'->>'recall')::float8 FROM eval_result WHERE run_id = ?",
+                Double.class, run)).isZero();
+        assertThat(model.prompts).hasSize(1);
+    }
+
+    // A run that ends at its model-call limit (ADR 095): its notice is no model call
+    @Test
+    void aCaseThatUsesUpItsModelCallsSaysSo() {
+        insertCase("Q-1", null, evidence(List.of()));
+        model.thenCall("", lookup("c1", "r1")).thenCall("", lookup("c2", "r2")).thenCall("", lookup("c3", "r3"));
+
+        execute(NO_STOP);
+
+        assertThat(caseRow("Q-1")).containsEntry("outcome", "MODEL_CALLS").containsEntry("model_calls", 3)
+                .containsEntry("reason", null).containsEntry("section_metrics", null)
+                .containsEntry("returned", "[\"sql:test:r1\", \"sql:test:r2\"]").containsEntry("record_metrics", null);
+        assertThat(jdbcTemplate.queryForObject("SELECT metrics IS NULL FROM eval_result WHERE run_id = ?", Boolean.class,
+                run)).isTrue();
+    }
+
+    // Scenario: The model service fails for one case (the report's part: EvalReportServiceTest)
+    @Test
+    void aCaseWhoseModelFailsIsStoredFailedAndTheRunGoesOn() {
+        String evidence = evidence(List.of(first), "sql:test:r1");
+        insertCase("Q-1", null, evidence);
+        insertCase("Q-2", null, evidence);
+        insertCase("Q-3", null, evidence);
+        model.thenReply("One")
+                .thenCall("", lookup("c1", "r1"))
+                .then(() -> {
+                    throw new IllegalStateException("The model service is down");
+                })
+                .thenReply("Three");
+
+        execute(NO_STOP);
+
+        assertThat(runRow()).containsEntry("status", "COMPLETED").containsEntry("cases_done", 3);
+        assertThat(caseRow("Q-2")).containsEntry("outcome", "FAILED").containsEntry("reason", AgentNotices.MODEL_FAILED)
+                .containsEntry("model_calls", 1).containsEntry("returned", "[\"sql:test:r1\"]")
+                .containsEntry("record_metrics", null).containsEntry("section_metrics", null);
+        assertThat(caseRow("Q-3")).containsEntry("outcome", "ANSWERED");
+        assertThat(jdbcTemplate.queryForList("SELECT c.external_id FROM eval_result r JOIN eval_case c ON c.id = r.case_id "
+                + "WHERE r.run_id = ? ORDER BY 1", String.class, run)).containsExactly("Q-1", "Q-3");
+    }
+
+    // Scenario: Stopping an Agentic case midway
+    @Test
+    void aStopEndsTheRunningCaseAndKeepsNothingOfIt() {
+        insertCase("Q-1", null, evidence(List.of(first)));
+        insertCase("Q-2", null, evidence(List.of(first)));
+        insertCase("Q-3", null, evidence(List.of(first)));
+        model.thenReply("One").thenCall("", lookup("c1", "r1")).thenReply("Never asked for");
+
+        execute(() -> model.prompts.size() >= 2);
+
+        assertThat(runRow()).containsEntry("status", "STOPPED").containsEntry("cases_done", 1);
+        assertThat(jdbcTemplate.queryForList("SELECT title FROM chat_session WHERE eval_run_id = ?", String.class, run))
+                .containsExactly("Q-1");
+        assertThat(countRows("eval_agent_case", "run_id = ?", run)).isEqualTo(1);
+        assertThat(countRows("eval_result", "run_id = ?", run)).isEqualTo(1);
+        assertThat(model.prompts).hasSize(2);
+    }
+
+    // "A failure outside one case SHALL fail the run"
+    @Test
+    void anAgentDeletedDuringTheRunFailsTheRunAtTheNextCase() {
+        insertCase("Q-1", null, evidence(List.of(first)));
+        insertCase("Q-2", null, evidence(List.of(first)));
+        model.then(() -> {
+            jdbcTemplate.update("DELETE FROM agent WHERE id = ?", agent);
+            return ScriptedChatModel.reply("One");
+        });
+
+        execute(NO_STOP);
+
+        assertThat(runRow()).containsEntry("status", "FAILED").containsEntry("cases_done", 1)
+                .containsEntry("reason", "Case Q-2: the run's agent was deleted");
+        assertThat(countRows("chat_session", "eval_run_id = ?", run)).isEqualTo(1);
+    }
+
+    private void execute(BooleanSupplier stopRequested) {
+        runner.run(new EvalRunner.Plan(run, dataset, List.of(kb), caseMapper.listForRun(dataset, null, null, null), agent,
+                List.of("agentic"), List.of(3, 5, 10)), stopRequested);
+    }
+
+    private Map<String, Object> runRow() {
+        return jdbcTemplate.queryForMap("SELECT status, reason, cases_done FROM eval_run WHERE id = ?", run);
+    }
+
+    private Map<String, Object> caseRow(String externalId) {
+        return jdbcTemplate.queryForMap("""
+                SELECT a.session_id, a.outcome, a.reason, a.model_calls, a.tool_calls, a.max_prompt_tokens, a.total_tokens,
+                       a.tool_result_chars, a.records_returned::text AS returned, a.records_relevant::text AS relevant,
+                       a.record_metrics::text AS record_metrics, a.section_metrics::text AS section_metrics
+                FROM eval_agent_case a JOIN eval_case c ON c.id = a.case_id
+                WHERE a.run_id = ? AND c.external_id = ?""", run, externalId);
+    }
+
+    private List<Map<String, Object>> messages(UUID session) {
+        return jdbcTemplate.queryForList("SELECT role, content FROM chat_message WHERE session_id = ? ORDER BY created_at",
+                session);
+    }
+
+    private void insertCase(String externalId, String asOf, String evidence) {
+        jdbcTemplate.update("""
+                INSERT INTO eval_case (dataset_id, external_id, question, question_type, difficulty, split, as_of,
+                                       expected_evidence, alignment_status, source)
+                VALUES (?, ?, ?, 'MULTI_SOURCE', 1, 'DEV', ?::timestamptz, ?::jsonb, 'ALIGNED', 'MANUAL')""",
+                dataset, externalId, "Question " + externalId, asOf, evidence);
+    }
+
+    private static String evidence(List<UUID> chunks, String... records) {
+        return "{\"documents\": [" + String.join(", ", chunks.stream().map(id -> "{\"chunkId\": \"" + id + "\"}").toList())
+                + "], \"records\": [" + String.join(", ", List.of(records).stream().map(id -> "\"" + id + "\"").toList())
+                + "]}";
+    }
+
+    private static AssistantMessage.ToolCall lookup(String id, String recordId) {
+        return call(id, TestPacks.TOOL, "{\"recordId\": \"" + recordId + "\", \"environment\": \"sandbox\"}");
+    }
+
+    private AssistantMessage.ToolCall read(String id) {
+        return call(id, KnowledgeTools.DOCUMENT, "{\"documentId\": \"" + document + "\"}");
+    }
+
+    private UUID section(int number) {
+        ChunkEntity chunk = ChunkEntity.builder().kbId(kb).docId(document).title("Step " + number).content("Text " + number)
+                .sectionNo(number).embedding(unitVector(0.01f * number)).build();
+        chunkMapper.insert(chunk);
+        return chunk.getId();
+    }
+
+}

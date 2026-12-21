@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.thinkxecai.mapper.EvalAgentCaseMapper">
+
+    <!-- JSONB parameters arrive as text and are cast with ::jsonb. -->
+    <insert id="insert">
+        INSERT INTO eval_agent_case (run_id, case_id, session_id, outcome, reason, model_calls, tool_calls,
+                                     max_prompt_tokens, total_tokens, tool_result_chars, records_returned,
+                                     records_relevant, record_metrics, section_metrics)
+        VALUES (#{runId}, #{caseId}, #{sessionId}, #{outcome}, #{reason}, #{modelCalls}, #{toolCalls},
+                #{maxPromptTokens}, #{totalTokens}, #{toolResultChars}, #{recordsReturned}::jsonb,
+                #{recordsRelevant}::jsonb, #{recordMetrics}::jsonb, #{sectionMetrics}::jsonb)
+    </insert>
+
+</mapper>

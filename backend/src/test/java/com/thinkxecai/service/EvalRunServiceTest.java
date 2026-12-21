@@ -2,6 +2,7 @@ package com.thinkxecai.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.benchmark.BenchmarkFixture;
 import com.thinkxecai.config.FixedEmbeddingIdentityConfig;
 import com.thinkxecai.exception.BizException;
@@ -107,6 +108,10 @@ class EvalRunServiceTest extends ServiceTestSupport {
 
     @Value("${thinkxecai.rag.agentic.max-tool-calls}")
     private int maxToolCalls;
+
+    /** Without a client: an Agentic case ends FAILED, and no model service is called. */
+    @MockitoBean
+    private ChatClientRegistry chatClientRegistry;
 
     @MockitoBean
     private EmbeddingModel embeddingModel;
@@ -575,6 +580,8 @@ class EvalRunServiceTest extends ServiceTestSupport {
     void anAgenticRunIsAcceptedAndKeepsItsAgentAsItWas() {
         UUID agent = agent("AGENTIC", kbB, kbA);
 
+        when(chatClientRegistry.get(anyString())).thenThrow(new IllegalArgumentException("no such model"));
+
         EvalRunVO started = service.startRun(agenticRequest(agent));
 
         EvalRunAgentVO asStarted = new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "deepseek-chat",
@@ -587,7 +594,12 @@ class EvalRunServiceTest extends ServiceTestSupport {
                 Map.of("candidates", candidates, "rerankCandidates", rerankCandidates)));
         assertThat(started.getAgent()).isEqualTo(asStarted);
         assertThat(started.getCasesTotal()).isEqualTo(4);
-        awaitFinished(started);
+        assertThat(awaitFinished(started)).satisfies(done -> {
+            assertThat(done.getStatus()).isEqualTo(Status.COMPLETED);
+            assertThat(done.getCasesDone()).isEqualTo(4);
+        });
+        assertThat(count("eval_agent_case", "run_id = ? AND outcome = 'FAILED'", UUID.fromString(started.getId())))
+                .isEqualTo(4);
         jdbcTemplate.update("UPDATE agent SET model = 'gemini-2.5-flash', name = 'evalrun-renamed' WHERE id = ?", agent);
         assertThat(service.getRun(UUID.fromString(started.getId())).getAgent()).isEqualTo(asStarted);
         jdbcTemplate.update("DELETE FROM agent WHERE id = ?", agent);

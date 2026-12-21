@@ -1,0 +1,36 @@
+package com.thinkxecai.model.entity;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.UUID;
+
+/**
+ * Mirrors the eval_agent_case table (V19, ADR 097): how the agent's run of one case went. JSONB columns are raw JSON
+ * text: {@code recordsReturned} and {@code recordsRelevant} are arrays of record ids; {@code recordMetrics} and
+ * {@code sectionMetrics} are {@code {"recall", "precision"}}, null when not measured, as for every FAILED case.
+ */
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class EvalAgentCaseEntity {
+
+    private UUID runId;
+    private UUID caseId;
+    private UUID sessionId;
+    private String outcome;
+    private String reason;
+    private Integer modelCalls;
+    private Integer toolCalls;
+    private Integer maxPromptTokens;
+    private Integer totalTokens;
+    private Integer toolResultChars;
+    private String recordsReturned;
+    private String recordsRelevant;
+    private String recordMetrics;
+    private String sectionMetrics;
+
+}
