@@ -5,6 +5,7 @@ import com.thinkxecai.converter.ChatSessionConverter;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.AgentMapper;
 import com.thinkxecai.mapper.ChatSessionMapper;
+import com.thinkxecai.model.entity.ChatSessionEntity;
 import com.thinkxecai.service.SseService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +49,7 @@ class ChatSessionStreamCloseTest {
 
     @Test
     void theStreamIsClosedOnceTheDeleteHasCommitted() {
+        when(mapper.selectById(SESSION)).thenReturn(ChatSessionEntity.builder().id(SESSION).build());
         when(mapper.deleteById(SESSION)).thenReturn(1);
 
         service.deleteChatSession(SESSION);
@@ -59,6 +61,7 @@ class ChatSessionStreamCloseTest {
 
     @Test
     void aRolledBackDeleteLeavesTheStreamOpen() {
+        when(mapper.selectById(SESSION)).thenReturn(ChatSessionEntity.builder().id(SESSION).build());
         when(mapper.deleteById(SESSION)).thenReturn(1);
 
         service.deleteChatSession(SESSION);

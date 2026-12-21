@@ -77,6 +77,19 @@ public abstract class MapperTestSupport {
                 "INSERT INTO chat_session (agent_id, title) VALUES (?, ?) RETURNING id", UUID.class, agentId, title);
     }
 
+    /** A session of an evaluation run (ADR 097), with the finished Agentic run and dataset it belongs to. */
+    protected UUID insertEvaluationSession(UUID agentId, String title) {
+        return jdbcTemplate.queryForObject("""
+                WITH dataset AS (INSERT INTO eval_dataset (name, source) VALUES ('evaluation session', 'MANUAL')
+                                 RETURNING id),
+                     run AS (INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters,
+                                                   status, cases_total, finished_at)
+                             SELECT id, 'AGENTIC', ?, '{}', '["agentic"]', '[3, 5, 10]', '{}', 'COMPLETED', 1, now()
+                             FROM dataset RETURNING id)
+                INSERT INTO chat_session (agent_id, title, eval_run_id) SELECT ?, ?, id FROM run RETURNING id""",
+                UUID.class, agentId, agentId, title);
+    }
+
     protected UUID insertDocument(UUID kbId, String name) {
         return jdbcTemplate.queryForObject(
                 "INSERT INTO document (kb_id, name) VALUES (?, ?) RETURNING id", UUID.class, kbId, name);

@@ -191,9 +191,15 @@ class OpenApiExportTest {
         // dataset's release, and a finished run's fields can be null. "kValues", as the request names it.
         JsonNode run = schema("EvalRunVO");
         assertThat(names(run.get("required"))).containsExactlyInAnyOrder("id", "datasetId", "releaseId",
-                "manifestSha256", "strategies", "strategySettings", "kValues", "filters", "embeddingIdentity",
-                "knowledgeBases", "status", "reason", "casesTotal", "casesDone", "startedAt", "finishedAt");
+                "manifestSha256", "kind", "agent", "strategies", "strategySettings", "kValues", "filters",
+                "embeddingIdentity", "knowledgeBases", "status", "reason", "casesTotal", "casesDone", "startedAt", "finishedAt");
         assertThat(names(run.at("/properties/status/enum"))).containsExactly("RUNNING", "COMPLETED", "FAILED", "STOPPED");
+        // An Agentic run's agent (ADR 097): null for a retrieval run, complete when given.
+        assertThat(names(run.at("/properties/kind/enum"))).containsExactly("RETRIEVAL", "AGENTIC");
+        assertThat(run.at("/properties/agent/oneOf/0/$ref").asText()).isEqualTo("#/components/schemas/EvalRunAgentVO");
+        assertThat(names(schema("EvalRunAgentVO").get("required"))).containsExactlyInAnyOrder("id", "name", "model",
+                "toolPacks", "maxModelCalls", "maxToolCalls");
+        assertThat(names(schema("ChatSessionVO").at("/properties/evalRunId/type"))).containsExactly("string", "null");
         assertThat(names(run.at("/properties/kValues/type"))).containsExactly("array");
         assertThat(names(run.at("/properties/reason/type"))).containsExactly("string", "null");
         assertThat(names(run.at("/properties/strategySettings/type"))).containsExactly("object", "null");
@@ -278,7 +284,8 @@ class OpenApiExportTest {
         assertThat(schema("CreateAgentRequest").at("/properties/allowedKbs/maxItems").asInt()).isEqualTo(50);
         assertThat(schema("CreateChatMessageRequest").at("/properties/content/maxLength").asInt()).isEqualTo(20_000);
         JsonNode startRun = schema("StartEvalRunRequest");
-        assertThat(names(startRun.get("required"))).containsExactlyInAnyOrder("datasetId", "strategies", "kValues");
+        assertThat(names(startRun.get("required"))).containsExactly("datasetId");
+        assertThat(startRun.at("/properties/agentId/format").asText()).isEqualTo("uuid");
         assertThat(startRun.at("/properties/kValues/minItems").asInt()).isEqualTo(1);
         assertThat(startRun.at("/properties/kValues/items/maximum").asInt()).isEqualTo(20);
         assertThat(names(startRun.at("/properties/splits/items/enum"))).containsExactly("DEV", "TEST");

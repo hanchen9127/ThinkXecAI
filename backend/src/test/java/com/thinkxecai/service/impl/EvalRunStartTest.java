@@ -1,7 +1,9 @@
 package com.thinkxecai.service.impl;
 
+import com.thinkxecai.converter.AgentConverter;
 import com.thinkxecai.evaluation.EvalRunner;
 import com.thinkxecai.exception.BizException;
+import com.thinkxecai.mapper.AgentMapper;
 import com.thinkxecai.mapper.EvalCaseMapper;
 import com.thinkxecai.mapper.EvalDatasetMapper;
 import com.thinkxecai.mapper.EvalRunMapper;
@@ -11,6 +13,7 @@ import com.thinkxecai.model.entity.EvalDatasetKbEntity;
 import com.thinkxecai.model.entity.EvalRunEntity;
 import com.thinkxecai.model.request.StartEvalRunRequest;
 import com.thinkxecai.model.vo.EvalRunVO;
+import com.thinkxecai.rag.mode.RagModeRegistry;
 import com.thinkxecai.rag.retrieval.RetrievalStrategy;
 import com.thinkxecai.rag.retrieval.RetrievalStrategyRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,7 +63,7 @@ class EvalRunStartTest {
             EvalRunEntity entity = invocation.getArgument(0);
             entity.setId(UUID.randomUUID());
             rows.put(entity.getId(), EvalRunEntity.builder().id(entity.getId()).datasetId(DATASET)
-                    .strategies(entity.getStrategies()).kValues(entity.getKValues()).filters(entity.getFilters())
+                    .kind(entity.getKind()).strategies(entity.getStrategies()).kValues(entity.getKValues()).filters(entity.getFilters())
                     .status("RUNNING").casesTotal(entity.getCasesTotal()).casesDone(0).build());
             return 1;
         });
@@ -120,7 +123,8 @@ class EvalRunStartTest {
 
     private EvalRunFacadeServiceImpl service(Executor executor, BackgroundWork work) {
         return new EvalRunFacadeServiceImpl(executor, work, mock(EvalRunner.class),
-                new RetrievalStrategyRegistry(List.of(naive)), runMapper, datasetMapper, caseMapper);
+                new RetrievalStrategyRegistry(List.of(naive)), runMapper, datasetMapper, caseMapper,
+                mock(AgentMapper.class), mock(AgentConverter.class), mock(RagModeRegistry.class));
     }
 
     private static StartEvalRunRequest request() {
@@ -130,7 +134,7 @@ class EvalRunStartTest {
 
     private static EvalRunEntity copy(EvalRunEntity row) {
         return row == null ? null : new EvalRunEntity(row.getId(), row.getDatasetId(), row.getReleaseId(),
-                row.getManifestSha256(), row.getStrategies(), row.getStrategySettings(), row.getKValues(), row.getFilters(),
+                row.getManifestSha256(), row.getKind(), row.getAgentId(), row.getAgent(), row.getStrategies(), row.getStrategySettings(), row.getKValues(), row.getFilters(),
                 row.getEmbeddingIdentity(), row.getKbChunkCounts(), row.getStatus(), row.getReason(),
                 row.getCasesTotal(), row.getCasesDone(), row.getStartedAt(), row.getFinishedAt());
     }

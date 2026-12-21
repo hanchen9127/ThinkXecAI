@@ -45,6 +45,7 @@ public class ChatMessageFacadeServiceImpl implements ChatMessageFacadeService {
         if (session == null) {
             throw new BizException(404, "Chat session not found");
         }
+        EvaluationSessions.requireChat(session);
         if (session.getAgentId() == null) {
             throw new BizException(409, "Chat session has no agent");
         }
@@ -60,6 +61,7 @@ public class ChatMessageFacadeServiceImpl implements ChatMessageFacadeService {
     @Override
     @Transactional
     public void deleteChatMessage(UUID chatMessageId) {
+        EvaluationSessions.requireChat(findSession(findExisting(chatMessageId).getSessionId()));
         if (chatMessageMapper.deleteById(chatMessageId) == 0) {
             throw notFound();
         }

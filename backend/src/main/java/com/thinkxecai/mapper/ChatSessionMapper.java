@@ -9,7 +9,7 @@ import java.util.UUID;
 /** SQL lives in resources/mapper/ChatSessionMapper.xml. */
 public interface ChatSessionMapper {
 
-    /** Fills in the database-generated id, createdAt, and updatedAt. {@code agentId} may be null. */
+    /** Fills in the database-generated id, createdAt, and updatedAt. {@code agentId} may be null; {@code evalRunId} is null for a chat. */
     int insert(ChatSessionEntity entity);
 
     ChatSessionEntity selectById(@Param("id") UUID id);
@@ -17,10 +17,10 @@ public interface ChatSessionMapper {
     /** Locks the row as the touch before a new message does: no delete, no agent change, one message at a time (ADR 037). */
     ChatSessionEntity selectByIdForNoKeyUpdate(@Param("id") UUID id);
 
-    /** Ordered by updated_at DESC. */
+    /** The chats, ordered by updated_at DESC; sessions of evaluation runs are left out (ADR 097). */
     List<ChatSessionEntity> listAll();
 
-    /** Sessions of one agent, ordered by updated_at DESC. */
+    /** The chats of one agent, ordered by updated_at DESC; sessions of evaluation runs are left out. */
     List<ChatSessionEntity> listByAgentId(@Param("agentId") UUID agentId);
 
     /** PATCH semantics: only non-null fields change; updated_at is always set to now(). */

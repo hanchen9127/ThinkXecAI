@@ -75,7 +75,7 @@ class EvalRunnerTest {
                 .expectedEvidence("{\"documents\": [], \"records\": []}").build();
         new EvalRunner(new RetrievalStrategyRegistry(List.of(naive)), List.of(), identity, runMapper, resultMapper,
                 mock(EvalDatasetMapper.class), chunkMapper, transactions)
-                .run(new EvalRunner.Plan(RUN, UUID.randomUUID(), List.of(UUID.randomUUID()), List.of(evalCase),
+                .run(new EvalRunner.Plan(RUN, UUID.randomUUID(), List.of(UUID.randomUUID()), List.of(evalCase), null,
                         List.of("naive"), List.of(3)), () -> false);
     }
 

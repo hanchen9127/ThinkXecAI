@@ -17,6 +17,7 @@ public class ChatSessionDTO {
     private UUID id;
     private UUID agentId;
     private String title;
+    private UUID evalRunId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 

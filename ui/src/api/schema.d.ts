@@ -821,6 +821,7 @@ export interface components {
             agentId: string | null;
             /** Format: date-time */
             createdAt: string;
+            evalRunId: string | null;
             id: string;
             title: string | null;
             /** Format: date-time */
@@ -974,6 +975,16 @@ export interface components {
             /** @enum {string} */
             source: "BENCHMARK" | "MANUAL";
         };
+        EvalRunAgentVO: {
+            id: string;
+            /** Format: int32 */
+            maxModelCalls: number;
+            /** Format: int32 */
+            maxToolCalls: number;
+            model: string;
+            name: string;
+            toolPacks: string[];
+        };
         EvalRunFiltersVO: {
             difficulties: number[] | null;
             questionTypes: ("SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE")[] | null;
@@ -986,6 +997,7 @@ export interface components {
             strategies: components["schemas"]["StrategyReportVO"][];
         };
         EvalRunVO: {
+            agent: components["schemas"]["EvalRunAgentVO"] | null;
             /** Format: int32 */
             casesDone: number;
             /** Format: int32 */
@@ -997,6 +1009,8 @@ export interface components {
             finishedAt: string | null;
             id: string;
             kValues: number[];
+            /** @enum {string} */
+            kind: "RETRIEVAL" | "AGENTIC";
             knowledgeBases: components["schemas"]["KbChunkCountVO"][] | null;
             manifestSha256: string | null;
             reason: string | null;
@@ -1135,12 +1149,14 @@ export interface components {
         };
         StartEvalRunRequest: {
             /** Format: uuid */
+            agentId?: string;
+            /** Format: uuid */
             datasetId: string;
             difficulties?: number[];
-            kValues: number[];
+            kValues?: number[];
             questionTypes?: ("SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE")[];
             splits?: ("DEV" | "TEST")[];
-            strategies: string[];
+            strategies?: string[];
         };
         StrategyReportVO: {
             byK: components["schemas"]["KReportVO"][];

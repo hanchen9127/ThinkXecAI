@@ -2,13 +2,13 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.thinkxecai.mapper.ChatSessionMapper">
 
-    <sql id="columns">id, agent_id, title, created_at, updated_at</sql>
+    <sql id="columns">id, agent_id, title, eval_run_id, created_at, updated_at</sql>
 
     <!-- Timestamps are left to the column defaults and read back with the generated id. -->
     <insert id="insert" useGeneratedKeys="true"
             keyProperty="id,createdAt,updatedAt" keyColumn="id,created_at,updated_at">
-        INSERT INTO chat_session (agent_id, title)
-        VALUES (#{agentId}, #{title})
+        INSERT INTO chat_session (agent_id, title, eval_run_id)
+        VALUES (#{agentId}, #{title}, #{evalRunId})
     </insert>
 
     <select id="selectById" resultType="com.thinkxecai.model.entity.ChatSessionEntity">
@@ -29,16 +29,18 @@
         FOR NO KEY UPDATE
     </select>
 
+    <!-- The lists leave out the sessions of evaluation runs (ADR 097). -->
     <select id="listAll" resultType="com.thinkxecai.model.entity.ChatSessionEntity">
         SELECT <include refid="columns"/>
         FROM chat_session
+        WHERE eval_run_id IS NULL
         ORDER BY updated_at DESC
     </select>
 
     <select id="listByAgentId" resultType="com.thinkxecai.model.entity.ChatSessionEntity">
         SELECT <include refid="columns"/>
         FROM chat_session
-        WHERE agent_id = #{agentId}
+        WHERE agent_id = #{agentId} AND eval_run_id IS NULL
         ORDER BY updated_at DESC
     </select>
 

@@ -64,11 +64,12 @@ public class EvalRunner {
      *
      * @param kbIds      every knowledge base of the dataset
      * @param cases      the chosen cases, by external id
+     * @param agentId    the agent of an Agentic run (ADR 097); null for a retrieval run
      * @param strategies registered strategy names, in the request's order
      * @param kValues    distinct, ascending
      */
     public record Plan(UUID runId, UUID datasetId, List<UUID> kbIds, List<EvalCaseEntity> cases,
-                       List<String> strategies, List<Integer> kValues) {
+                       UUID agentId, List<String> strategies, List<Integer> kValues) {
     }
 
     public EvalRunner(RetrievalStrategyRegistry strategies, List<RetrievalMetric> metrics,
@@ -88,6 +89,10 @@ public class EvalRunner {
     /** Runs the plan to its end: COMPLETED, FAILED with the reason, or STOPPED once {@code stopRequested} says so. */
     public void run(Plan plan, BooleanSupplier stopRequested) {
         UUID runId = plan.runId();
+        if (plan.agentId() != null) {
+            runMapper.fail(runId, "Agentic cases cannot be run yet.");
+            return;
+        }
         try {
             transaction.executeWithoutResult(status -> chunkMapper.rebuildKeywordIndex());
         } catch (RuntimeException e) {

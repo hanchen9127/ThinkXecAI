@@ -9,6 +9,7 @@ import com.thinkxecai.model.vo.EvalCaseResultsVO.CaseResultVO;
 import com.thinkxecai.model.vo.EvalCaseResultsVO.RankedSectionVO;
 import com.thinkxecai.model.vo.EvalCaseResultsVO.RelevantSectionVO;
 import com.thinkxecai.model.vo.EvalCaseResultsVO;
+import com.thinkxecai.model.vo.EvalRunAgentVO;
 import com.thinkxecai.model.vo.EvalRunFiltersVO;
 import com.thinkxecai.model.vo.EvalRunReportVO;
 import com.thinkxecai.model.vo.EvalRunVO;
@@ -178,6 +179,32 @@ class EvalRunControllerTest {
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith(field + ":")));
 
         verify(service, never()).startRun(any());
+    }
+
+    // Scenario: An Agentic run starts in the background (the request as read, and the run's agent in the body)
+    @Test
+    void anAgenticRunIsStartedWithAnAgentAlone() throws Exception {
+        when(service.startRun(any())).thenReturn(EvalRunVO.builder()
+                .id(ID).datasetId(DATASET).kind(EvalRunVO.Kind.AGENTIC)
+                .agent(new EvalRunAgentVO(ID, "Support", "deepseek-chat", List.of("records"), 12, 30))
+                .strategies(List.of("agentic")).kValues(List.of(3, 5, 10))
+                .status(EvalRunVO.Status.RUNNING).build());
+
+        mockMvc.perform(post("/api/eval/runs").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"datasetId\": \"" + DATASET + "\", \"agentId\": \"" + ID + "\"}"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.kind").value("AGENTIC"))
+                .andExpect(jsonPath("$.data.agent.name").value("Support"))
+                .andExpect(jsonPath("$.data.agent.model").value("deepseek-chat"))
+                .andExpect(jsonPath("$.data.agent.toolPacks[0]").value("records"))
+                .andExpect(jsonPath("$.data.agent.maxModelCalls").value(12))
+                .andExpect(jsonPath("$.data.agent.maxToolCalls").value(30));
+
+        ArgumentCaptor<StartEvalRunRequest> request = ArgumentCaptor.forClass(StartEvalRunRequest.class);
+        verify(service).startRun(request.capture());
+        assertThat(request.getValue().agentId()).isEqualTo(UUID.fromString(ID));
+        assertThat(request.getValue().strategies()).isNull();
+        assertThat(request.getValue().kValues()).isNull();
     }
 
     @Test

@@ -65,7 +65,9 @@ public class ChatSessionFacadeServiceImpl implements ChatSessionFacadeService {
     @Override
     @Transactional
     public ChatSessionVO updateChatSession(UUID chatSessionId, UpdateChatSessionRequest request) {
-        ChatSessionDTO existing = chatSessionConverter.toDTO(findExisting(chatSessionId));
+        ChatSessionEntity stored = findExisting(chatSessionId);
+        EvaluationSessions.requireChat(stored);
+        ChatSessionDTO existing = chatSessionConverter.toDTO(stored);
         ChatSessionEntity changes = chatSessionConverter.toEntity(chatSessionConverter.applyUpdateRequest(existing, request));
         // Never write agent_id here: it is fixed, and the agent may have been deleted meanwhile.
         changes.setAgentId(null);
@@ -82,6 +84,7 @@ public class ChatSessionFacadeServiceImpl implements ChatSessionFacadeService {
     @Override
     @Transactional
     public void deleteChatSession(UUID chatSessionId) {
+        EvaluationSessions.requireChat(findExisting(chatSessionId));
         if (chatSessionMapper.deleteById(chatSessionId) == 0) {
             throw notFound();
         }

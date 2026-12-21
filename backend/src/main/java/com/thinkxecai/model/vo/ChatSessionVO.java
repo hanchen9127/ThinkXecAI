@@ -19,6 +19,9 @@ public class ChatSessionVO {
     private String agentId;
     @Nullable
     private String title;
+    /** The evaluation run the session belongs to, which makes it read-only (ADR 097); null for a chat. */
+    @Nullable
+    private String evalRunId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
