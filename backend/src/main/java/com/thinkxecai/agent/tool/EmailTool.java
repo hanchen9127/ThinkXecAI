@@ -96,7 +96,8 @@ public class EmailTool implements Tool {
             log.info("Email sent to {} (Gmail message id {})", recipient.getAddress(), messageId);
             return "Sent to " + recipient.getAddress() + " (Gmail message id " + messageId + ").";
         } catch (GmailSender.SendFailure e) {
-            throw new ToolCallFailure(ToolFailureKind.TOOL_ERROR, e.getMessage());
+            throw e.isMaybeSent() ? ToolCallFailure.outcomeUnknown(e.getMessage())
+                    : new ToolCallFailure(ToolFailureKind.TOOL_ERROR, e.getMessage());
         } catch (RuntimeException e) {
             log.warn("Email sending failed", e);
             throw new ToolCallFailure(ToolFailureKind.TOOL_ERROR, "Not sent: an internal error occurred.");

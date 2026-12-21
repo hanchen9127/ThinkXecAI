@@ -87,6 +87,11 @@ final class ToolOutcomes {
         return Collections.unmodifiableList(outcomes);
     }
 
+    /** What a tool threw, out of the exception Spring AI wraps it in. */
+    static Throwable thrownBy(ToolExecutionException wrapper) {
+        return wrapper.getCause() != null ? wrapper.getCause() : wrapper;
+    }
+
     /** The kind of a failed call; Spring AI wraps what a tool throws, and arguments that are not JSON. */
     static ToolFailureKind kindOf(Throwable cause) {
         if (cause instanceof ToolCallFailure failure) {
@@ -131,7 +136,7 @@ final class ToolOutcomes {
             try {
                 result = toolContext == null ? delegate.call(toolInput) : delegate.call(toolInput, toolContext);
             } catch (ToolExecutionException e) {
-                recorded.add(new Outcome(kindOf(e.getCause() != null ? e.getCause() : e)));
+                recorded.add(new Outcome(kindOf(thrownBy(e))));
                 throw e;
             } catch (RuntimeException | Error e) {
                 recorded.add(new Outcome(ToolFailureKind.TOOL_ERROR));

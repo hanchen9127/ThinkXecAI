@@ -93,7 +93,9 @@ class CaseConditionRunTest extends ServiceTestSupport {
 
         assertThat(model.prompts).hasSize(1);
         assertThat(model.extractions).hasSize(1);
-        assertThat(systemText(model.prompts.get(0))).contains("Case conditions:\n- recordId: r1");
+        assertThat(systemText(model.prompts.get(0))).contains("Case conditions:\n- recordId: r1\n"
+                + "More tools to look up records are offered once a new message from the user states: environment.");
+        assertThat(offeredTools(model.prompts.get(0))).contains(AskUserTool.NAME).doesNotContain(TOOL);
         Map<String, Object> asked = lastMessage();
         assertThat(asked.get("content")).isEqualTo("Which environment?");
         assertThat(asked.get("missing")).isEqualTo("[\"environment\"]");
@@ -103,7 +105,8 @@ class CaseConditionRunTest extends ServiceTestSupport {
 
         assertThat(userText(model.extractions.get(1))).contains("\"recordId\"", "\"r1\"", "Sandbox.");
         assertThat(systemText(model.prompts.get(1))).contains("- environment: sandbox\n- recordId: r1")
-                .doesNotContain("corrected", "Cleared");
+                .doesNotContain("corrected", "Cleared", "More tools");
+        assertThat(offeredTools(model.prompts.get(1))).contains(TOOL);
 
         model.thenExtract("{\"environment\": \"production\"}").thenReply("Answer in production");
         runner.run(agent, session, ask("Sorry, production."), () -> false);
@@ -122,7 +125,7 @@ class CaseConditionRunTest extends ServiceTestSupport {
     // Scenario: ask_user with other calls ends the run after them
     @Test
     void theOtherCallsOfTheReplyRunBeforeTheRunEndsAsking(CapturedOutput output) {
-        model.thenCall("", call("c1", TOOL, "{\"recordId\": \"r1\", \"environment\": \"sandbox\"}"),
+        model.thenExtract("{\"environment\": \"sandbox\"}").thenCall("", call("c1", TOOL, "{\"recordId\": \"r1\", \"environment\": \"sandbox\"}"),
                 call("c2", AskUserTool.NAME, "{\"missingFields\": [\"symptom\"], \"question\": \"What did you see?\"}"));
 
         runner.run(agent, session, ask("Check r1 in sandbox."), () -> false);
@@ -154,7 +157,7 @@ class CaseConditionRunTest extends ServiceTestSupport {
         for (int i = 0; i < 29; i++) {
             calls.add(call("c" + i, TOOL, "{\"recordId\": \"r" + i + "\", \"environment\": \"sandbox\"}"));
         }
-        model.thenCall("", calls.toArray(AssistantMessage.ToolCall[]::new)).thenReply("Answer");
+        model.thenExtract("{\"environment\": \"sandbox\"}").thenCall("", calls.toArray(AssistantMessage.ToolCall[]::new)).thenReply("Answer");
 
         runner.run(agent, session, ask("Why?"), () -> false);
 
@@ -178,6 +181,41 @@ class CaseConditionRunTest extends ServiceTestSupport {
                 .containsExactly("OK", "FAILED");
         assertThat(caseConditions.current(session).values()).containsExactly(Map.entry("environment", "sandbox"));
         assertThat(lastMessage().get("content")).isEqualTo("Second");
+    }
+
+    // Scenario: The message could not be read
+    @Test
+    void whenTheMessageCannotBeReadEveryPackToolIsOffered() {
+        model.thenExtractionFails().thenReply("Answer");
+
+        runner.run(agent, session, ask("Check r1 in sandbox."), () -> false);
+
+        assertThat(offeredTools(model.prompts.get(0))).contains(TOOL);
+        assertThat(systemText(model.prompts.get(0))).contains("Case conditions: none given yet.")
+                .doesNotContain("More tools");
+    }
+
+    // Scenario: An account in a message that could not be read
+    @Test
+    void afterAFailedReadingTheNextRunAsksForWhatThatMessageGave() {
+        model.thenExtractionFails().thenReply("First");
+        runner.run(agent, session, ask("Check r1 in sandbox."), () -> false);
+        model.thenReply("Second");
+
+        runner.run(agent, session, ask("And its refunds?"), () -> false);
+
+        assertThat(offeredTools(model.prompts.get(1))).doesNotContain(TOOL);
+        assertThat(systemText(model.prompts.get(1))).contains("states: environment.", "even if an earlier message gave them.");
+    }
+
+    @Test
+    void aWaitingToolCalledAnywayIsUnknown() {
+        model.thenCall("", call("c1", TOOL, "{\"recordId\": \"r1\", \"environment\": \"sandbox\"}"))
+                .thenReply("Answer");
+
+        runner.run(agent, session, ask("Check r1."), () -> false);
+
+        assertThat(toolFailures()).containsExactly("UNKNOWN_TOOL");
     }
 
     // Scenarios: Nothing given yet; The extraction call is not one of the model calls

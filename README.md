@@ -27,7 +27,9 @@ progress ([status](#project-status)).
   component, not a rewrite. Naive and Hybrid (vector and BM25 search, joined by reciprocal rank fusion
   and a re-ranker, ADR 087, 090) search once with the question. In Agentic the model searches, reads neighbouring
   sections or whole documents, and uses the data tools as it needs, within 12 model calls and 30 tool calls a run;
-  a repeated call is refused, and the last call answers with what was found (ADR 095). An Agentic chat keeps the
+  a repeated call is refused unless the first one broke, and the last call answers with what was found (ADR 095).
+  Each model call sends the whole run again, so a section is sent once a run and later referred to, and record tools
+  are offered once the account they need is known (ADR 098). An Agentic chat keeps the
   case conditions the user gives, such as the account, environment and ids, read from each message and corrected
   by rule, and a run asks the user for what is missing instead of guessing (ADR 096). Markdown uploads
   are split into sections by heading, embedded with a local `bge-m3` model in pgvector, and their YAML front

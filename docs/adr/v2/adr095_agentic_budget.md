@@ -1,6 +1,7 @@
 # ADR 095: An Agentic run has separate limits on model calls and tool calls, and answers when they run out
 
-- **Status:** Accepted, 2026-12-19; amended 2026-12-21 (the limits are kept after the dev check, see the end)
+- **Status:** Accepted, 2026-12-19; amended 2026-12-21 (the limits are kept after the dev check; a call
+  that broke may be repeated; see the end)
 
 ## Context
 
@@ -69,3 +70,21 @@ a limit and none failed, so 12 and 30 are kept.
 The check covers a run on a case's first message only: 46 of the 60 runs ended by asking the user, among them all 36 of
 the cases with several turns. A run given the facts it asks for will probably make more calls, so the limits are checked
 again when a simulated user answers (Phase 19).
+
+## Amendment, 2026-12-21: a call that broke may be repeated
+
+Point 3 refused every repeat, also when the earlier call broke and returned nothing. A service that did not answer once
+then stayed out of reach for that call, and an evaluation case could be marked failed for a short outage (ADR 097).
+
+- **A call that ended in `TOOL_ERROR` may be made again** with the same arguments. Each try counts towards the 30 tool
+  calls. This holds for chats and evaluation runs.
+- **Except when its action may have happened.** A tool can mark a failure as one whose outcome it does not know. Today
+  only the email tool does, when Gmail does not answer a send in time (ADR 027): the same email is then not sent again
+  in that run.
+- **A send whose connection dropped, that was interrupted, or that Gmail answered with a server error (5xx) may be
+  repeated.** The tool reports all three as not sent. In rare cases Gmail has already taken the email, and a repeat then
+  sends it twice; this is accepted.
+- A call with wrong arguments, or one a rule refused, is still not repeated: it would fail in the same way.
+
+The alternatives were to keep refusing every repeat, to never repeat an email, and to allow every repeat. A tool that
+stays broken can now use up the run's tool calls, which the limit bounds. Owner, 2026-12-21.

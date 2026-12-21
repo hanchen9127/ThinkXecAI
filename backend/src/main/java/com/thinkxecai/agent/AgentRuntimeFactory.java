@@ -14,6 +14,7 @@ import com.thinkxecai.conditions.ConditionReading;
 import com.thinkxecai.datatool.DataToolLog;
 import com.thinkxecai.rag.tool.KnowledgeScope;
 import com.thinkxecai.rag.tool.KnowledgeToolLog;
+import com.thinkxecai.rag.tool.ReturnedSections;
 import com.thinkxecai.datatool.DataToolPackRegistry;
 import com.thinkxecai.agent.tool.ToolCallFailure;
 import com.thinkxecai.converter.AgentConverter;
@@ -157,18 +158,21 @@ public class AgentRuntimeFactory {
         RagContext ragContext = new RagContext(knowledgeBases.stream().map(KnowledgeBaseDTO::getId).toList());
         List<ToolCallback> callbacks = new ArrayList<>(toolFacadeService.toolCallbacksFor(agent.getAllowedTools()));
         callbacks.addAll(ragMode.retrievalTools(ragContext));
-        // Only a mode that offers packs gets their tools; the fixed pipelines keep the list unused (ADR 083).
-        if (ragMode.offersDataToolPacks()) {
-            callbacks.addAll(dataToolPacks.callbacksFor(agent.getAllowedToolPacks()));
-        }
+        // The agent's sampling options as the run starts, sent with every model call of the run (ADR 076).
+        double temperature = agent.getChatOptions().getTemperature();
+        double topP = agent.getChatOptions().getTopP();
+        ToolCallingChatOptions answerOnlyOptions = answerOnlyOptions(temperature, topP);
+        // Read before the first Think and outside any transaction, so no lock is held during the call (ADR 096 §2);
+        // before the tools are chosen, since a pack tool waits for the scope it requires.
+        ConditionReading conditions = ragMode.keepsConditions()
+                ? readConditions(agent, sessionId, triggerId, chatClient, answerOnlyOptions, runClock) : null;
+        DataToolPackRegistry.Offer packTools = packTools(ragMode, agent.getAllowedToolPacks(), conditions);
+        callbacks.addAll(packTools.callbacks());
         // A mode with limits (Agentic) gets a budget, asked before every call (ADR 095); it sits inside the recording,
         // so a refused call is stored as REFUSED like any other failure.
         RunBudget budget = ragMode.limits().map(RunBudget::new).orElse(null);
         // Each call records why it failed, if it did, to be stored with its result (ADR 064).
         ToolOutcomes outcomes = new ToolOutcomes(budget == null ? callbacks : budget.guard(callbacks));
-        // The agent's sampling options as the run starts, sent with every model call of the run (ADR 076).
-        double temperature = agent.getChatOptions().getTemperature();
-        double topP = agent.getChatOptions().getTopP();
         ToolCallingChatOptions options = ToolCallingChatOptions.builder()
                 .toolCallbacks(outcomes.callbacks())
                 // Request options replace the client's defaults, so this is set again here (ADR 040).
@@ -177,18 +181,15 @@ public class AgentRuntimeFactory {
                 .temperature(temperature)
                 .topP(topP)
                 .build();
-        ToolCallingChatOptions answerOnlyOptions = answerOnlyOptions(temperature, topP);
         FixedRetrieval fixedRetrieval = ragMode.plan(ragContext)
                 .map(plan -> new FixedRetrieval(ragMode.name(), strategies.get(plan.strategy()),
                         ragContext.knowledgeBaseIds(), MetadataFilter.NONE, plan.k()))
                 .orElse(null);
 
-        // Read before the first Think and outside any transaction, so no lock is held during the call (ADR 096 §2).
-        String conditions = ragMode.keepsConditions() ? ConditionInstructions.block(
-                readConditions(agent, sessionId, triggerId, chatClient, answerOnlyOptions, runClock)) : null;
         int messageLength = agent.getChatOptions().getMessageLength();
         SystemMessage systemMessage = RuntimeInstructions.systemMessage(agent.getSystemPrompt(), knowledgeBases,
-                ragMode.guidance(ragContext), runClock, conditions);
+                ragMode.guidance(ragContext), runClock,
+                conditions == null ? null : ConditionInstructions.block(conditions, packTools.waitingFor()));
         AskUserTool askUser = callbacks.stream().filter(AskUserTool.class::isInstance).map(AskUserTool.class::cast)
                 .findFirst().orElse(null);
         ChatMemory memory = AgentMemoryWindow.create(sessionId.toString(), systemMessage,
@@ -197,6 +198,21 @@ public class AgentRuntimeFactory {
 
         return new AgentRuntime(agentId, sessionId, chatClient, memory, options, answerOnlyOptions, toolCallingManager, outcomes,
                 generatedMessageService, publisher, fixedRetrieval, retrievalLog, ragMode.name(), budget, askUser);
+    }
+
+    /**
+     * The tools of the agent's packs that the run offers. Only a mode that offers packs gets any; the fixed pipelines
+     * keep the list unused (ADR 083). With conditions, a tool waits for the scope fields it requires (ADR 098); all
+     * are offered when the message could not be read, since it may have given them.
+     */
+    private DataToolPackRegistry.Offer packTools(RagMode ragMode, List<String> packs, ConditionReading conditions) {
+        if (!ragMode.offersDataToolPacks()) {
+            return new DataToolPackRegistry.Offer(List.of(), List.of());
+        }
+        if (conditions == null || conditions.failed()) {
+            return new DataToolPackRegistry.Offer(dataToolPacks.callbacksFor(packs), List.of());
+        }
+        return dataToolPacks.offerFor(packs, conditions.conditions().values().keySet());
     }
 
     /**
@@ -293,13 +309,15 @@ public class AgentRuntimeFactory {
 
     /**
      * Passed to every tool call of the run, never to the model: the clock, the logs the data and knowledge tools write
-     * their calls to (ADR 094), the knowledge bases the knowledge tools read, and the budget, if the mode has one.
+     * their calls to (ADR 094), the knowledge bases the knowledge tools read, the sections they
+     * returned (ADR 098), and the budget, if the mode has one.
      */
     private static Map<String, Object> toolContext(RunClock runClock, RagContext ragContext, RunBudget budget) {
         Map<String, Object> context = new HashMap<>();
         context.put(RunClock.CONTEXT_KEY, runClock);
         context.put(DataToolLog.CONTEXT_KEY, new DataToolLog());
         context.put(KnowledgeToolLog.CONTEXT_KEY, new KnowledgeToolLog());
+        context.put(ReturnedSections.CONTEXT_KEY, new ReturnedSections());
         context.put(KnowledgeScope.CONTEXT_KEY, new KnowledgeScope(ragContext.knowledgeBaseIds()));
         if (budget != null) {
             context.put(RunBudget.CONTEXT_KEY, budget);

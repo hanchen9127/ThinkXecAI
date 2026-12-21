@@ -80,6 +80,32 @@ class DataToolPackRegistryTest {
         assertThat(registry.callbacksFor(null)).isEmpty();
     }
 
+    /** EchoRecord requires {@code recordId} and {@code environment}, and takes {@code count} if given. */
+    @Test
+    void aToolWaitsForTheScopeFieldsItRequiresAndForNoOtherField() {
+        DataToolPack scoped = TestPacks.withFields(TestPacks.pack("scoped", new TestPacks.EchoRecord("s1")),
+                ConditionField.scope("environment", "Where."), ConditionField.scope("count", "Optional to the tool."),
+                ConditionField.id("recordId", "A record."));
+        DataToolPack free = TestPacks.pack("free", new TestPacks.EchoRecord("f1"));
+        DataToolPackRegistry registry = new DataToolPackRegistry(List.of(scoped, free), tools, objectMapper);
+        List<String> both = List.of("scoped", "free", "gone");
+
+        DataToolPackRegistry.Offer waiting = registry.offerFor(both, Set.of("recordId", "count"));
+        assertThat(names(waiting)).as("the free pack declares no scope field").containsExactly("f1");
+        assertThat(waiting.waitingFor()).containsExactly("environment");
+
+        DataToolPackRegistry.Offer known = registry.offerFor(both, Set.of("environment"));
+        assertThat(names(known)).containsExactly("s1", "f1");
+        assertThat(known.waitingFor()).isEmpty();
+
+        assertThat(registry.offerFor(null, Set.of())).isEqualTo(
+                new DataToolPackRegistry.Offer(List.of(), List.of()));
+    }
+
+    private static List<String> names(DataToolPackRegistry.Offer offer) {
+        return offer.callbacks().stream().map(callback -> callback.getToolDefinition().name()).toList();
+    }
+
     @Test
     void noPackBeansGiveAnEmptyRegistry() {
         DataToolPackRegistry registry = new DataToolPackRegistry(List.<DataToolPack>of(), tools, objectMapper);

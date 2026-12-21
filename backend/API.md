@@ -82,8 +82,8 @@ DELETE /chat-messages/{chatMessageId}
 - A tool message's `metadata.toolResponse.failure` is `null` on success, or `UNKNOWN_TOOL`,
   `INVALID_ARGUMENTS`, `REFUSED`, `TOOL_ERROR`, or `TRUNCATED`. `TRUNCATED` marks a call whose result was cut:
   a data tool list at 50 records (the 50 newest), a document read at 30 sections, or a document list at 50
-  documents. The call worked. In Agentic, a repeated call and a call past the run's tool limit are `REFUSED`
-  (ADR 095).
+  documents. The call worked. In Agentic, a repeated call and a call past the run's tool limit are `REFUSED`;
+  a call that ended in `TOOL_ERROR` may be repeated (ADR 095).
 - An Agentic run that asked the user (ADR 096) ends with an assistant message whose `content` is the question and
   whose `metadata.askUser` is `{ missingFields, question }`. The user's answer is an ordinary `POST /chat-messages`.
 - An assistant message from a model call carries `metadata.usage`
@@ -209,17 +209,28 @@ four tools, as often as it needs, and uses the agent's data tool packs:
   `docTypes`, `errorCodes` and `knowledgeBaseIds`; returns the best 10 sections.
 - `readNeighbours`: the sections `before` and `after` one section (0–2 each, 1 by default), in document order.
 - `readDocument`: a document's sections in order, at most 30, with its front matter.
-- `listDocuments`: documents by name, at most 50, each with its section count and front matter.
+- `listDocuments`: documents by name, at most 50, each with its section count and, from its front matter, `title`,
+  `doc_type`, `effective_from`, `effective_to`, `api_versions` and `error_codes` where it has them.
+
+The first three name each document once, in `documents` as `{ doc, documentId, document }`, and give each section as
+`{ sectionId, doc, headingPath, content }`. A section the run has already returned has `"alreadyReturned": true` in
+place of `content` (ADR 098). The retrieval log keeps every section whole.
 
 A run makes at most 12 model calls and 30 tool calls, set in `thinkxecai.rag.agentic.*`. A call that repeats an
-earlier one with the same arguments is refused. The last model call, and every call once the tool calls are used,
-is offered no tools and asked to answer from what it has. A run whose last reply still asks for tools ends with
-the notice "The agent used its 12 model calls without finishing the request."
+earlier one with the same arguments is refused, unless the earlier one ended in `TOOL_ERROR`; an email that
+Gmail did not answer in time is not sent again in that run. The last model call, and every call once the tool
+calls are used, is offered no tools and asked to answer from what it has. A run whose last reply still asks for
+tools ends with the notice "The agent used its 12 model calls without finishing the request."
 
 An Agentic run also has `ask_user`, with `missingFields` (1–20 names, such as `environment`, or other facts such
 as a symptom) and `question` (at most 1,000 characters). It counts as a tool call; after the reply's other calls
 have run, the run ends with its question as the reply (see Chat messages). Before each Agentic run, one model call
 that is not among the 12 reads the case conditions from the new message (see Case conditions).
+
+A data tool that requires a scope field, such as `accountId` or `environment`, is offered only when the run starts
+with a value for each it requires (ADR 098); without them the payment platform's pack offers only
+`get_service_status`, and the model is told what the other tools wait for. All are offered in a run whose
+reading failed; a later run asks for the values again.
 
 ## Case conditions
 

@@ -21,7 +21,7 @@ tool packs give an agent typed, read-only lookups of those records as they were 
 third RAG mode, Agentic, lets the model search, read and look records up itself within a limit per run. An
 Agentic chat keeps the case conditions the user gives, such as the account and environment, and a run can ask
 the user for what is missing. An evaluation run can ask the benchmark's cases of an Agentic agent and report how they
-ended, what they cost and what evidence they found. The decisions are ADR 068–097 in
+ended, what they cost and what evidence they found. The decisions are ADR 068–098 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -133,9 +133,11 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 - Agentic mode (ADR 095): a third RAG mode, chosen per agent, listed after Hybrid. Nothing is attached to the
   question; the model has four tools over the agent's knowledge bases: `knowledgeSearch` (the Hybrid pipeline as
   configured, with metadata filters, 10 sections), `readNeighbours` (up to 2 sections each side of one),
-  `readDocument` (a document in order, at most 30 sections) and `listDocuments` (at most 50, with their front
-  matter), and it uses the agent's data tool packs. Its instructions add rules of evidence: only tool results
+  `readDocument` (a document in order, at most 30 sections) and `listDocuments` (at most 50, with the
+  metadata that filters), and it uses the agent's data tool packs. Its instructions add rules of evidence: only tool results
   are fact, ids are looked up, an empty lookup is a finding, and a missing fact is asked for.
+- Knowledge tool results are short (ADR 098): each document is named once, and a section the run has already
+  returned comes back as a reference without its text.
 - Each search and read an Agentic run makes is logged as a `KNOWLEDGE_TOOL` row with the sections it returned:
   a search with its query, filters and each section's provenance, a read with its arguments. Failed and refused
   calls, and document lists, are not logged.
@@ -152,6 +154,8 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 - The run's system message lists the current conditions after the time line, marks a correction and the ids it
   cleared, and after a changed scope tells the model to query again. Agentic's rules of evidence say to ask the
   user with `ask_user` instead of guessing, and not to use a cleared id.
+- A data tool that needs the account and environment is offered only once the chat has them (ADR 098); until then
+  the model is told what its record tools wait for. When the message could not be read, that run is offered all.
 - Retrieval strategies and RAG modes are two registries of named components checked at startup, so a
   new way of retrieving is one new component (PR #24, ADR 070).
 - Naive mode: before an agent's first step, its question is searched in all of its knowledge bases at
@@ -275,7 +279,7 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
   its runs with a form to start one and its cases with filters and evidence; on a run's page, its
   progress with Stop, then the means by question type and each case's ranking, with only the misses on
   request. The pages are laid out for a wide screen only.
-- The form to start a run offers the two kinds, and for an Agentic run the agents it can use. An Agentic run's page
+- The form to start a run offers the two kinds, and for an Agentic run the agents in Agentic mode. An Agentic run's page
   names its agent, model, packs and limits, and adds one table by question type that switches between Outcomes, Cost
   and Evidence. An open case shows its figures above its ranking and records, and links to its trace, a read-only chat.
 
@@ -320,7 +324,8 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
   thinking in the total only. The chat does not show usage.
 - An Agentic run makes at most 12 model calls and 30 tool calls (ADR 095), set by
   `thinkxecai.rag.agentic.max-model-calls` and `max-tool-calls` and checked at startup. A call that repeats an
-  earlier one, after keys are sorted, null fields dropped and text trimmed, is refused and still counts. The
+  earlier one, after keys are sorted, null fields dropped and text trimmed, is refused and still counts; one
+  that ended in `TOOL_ERROR` may be made again, unless the tool cannot say whether its action happened. The
   last model call, and every one after the tool calls are used, is offered no tools and told to answer from what
   it has found; a run whose last reply still asks for tools ends with "The agent used its 12 model calls without
   finishing the request." Naive and Hybrid runs are unchanged.
@@ -382,7 +387,7 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 
 ### Quality
 
-- 1643 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1663 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

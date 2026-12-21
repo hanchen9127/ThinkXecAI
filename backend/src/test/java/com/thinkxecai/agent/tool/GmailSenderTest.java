@@ -9,6 +9,7 @@ import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -16,6 +17,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +34,9 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** Runs the sender against a local fake of Google's token endpoint and the Gmail API; no network. */
 class GmailSenderTest {
@@ -208,7 +213,8 @@ class GmailSenderTest {
         Instant start = Instant.now();
 
         assertThatThrownBy(() -> sender.send(new InternetAddress("alice@example.com"), "S", "B"))
-                .hasMessage("Not sent: Google did not issue an access token within 2 seconds.");
+                .hasMessage("Not sent: Google did not issue an access token within 2 seconds.")
+                .isInstanceOfSatisfying(GmailSender.SendFailure.class, failure -> assertThat(failure.isMaybeSent()).isFalse());
         assertThat(Duration.between(start, Instant.now())).isLessThan(Duration.ofMillis(3_500));
         assertThat(requests).extracting(Recorded::path).containsExactly(TOKEN_PATH);
     }
@@ -227,9 +233,23 @@ class GmailSenderTest {
         Instant start = Instant.now();
 
         assertThatThrownBy(() -> sender.send(new InternetAddress("alice@example.com"), "S", "B"))
-                .hasMessage("Gmail did not answer within 2 seconds. The email may or may not have been sent; check before trying again.");
+                .hasMessage("Gmail did not answer within 2 seconds. The email may or may not have been sent; check before trying again.")
+                .isInstanceOfSatisfying(GmailSender.SendFailure.class, failure -> assertThat(failure.isMaybeSent()).isTrue());
         // About 2 s in total; two full seconds for the send on top of the token's 1.2 s would take 3.2 s.
         assertThat(Duration.between(start, Instant.now())).isLessThan(Duration.ofMillis(2_700));
+    }
+
+    /** The token is cached by a first send, so the second one fails on the send itself. */
+    @Test
+    void aSendThatNeverConnectedIsReportedAsNotSent() throws Exception {
+        sender.send(new InternetAddress("alice@example.com"), "S", "B");
+        HttpClient unreachable = mock(HttpClient.class);
+        when(unreachable.send(any(), any())).thenThrow(new HttpConnectTimeoutException("no connection"));
+        ReflectionTestUtils.setField(sender, "httpClient", unreachable);
+
+        assertThatThrownBy(() -> sender.send(new InternetAddress("alice@example.com"), "S", "B"))
+                .hasMessage("Not sent: Gmail could not be reached.")
+                .isInstanceOfSatisfying(GmailSender.SendFailure.class, failure -> assertThat(failure.isMaybeSent()).isFalse());
     }
 
     @Test

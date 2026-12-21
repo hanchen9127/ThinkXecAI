@@ -1,6 +1,6 @@
 # ADR 094: The payment platform's data tools are typed, one per operation, at a time the model may move back
 
-- **Status:** Accepted, 2026-12-18
+- **Status:** Accepted, 2026-12-18; amended by ADR 098 (a tool is offered once the scope fields it requires are known)
 
 ## Context
 

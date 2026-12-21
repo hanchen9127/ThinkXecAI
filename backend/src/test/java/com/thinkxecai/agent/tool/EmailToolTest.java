@@ -3,6 +3,7 @@ package com.thinkxecai.agent.tool;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.internet.InternetAddress;
+import com.thinkxecai.model.ToolFailureKind;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -14,10 +15,12 @@ import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -119,6 +122,23 @@ class EmailToolTest {
                 .thenThrow(new GmailSender.SendFailure("Not sent: Gmail rejected the message (HTTP 400)."));
 
         assertThat(send(tool, "alice@example.com", "S", "B")).isEqualTo("TOOL_ERROR: Not sent: Gmail rejected the message (HTTP 400).");
+    }
+
+    // Scenario: An email that may have been sent
+    @Test
+    void onlyASendThatMayHaveHappenedHasAnUnknownOutcome() {
+        for (boolean maybeSent : new boolean[]{true, false}) {
+            reset(gmailSender);
+            when(gmailSender.send(any(), anyString(), anyString()))
+                    .thenThrow(new GmailSender.SendFailure("No answer.", maybeSent));
+
+            assertThatThrownBy(() -> tool.sendEmail("alice@example.com", "S", "B"))
+                    .hasMessage("No answer.")
+                    .isInstanceOfSatisfying(ToolCallFailure.class, failure -> {
+                        assertThat(failure.kind()).isEqualTo(ToolFailureKind.TOOL_ERROR);
+                        assertThat(failure.isOutcomeUnknown()).isEqualTo(maybeSent);
+                    });
+        }
     }
 
     @Test

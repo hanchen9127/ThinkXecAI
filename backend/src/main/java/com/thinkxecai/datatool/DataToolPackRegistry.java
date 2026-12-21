@@ -40,7 +40,7 @@ public class DataToolPackRegistry {
     private static final Pattern FIELD_NAME = Pattern.compile("[a-z][a-zA-Z0-9]*");
 
     private final Map<String, DataToolPack> packs;
-    private final Map<String, List<ToolCallback>> callbacks;
+    private final Map<String, List<PackTool>> packTools;
     private final Map<String, List<ConditionField>> conditionFields;
 
     /** Every pack bean; there may be none. */
@@ -86,13 +86,17 @@ public class DataToolPackRegistry {
         }
         this.packs = packs.stream().collect(Collectors.toMap(DataToolPack::name, pack -> pack, (a, b) -> a,
                 TreeMap::new));
-        Map<String, List<ToolCallback>> built = new LinkedHashMap<>();
+        Map<String, List<PackTool>> built = new LinkedHashMap<>();
         for (DataToolPack pack : this.packs.values()) {
+            Set<String> scope = pack.conditionFields().stream()
+                    .filter(field -> field.kind() == ConditionField.Kind.SCOPE)
+                    .map(ConditionField::name)
+                    .collect(Collectors.toSet());
             built.put(pack.name(), pack.tools().stream()
-                    .<ToolCallback>map(tool -> new DataToolCallback(tool, objectMapper))
+                    .map(tool -> new PackTool(new DataToolCallback(tool, objectMapper), requiredScope(tool, scope)))
                     .toList());
         }
-        this.callbacks = Collections.unmodifiableMap(built);
+        this.packTools = Collections.unmodifiableMap(built);
         this.conditionFields = this.packs.values().stream().collect(Collectors.toUnmodifiableMap(DataToolPack::name,
                 pack -> List.copyOf(pack.conditionFields())));
     }
@@ -112,13 +116,59 @@ public class DataToolPackRegistry {
      * the startup check was bypassed) is skipped with a warning.
      */
     public List<ToolCallback> callbacksFor(List<String> packNames) {
+        return selected(packNames).stream().map(PackTool::callback).toList();
+    }
+
+    /**
+     * As {@link #callbacksFor}, without the tools that cannot be called yet (ADR 098): one whose required arguments
+     * include a scope field of its pack waits until {@code knownFields} has it.
+     */
+    public Offer offerFor(List<String> packNames, Set<String> knownFields) {
+        List<ToolCallback> offered = new ArrayList<>();
+        Set<String> missing = new LinkedHashSet<>();
+        for (PackTool tool : selected(packNames)) {
+            if (knownFields.containsAll(tool.requiredScope())) {
+                offered.add(tool.callback());
+            } else {
+                tool.requiredScope().stream().filter(field -> !knownFields.contains(field)).forEach(missing::add);
+            }
+        }
+        return new Offer(offered, List.copyOf(missing));
+    }
+
+    /**
+     * The pack tools a run offers.
+     *
+     * @param waitingFor the scope fields without a value that the other tools need, each once; empty when none waits
+     */
+    public record Offer(List<ToolCallback> callbacks, List<String> waitingFor) {
+
+        public Offer {
+            callbacks = List.copyOf(callbacks);
+            waitingFor = List.copyOf(waitingFor);
+        }
+
+    }
+
+    private record PackTool(ToolCallback callback, List<String> requiredScope) {
+    }
+
+    private static List<String> requiredScope(DataTool tool, Set<String> scope) {
+        return tool.parameters().stream()
+                .filter(DataToolParameter::required)
+                .map(DataToolParameter::name)
+                .filter(scope::contains)
+                .toList();
+    }
+
+    private List<PackTool> selected(List<String> packNames) {
         if (packNames == null || packNames.isEmpty()) {
             return List.of();
         }
-        List<ToolCallback> selected = new ArrayList<>();
+        List<PackTool> selected = new ArrayList<>();
         List<String> unknown = new ArrayList<>();
         for (String name : new LinkedHashSet<>(packNames.stream().filter(Objects::nonNull).toList())) {
-            List<ToolCallback> pack = callbacks.get(name);
+            List<PackTool> pack = packTools.get(name);
             if (pack == null) {
                 unknown.add(name);
             } else {
@@ -128,7 +178,7 @@ public class DataToolPackRegistry {
         if (!unknown.isEmpty()) {
             log.warn("Skipping allowedToolPacks entries that are not packs: {}", LogText.safe(unknown));
         }
-        return List.copyOf(selected);
+        return selected;
     }
 
     /**

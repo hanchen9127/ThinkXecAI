@@ -26,6 +26,7 @@ import java.util.TreeMap;
  * One run's model calls and tool calls against its mode's limits (ADR 095). The run's tool callbacks are wrapped so a
  * call is refused, as {@code REFUSED}, before it reaches its tool: when it repeats an earlier call of the run (same
  * tool, same arguments after normalising), which still counts, or when the tool calls are used up, which does not.
+ * A call that broke ({@code TOOL_ERROR}) may be made again, unless its action may have happened all the same.
  * The runtime asks {@link #toolsWithdrawn()} before each model call. One instance belongs to one run.
  */
 final class RunBudget {
@@ -96,14 +97,21 @@ final class RunBudget {
     }
 
     /** Counts the call, or refuses it with the text the model gets. */
-    private void admit(String toolName, String toolInput) {
+    private void admit(String call) {
         if (toolCalls >= limits.maxToolCalls()) {
             throw new ToolCallFailure(ToolFailureKind.REFUSED, usedUp(limits.maxToolCalls()));
         }
         toolCalls++;
-        if (!seen.add(toolName + '\u0000' + normalised(toolInput))) {
+        if (!seen.add(call)) {
             throw new ToolCallFailure(ToolFailureKind.REFUSED, REPEATED);
         }
+    }
+
+    /** Whether a call that threw this may be made again with the same arguments. */
+    private static boolean mayRepeat(Throwable thrown) {
+        Throwable cause = thrown instanceof ToolExecutionException wrapper ? ToolOutcomes.thrownBy(wrapper) : thrown;
+        return ToolOutcomes.kindOf(cause) == ToolFailureKind.TOOL_ERROR
+                && !(cause instanceof ToolCallFailure failure && failure.isOutcomeUnknown());
     }
 
     /**
@@ -172,12 +180,20 @@ final class RunBudget {
 
         @Override
         public String call(String toolInput, ToolContext toolContext) {
+            String call = getToolDefinition().name() + '\u0000' + normalised(toolInput);
             try {
-                admit(getToolDefinition().name(), toolInput);
+                admit(call);
             } catch (ToolCallFailure refused) {
                 throw new ToolExecutionException(getToolDefinition(), refused);
             }
-            return toolContext == null ? delegate.call(toolInput) : delegate.call(toolInput, toolContext);
+            try {
+                return toolContext == null ? delegate.call(toolInput) : delegate.call(toolInput, toolContext);
+            } catch (RuntimeException e) {
+                if (mayRepeat(e)) {
+                    seen.remove(call);
+                }
+                throw e;
+            }
         }
     }
 

@@ -35,6 +35,7 @@ import java.util.UUID;
  * document, and list documents, each over the run's knowledge bases only ({@link KnowledgeScope}). Arguments are
  * checked as the data tools' are, so a wrong one is {@code INVALID_ARGUMENTS} told to the model; a search that fails
  * in a stage is {@code TOOL_ERROR}. A call that returned puts its entry in the run's {@link KnowledgeToolLog}.
+ * A result names each document once and refers to sections the run already returned (ADR 098).
  */
 @Component
 public class KnowledgeTools {
@@ -50,6 +51,10 @@ public class KnowledgeTools {
     private static final int DOCUMENTS_CAP = 50;
     /** The widest window on either side of a section. */
     private static final int MAX_WINDOW = 2;
+
+    /** What a list says of a document's front matter: its title and the fields {@link MetadataFilter} reads. */
+    private static final List<String> LISTED_METADATA = List.of("title", "doc_type", "effective_from", "effective_to",
+            "api_versions", "error_codes");
 
     private static final List<DataToolParameter> FILTERS = List.of(
             DataToolParameter.optional("knowledgeBaseIds", Type.TEXTS,
@@ -77,7 +82,10 @@ public class KnowledgeTools {
         search.addAll(FILTERS);
         this.callbacks = List.of(
                 new Callback(SEARCH, "Search your knowledge bases by meaning and keywords. Returns the " + k
-                        + " best sections, each with its sectionId and documentId.", search, this::search),
+                        + " best sections, best first. A section's doc is the number of its document in documents."
+                        + " A section marked alreadyReturned comes without content: its text is in an earlier result of"
+                        + " this run, under the same sectionId. The reads answer in the same form.", search,
+                        this::search),
                 new Callback(NEIGHBOURS, "Read the sections just before and after one section of a document, in"
                         + " document order.", List.of(
                         DataToolParameter.required("sectionId", Type.ID, "A sectionId from a search or a read."),
@@ -88,8 +96,9 @@ public class KnowledgeTools {
                         + DOCUMENT_CAP + ".", List.of(
                         DataToolParameter.required("documentId", Type.ID, "A documentId from a search or a list.")),
                         this::document),
-                new Callback(DOCUMENTS, "List the documents of your knowledge bases with their front matter, by"
-                        + " name, at most " + DOCUMENTS_CAP + ".", FILTERS, this::documents));
+                new Callback(DOCUMENTS, "List the documents of your knowledge bases by name, at most "
+                        + DOCUMENTS_CAP + ", with their title, type, effective dates, API versions and error codes.",
+                        FILTERS, this::documents));
     }
 
     /** The four tools; the same instances serve every run, which gives each call its scope and log. */
@@ -97,21 +106,21 @@ public class KnowledgeTools {
         return callbacks;
     }
 
-    private Result search(DataToolArguments arguments, KnowledgeScope scope) {
+    private Result search(DataToolArguments arguments, KnowledgeScope scope, ReturnedSections returned) {
         List<UUID> kbIds = knowledgeBases(arguments, scope);
         MetadataFilter filter = filter(arguments);
         String query = arguments.text("query");
         List<RetrievedChunk> found = strategies.get(HybridRetrieval.NAME)
                 .retrieve(new RetrievalRequest(query, kbIds, filter, k));
         Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("sections", found.stream().map(chunk -> section(chunk, true)).toList());
+        putSections(answer, new LinkedHashMap<>(), found, returned);
         if (found.isEmpty()) {
             answer.put("note", "No sections");
         }
         return new Result(answer, true, HybridRetrieval.NAME, query, filter, kbIds, found, false);
     }
 
-    private Result neighbours(DataToolArguments arguments, KnowledgeScope scope) {
+    private Result neighbours(DataToolArguments arguments, KnowledgeScope scope, ReturnedSections returned) {
         UUID sectionId = id(arguments, "sectionId", "a sectionId from a search or a read");
         int before = window(arguments, "before");
         int after = window(arguments, "after");
@@ -120,14 +129,12 @@ public class KnowledgeTools {
             throw invalid("No section " + sectionId + " in this agent's knowledge bases.");
         }
         Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("documentId", sections.get(0).documentId());
-        answer.put("document", sections.get(0).documentName());
-        answer.put("sections", sections.stream().map(chunk -> section(chunk, false)).toList());
+        putSections(answer, new LinkedHashMap<>(), sections, returned);
         return new Result(answer, true, null, json(ordered("sectionId", sectionId, "before", before, "after", after)),
                 MetadataFilter.NONE, List.of(sections.get(0).kbId()), sections, false);
     }
 
-    private Result document(DataToolArguments arguments, KnowledgeScope scope) {
+    private Result document(DataToolArguments arguments, KnowledgeScope scope, ReturnedSections returned) {
         UUID documentId = id(arguments, "documentId", "a documentId from a search or a list");
         DocumentEntity document = reader.documentIn(scope.knowledgeBaseIds(), documentId);
         if (document == null) {
@@ -137,17 +144,18 @@ public class KnowledgeTools {
         boolean truncated = read.size() > DOCUMENT_CAP;
         List<RetrievedChunk> sections = truncated ? read.subList(0, DOCUMENT_CAP) : read;
         Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("documentId", document.getId());
-        answer.put("document", document.getName());
         answer.put("knowledgeBaseId", document.getKbId());
         answer.put("frontMatter", frontMatter(document.getSourceMetadata()));
-        answer.put("sections", sections.stream().map(chunk -> section(chunk, false)).toList());
+        // Named here, so a document without sections still is.
+        Map<UUID, Map<String, Object>> named = new LinkedHashMap<>();
+        named.put(document.getId(), named(1, document.getId(), document.getName()));
+        putSections(answer, named, sections, returned);
         answer.put("truncated", truncated);
         return new Result(answer, true, null, json(ordered("documentId", documentId)), MetadataFilter.NONE,
                 List.of(document.getKbId()), sections, truncated);
     }
 
-    private Result documents(DataToolArguments arguments, KnowledgeScope scope) {
+    private Result documents(DataToolArguments arguments, KnowledgeScope scope, ReturnedSections returned) {
         List<UUID> kbIds = knowledgeBases(arguments, scope);
         MetadataFilter filter = filter(arguments);
         List<DocumentSummaryEntity> listed = reader.documents(kbIds, filter, DOCUMENTS_CAP + 1);
@@ -215,17 +223,38 @@ public class KnowledgeTools {
         }
     }
 
-    /** A section as the model sees it: ids, names and text, never its provenance or metadata (ADR 091). */
-    private static Map<String, Object> section(RetrievedChunk chunk, boolean withRank) {
-        Map<String, Object> section = new LinkedHashMap<>();
-        section.put("sectionId", chunk.chunkId());
-        section.put("documentId", chunk.documentId());
-        section.put("document", chunk.documentName());
-        section.put("title", chunk.title());
-        section.put("headingPath", chunk.headingPath());
-        section.put("content", chunk.content());
-        if (withRank) {
-            section.put("rank", chunk.rank());
+    /**
+     * The sections in their order and, before them, their documents, each once under a number from 1. {@code named}
+     * holds the documents already numbered, by id.
+     */
+    private static void putSections(Map<String, Object> answer, Map<UUID, Map<String, Object>> named,
+                                    List<RetrievedChunk> chunks, ReturnedSections returned) {
+        List<Map<String, Object>> sections = new ArrayList<>(chunks.size());
+        for (RetrievedChunk chunk : chunks) {
+            Map<String, Object> document = named.computeIfAbsent(chunk.documentId(),
+                    id -> named(named.size() + 1, id, chunk.documentName()));
+            sections.add(section(chunk, document.get("doc"), returned.contains(chunk.chunkId())));
+        }
+        answer.put("documents", List.copyOf(named.values()));
+        answer.put("sections", sections);
+    }
+
+    private static Map<String, Object> named(int number, UUID documentId, String name) {
+        return ordered("doc", number, "documentId", documentId, "document", name);
+    }
+
+    /**
+     * A section as the model sees it, never its provenance or metadata (ADR 091). Its title is the last heading of
+     * its path; a section stored without a path has its title as the path. One already returned has no content.
+     */
+    private static Map<String, Object> section(RetrievedChunk chunk, Object doc, boolean alreadyReturned) {
+        List<String> path = chunk.headingPath().isEmpty() && chunk.title() != null
+                ? List.of(chunk.title()) : chunk.headingPath();
+        Map<String, Object> section = ordered("sectionId", chunk.chunkId(), "doc", doc, "headingPath", path);
+        if (alreadyReturned) {
+            section.put("alreadyReturned", true);
+        } else {
+            section.put("content", chunk.content());
         }
         return section;
     }
@@ -236,7 +265,15 @@ public class KnowledgeTools {
         summary.put("knowledgeBaseId", document.getKbId());
         summary.put("document", document.getName());
         summary.put("sections", document.getSectionCount());
-        summary.put("frontMatter", frontMatter(document.getSourceMetadata()));
+        JsonNode frontMatter = frontMatter(document.getSourceMetadata());
+        if (frontMatter != null) {
+            for (String field : LISTED_METADATA) {
+                JsonNode value = frontMatter.path(field);
+                if (value.isContainerNode() ? !value.isEmpty() : !value.asText("").isBlank()) {
+                    summary.put(field, value);
+                }
+            }
+        }
         return summary;
     }
 
@@ -279,7 +316,7 @@ public class KnowledgeTools {
 
     @FunctionalInterface
     private interface Run {
-        Result run(DataToolArguments arguments, KnowledgeScope scope);
+        Result run(DataToolArguments arguments, KnowledgeScope scope, ReturnedSections returned);
     }
 
     /** One knowledge tool as the model calls it: the same steps for all four. */
@@ -304,7 +341,7 @@ public class KnowledgeTools {
             return definition;
         }
 
-        /** A knowledge tool needs the run's scope and log; without a context the call fails. */
+        /** A knowledge tool needs the run's scope, log and returned sections; without a context the call fails. */
         @Override
         public String call(String toolInput) {
             return call(toolInput, null);
@@ -315,14 +352,16 @@ public class KnowledgeTools {
             try {
                 KnowledgeScope scope = KnowledgeScope.from(toolContext);
                 KnowledgeToolLog log = KnowledgeToolLog.from(toolContext);
+                ReturnedSections returned = ReturnedSections.from(toolContext);
                 DataToolArguments arguments = DataToolArguments.parse(toolInput, parameters, objectMapper);
                 long started = System.nanoTime();
-                Result result = run.run(arguments, scope);
+                Result result = run.run(arguments, scope, returned);
                 int durationMs = (int) Math.min(Integer.MAX_VALUE, (System.nanoTime() - started) / 1_000_000);
                 String answer = json(result.answer());
                 log.put(new KnowledgeToolLog.Entry(definition.name(), result.logged(), result.strategy(),
                         result.query(), result.filters(), result.kbIds(), result.chunks(), result.truncated(),
                         durationMs));
+                returned.add(result.chunks());
                 return answer;
             } catch (ToolExecutionException e) {
                 throw e;

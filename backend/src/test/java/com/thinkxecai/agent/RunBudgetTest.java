@@ -3,7 +3,9 @@ package com.thinkxecai.agent;
 import com.thinkxecai.agent.tool.ToolCallFailure;
 import com.thinkxecai.model.ToolFailureKind;
 import com.thinkxecai.rag.mode.RunLimits;
+import java.util.Iterator;
 import java.util.List;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -66,6 +68,50 @@ class RunBudgetTest {
                 .hasMessage(RunBudget.usedUp(2));
     }
 
+    // Scenario: A call that broke is made again
+    @Test
+    void aCallThatBrokeMayBeMadeAgainAndEachTryCounts() {
+        RunBudget budget = new RunBudget(new RunLimits(12, 5));
+        ToolCallback search = guarded(budget, new ToolCallFailure(ToolFailureKind.TOOL_ERROR, "No answer."),
+                new IllegalStateException("bug"));
+
+        assertThatThrownBy(() -> search.call("{\"query\":\"retry\"}")).cause().hasMessage("No answer.");
+        assertThatThrownBy(() -> search.call("{\"query\":\"retry\"}")).cause().hasMessage("bug");
+        assertThat(search.call("{\"query\":\"retry\"}")).isEqualTo("ran");
+        assertThat(budget.toolCalls()).isEqualTo(3);
+
+        assertThatThrownBy(() -> search.call("{\"query\":\"retry\"}")).cause().hasMessage(RunBudget.REPEATED);
+    }
+
+    @Test
+    void anExceptionSpringAiDidNotWrapIsABrokenCallToo() {
+        RunBudget budget = new RunBudget(new RunLimits(12, 5));
+        Iterator<RuntimeException> failures = List.<RuntimeException>of(new IllegalStateException("bug")).iterator();
+        ToolCallback search = budget.guard(List.of(tool("search", () -> {
+            if (failures.hasNext()) {
+                throw failures.next();
+            }
+            return "ran";
+        }))).get(0);
+
+        assertThatThrownBy(() -> search.call("{}")).isInstanceOf(IllegalStateException.class);
+        assertThat(search.call("{}")).isEqualTo("ran");
+    }
+
+    // Scenarios: A failure that is not a broken tool; An email that may have been sent
+    @Test
+    void aCallThatWasWrongRefusedOrMayHaveHappenedIsNotMadeAgain() {
+        for (ToolCallFailure failure : List.of(
+                new ToolCallFailure(ToolFailureKind.INVALID_ARGUMENTS, "Wrong."),
+                new ToolCallFailure(ToolFailureKind.REFUSED, "Not allowed."),
+                ToolCallFailure.outcomeUnknown("Maybe sent."))) {
+            ToolCallback send = guarded(new RunBudget(new RunLimits(12, 5)), failure);
+
+            assertThatThrownBy(() -> send.call("{}")).cause().isSameAs(failure);
+            assertThatThrownBy(() -> send.call("{}")).as(failure.getMessage()).cause().hasMessage(RunBudget.REPEATED);
+        }
+    }
+
     @Test
     void theCountsStopAtTheLimitsAndAnUnknownToolUsesOneCall() {
         RunBudget budget = new RunBudget(new RunLimits(2, 2));
@@ -83,7 +129,23 @@ class RunBudgetTest {
         assertThat(budget.toolCalls()).as("a call past the limit is not counted").isEqualTo(2);
     }
 
+    /** A tool that fails with each of these in turn, wrapped as Spring AI does, and then works. */
+    private static ToolCallback guarded(RunBudget budget, RuntimeException... failures) {
+        Iterator<RuntimeException> next = List.of(failures).iterator();
+        ToolDefinition definition = echo("search").getToolDefinition();
+        return budget.guard(List.of(tool("search", () -> {
+            if (next.hasNext()) {
+                throw new ToolExecutionException(definition, next.next());
+            }
+            return "ran";
+        }))).get(0);
+    }
+
     private static ToolCallback echo(String name) {
+        return tool(name, () -> "ran");
+    }
+
+    private static ToolCallback tool(String name, Supplier<String> result) {
         ToolDefinition definition = ToolDefinition.builder().name(name).description(name).inputSchema("{}").build();
         return new ToolCallback() {
             @Override
@@ -93,7 +155,7 @@ class RunBudgetTest {
 
             @Override
             public String call(String toolInput) {
-                return "ran";
+                return result.get();
             }
         };
     }
