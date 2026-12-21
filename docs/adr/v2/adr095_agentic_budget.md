@@ -1,6 +1,6 @@
 # ADR 095: An Agentic run has separate limits on model calls and tool calls, and answers when they run out
 
-- **Status:** Accepted, 2026-12-19
+- **Status:** Accepted, 2026-12-19; amended 2026-12-21 (the limits are kept after the dev check, see the end)
 
 ## Context
 
@@ -53,3 +53,19 @@ finds a document's section; reading its neighbours or the whole document may fol
   default value both run.
 - Without a token limit, a run that reads many long documents can fill much of the model's context; the 30-section
   cap on a document and the 50-row cap on a list bound each call.
+
+## Amendment, 2026-12-21: the dev check
+
+The 60 dev cases were asked once each of an Agentic agent on `deepseek-chat` with these limits (ADR 097). None ended at
+a limit and none failed, so 12 and 30 are kept.
+
+| Per case          | Mean   | Median | Largest | Limit |
+|-------------------|--------|--------|---------|-------|
+| Model calls       | 5.7    | 5      | 11      | 12    |
+| Tool calls        | 9.8    | 9      | 20      | 30    |
+| Largest prompt    | 23,171 | 21,600 | 44,171  | none  |
+| Total tokens      | 93,134 | 72,396 | 280,081 | none  |
+
+The check covers a run on a case's first message only: 46 of the 60 runs ended by asking the user, among them all 36 of
+the cases with several turns. A run given the facts it asks for will probably make more calls, so the limits are checked
+again when a simulated user answers (Phase 19).
