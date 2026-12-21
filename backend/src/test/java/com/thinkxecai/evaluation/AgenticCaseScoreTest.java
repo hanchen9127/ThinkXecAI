@@ -7,6 +7,8 @@ import com.thinkxecai.model.ChatMessageRole;
 import com.thinkxecai.model.RetrievalLogEntry;
 import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.ToolCallMetadata;
+import com.thinkxecai.model.ToolFailureKind;
+import com.thinkxecai.model.ToolResponseMetadata;
 import com.thinkxecai.model.dto.ChatMessageDTO;
 import com.thinkxecai.rag.retrieval.MetadataFilter;
 import com.thinkxecai.rag.retrieval.RetrievedChunk;
@@ -113,6 +115,28 @@ class AgenticCaseScoreTest {
         // The notice could not be saved: the last reply is the model's.
         assertThat(AgenticCaseScore.of(List.of(call, message(ChatMessageRole.ASSISTANT, "Text", null)), List.of(),
                 "Stopped early.").modelCalls()).isEqualTo(2);
+    }
+
+    // Requirement: A case whose tool broke for good is a failed case
+    @Test
+    void aToolIsBrokenUntilItReturnsAResultAgain() {
+        ChatMessageDTO broke = tool("search", ToolFailureKind.TOOL_ERROR);
+
+        assertThat(AgenticCaseScore.brokenTools(List.of(broke, tool("lookup", null)))).containsExactly("search");
+        assertThat(AgenticCaseScore.brokenTools(List.of(broke, tool("search", null)))).isEmpty();
+        assertThat(AgenticCaseScore.brokenTools(List.of(broke, tool("search", ToolFailureKind.TRUNCATED)))).isEmpty();
+        assertThat(AgenticCaseScore.brokenTools(List.of(tool("search", null), broke))).containsExactly("search");
+        // A call turned back before it ran says nothing about the tool.
+        for (ToolFailureKind kind : List.of(ToolFailureKind.REFUSED, ToolFailureKind.INVALID_ARGUMENTS,
+                ToolFailureKind.UNKNOWN_TOOL)) {
+            assertThat(AgenticCaseScore.brokenTools(List.of(tool("search", kind)))).isEmpty();
+            assertThat(AgenticCaseScore.brokenTools(List.of(broke, tool("search", kind)))).containsExactly("search");
+        }
+    }
+
+    private static ChatMessageDTO tool(String name, ToolFailureKind failure) {
+        return message(ChatMessageRole.TOOL, "", new ChatMessageMetadata(null,
+                new ToolResponseMetadata("c1", name, "", failure)));
     }
 
     private static List<ToolCallMetadata> calls(int count) {

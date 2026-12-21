@@ -126,8 +126,8 @@ thinkxecai:
       k: 10
       candidates: 50
       rerank-candidates: ${THINKXECAI_HYBRID_RERANK_CANDIDATES:20}
-    # An Agentic run's limits beyond the 20-step cap (ADR 095), provisional until checked on dev. Startup refuses
-    # a model-call limit below 2 or above 20, and a tool-call limit below 1.
+    # An Agentic run's limits beyond the 20-step cap (ADR 095). Startup refuses a model-call limit below 2 or
+    # above 20, and a tool-call limit below 1.
     agentic:
       max-model-calls: 12
       max-tool-calls: 30

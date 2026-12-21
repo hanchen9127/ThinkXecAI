@@ -40,9 +40,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
- * Starts evaluation runs, retrieval-only (ADR 079) or of an Agentic agent (ADR 097), reads them back, and stops them. One run goes at a time in this
- * backend, and never while a benchmark import runs: {@link BackgroundWork} holds the job started here, and any other
- * RUNNING run row was left by a backend that stopped during a run.
+ * Starts evaluation runs, retrieval-only (ADR 079) or of an Agentic agent (ADR 097), reads them back, and stops them.
+ * One run goes at a time in this backend, and never while a benchmark import runs: {@link BackgroundWork} holds the job
+ * started here, and any other RUNNING run row was left by a backend that stopped during a run.
  */
 @Service
 public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
@@ -204,7 +204,10 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         return request.kValues().stream().sorted().toList();
     }
 
-    /** The agent to record, once it is one an Agentic run may use: in Agentic mode, over exactly the dataset's KBs. */
+    /**
+     * The agent to record, once it is one an Agentic run may use: in Agentic mode, over exactly the dataset's knowledge
+     * bases, without optional tools.
+     */
     private EvalRunAgentVO agent(UUID agentId, List<UUID> kbIds) {
         AgentDTO agent = agentConverter.toDTO(agentMapper.selectById(agentId));
         if (agent == null) {
@@ -217,6 +220,11 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         Set<UUID> agentKbs = agent.getAllowedKbs().stream().map(UUID::fromString).collect(Collectors.toSet());
         if (!agentKbs.equals(Set.copyOf(kbIds))) {
             throw new BizException(400, "agentId: the agent's knowledge bases must be exactly the dataset's");
+        }
+        // The run records packs only, and an optional tool can act outside the chat, as the email tool does.
+        if (!agent.getAllowedTools().isEmpty()) {
+            throw new BizException(400, "agentId: the agent has optional tools (" + String.join(", ",
+                    agent.getAllowedTools()) + "); remove them to evaluate it");
         }
         RunLimits limits = modeRegistry.get(AgenticRag.NAME).limits().orElseThrow();
         return new EvalRunAgentVO(agentId.toString(), agent.getName(), agent.getModel(), agent.getAllowedToolPacks(),
@@ -268,13 +276,13 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
                 .releaseId(run.getReleaseId())
                 .manifestSha256(run.getManifestSha256())
                 .kind(EvalRunVO.Kind.valueOf(run.getKind()))
-                .agent(read(run.getAgent(), new TypeReference<EvalRunAgentVO>() { }))
-                .strategies(read(run.getStrategies(), new TypeReference<>() { }))
-                .strategySettings(read(run.getStrategySettings(), new TypeReference<>() { }))
-                .kValues(read(run.getKValues(), new TypeReference<>() { }))
-                .filters(read(run.getFilters(), new TypeReference<>() { }))
-                .embeddingIdentity(read(run.getEmbeddingIdentity(), new TypeReference<EmbeddingIdentity>() { }))
-                .knowledgeBases(read(run.getKbChunkCounts(), new TypeReference<List<KbChunkCountVO>>() { }))
+                .agent(StoredJson.read(run.getAgent(), new TypeReference<EvalRunAgentVO>() { }))
+                .strategies(StoredJson.read(run.getStrategies(), new TypeReference<>() { }))
+                .strategySettings(StoredJson.read(run.getStrategySettings(), new TypeReference<>() { }))
+                .kValues(StoredJson.read(run.getKValues(), new TypeReference<>() { }))
+                .filters(StoredJson.read(run.getFilters(), new TypeReference<>() { }))
+                .embeddingIdentity(StoredJson.read(run.getEmbeddingIdentity(), new TypeReference<EmbeddingIdentity>() { }))
+                .knowledgeBases(StoredJson.read(run.getKbChunkCounts(), new TypeReference<List<KbChunkCountVO>>() { }))
                 .status(EvalRunVO.Status.valueOf(run.getStatus()))
                 .reason(run.getReason())
                 .casesTotal(run.getCasesTotal())
@@ -282,17 +290,6 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
                 .startedAt(run.getStartedAt())
                 .finishedAt(run.getFinishedAt())
                 .build();
-    }
-
-    private static <T> T read(String json, TypeReference<T> type) {
-        if (json == null) {
-            return null;
-        }
-        try {
-            return JSON.readValue(json, type);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("A stored evaluation run could not be read", e);
-        }
     }
 
     private static String json(Object value) {

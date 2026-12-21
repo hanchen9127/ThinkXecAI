@@ -12,6 +12,7 @@ import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.entity.ChunkEntity;
 import com.thinkxecai.model.request.StartEvalRunRequest;
 import com.thinkxecai.model.request.UpdateAgentRequest;
+import com.thinkxecai.model.request.UpdateKnowledgeBaseRequest;
 import com.thinkxecai.model.vo.EvalRunAgentVO;
 import com.thinkxecai.model.vo.EvalRunFiltersVO;
 import com.thinkxecai.model.vo.EvalRunReportVO;
@@ -627,6 +628,15 @@ class EvalRunServiceTest extends ServiceTestSupport {
         }
     }
 
+    // Scenario: An agent with optional tools is refused
+    @Test
+    void anAgentWithOptionalToolsIsRefused() {
+        UUID agent = agent("AGENTIC", kbA, kbB);
+        jdbcTemplate.update("UPDATE agent SET allowed_tools = '[\"emailTool\"]' WHERE id = ?", agent);
+
+        assertRefused(agenticRequest(agent), 400, "agentId: the agent has optional tools (emailTool)");
+    }
+
     // Scenarios: An agent being evaluated is edited; The run has ended
     @Test
     void anAgentIsNotChangedWhileARunAsksItsCases() {
@@ -640,24 +650,28 @@ class EvalRunServiceTest extends ServiceTestSupport {
         UUID unusedKb = insertKnowledgeBase(PREFIX + "unused");
         UpdateAgentRequest edit = new UpdateAgentRequest();
         edit.setDescription("edited");
+        UpdateKnowledgeBaseRequest rename = new UpdateKnowledgeBaseRequest();
+        rename.setDescription("renamed");
 
         EvalRunVO started = service.startRun(agenticRequest(agent));
 
         for (Runnable change : List.<Runnable>of(() -> agents.updateAgent(agent, edit), () -> agents.deleteAgent(agent),
-                () -> knowledgeBases.deleteKnowledgeBase(kbA))) {
+                () -> knowledgeBases.deleteKnowledgeBase(kbA), () -> knowledgeBases.updateKnowledgeBase(kbA, rename))) {
             assertThatThrownBy(change::run)
                     .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409))
                     .hasMessageContaining("being evaluated; stop the run or wait until it finishes.");
         }
         assertThat(count("agent", "id = ? AND description IS DISTINCT FROM 'edited'", agent)).isEqualTo(1);
-        assertThat(count("knowledge_base", "id = ?", kbA)).isEqualTo(1);
+        assertThat(count("knowledge_base", "id = ? AND description IS DISTINCT FROM 'renamed'", kbA)).isEqualTo(1);
         agents.updateAgent(other, edit);
+        knowledgeBases.updateKnowledgeBase(unusedKb, rename);
         knowledgeBases.deleteKnowledgeBase(unusedKb);
 
         service.stopRun(UUID.fromString(started.getId()));
         gate.countDown();
         awaitFinished(started);
         assertThat(agents.updateAgent(agent, edit).getDescription()).isEqualTo("edited");
+        assertThat(knowledgeBases.updateKnowledgeBase(kbA, rename).getDescription()).isEqualTo("renamed");
         agents.deleteAgent(agent);
         assertThat(count("agent", "id = ?", agent)).isZero();
     }

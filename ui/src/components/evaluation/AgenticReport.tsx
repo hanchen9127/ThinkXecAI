@@ -35,9 +35,11 @@ export default function AgenticReport({ report }: { report: Report }) {
   ]
   const { failed } = report.overall
   const columns = { Outcomes: OUTCOME_COLUMNS, Cost: costColumns(rows), Evidence: EVIDENCE_COLUMNS }
+  const without =
+    failed === 0 ? '' : `, without the ${failed === 1 ? 'failed case' : `${failed} failed cases`}`
   const notes: Record<View, string> = {
     Outcomes: "Bars show the share of the row's cases.",
-    Cost: `Means per case${failed === 0 ? '' : failed === 1 ? ', without the failed case' : `, without the ${failed} failed cases`}. Bars are relative to the column's largest value.`,
+    Cost: `Means per case${without}. Bars are relative to the column's largest value.`,
     Evidence:
       'Means over the measured cases: those that expect sections, or records. Bars run from 0 to 1.',
   }
@@ -85,7 +87,7 @@ function caseCount(label: string, count: (figures: Figures) => number): Column {
   return {
     label,
     text: ({ figures }) => String(count(figures)),
-    bar: ({ figures }) => count(figures) / figures.cases,
+    bar: ({ figures }) => (figures.cases === 0 ? null : count(figures) / figures.cases),
   }
 }
 

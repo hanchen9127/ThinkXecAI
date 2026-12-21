@@ -30,8 +30,8 @@ const KINDS: { kind: Kind; label: string; description: string }[] = [
 /**
  * Starting a run (element 8 A) of one of two kinds. A retrieval run has every registered strategy and
  * k 3, 5, 10 chosen at first; an Agentic run takes one agent in Agentic mode, and the backend sets its
- * strategy and k values (ADR 097). Both start over all cases; "the cases the filters show" sends the case filters as the run's. Starting opens the run's
- * page; a refusal keeps every choice.
+ * strategy and k values (ADR 097). Both start over all cases; "the cases the filters show" sends the
+ * case filters as the run's. Starting opens the run's page; a refusal keeps every choice.
  */
 export default function RunForm({
   datasetId,

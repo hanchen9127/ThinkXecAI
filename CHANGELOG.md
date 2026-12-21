@@ -250,16 +250,17 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 - `GET /api/eval/runs/{id}/report` gives the mean of each metric per strategy and k, overall and by
   question type, with the measured and not-measured counts, computed from the stored results only.
 - One evaluation run or benchmark import runs at a time: each refuses the other with `409`.
-- An evaluation run can take an Agentic agent instead of strategies and k values (ADR 097): `POST /api/eval/runs`
-  with `agentId`. The agent must be in Agentic mode over exactly the dataset's knowledge bases. Each case is asked
-  once, its first message only, at the case's own moment, in a chat session of its own. The sections the agent's
-  tools returned are scored at k 3, 5 and 10 in the order first returned, so they read beside Naive's and Hybrid's.
-  A case that fails is counted and the run goes on. The answers themselves are not judged yet.
+- An evaluation run can take an Agentic agent instead of strategies and k values (ADR 097): `POST /api/eval/runs` with
+  `agentId`. The agent must be in Agentic mode over exactly the dataset's knowledge bases, without optional tools.
+  Each case is asked once, its first message only, at the case's own moment, in a chat session of its own. The
+  sections the agent's tools returned are scored at k 3, 5 and 10 in the order first returned, so they read beside
+  Naive's and Hybrid's. A case that fails, or in which a tool broke and did not work again, is counted and the run
+  goes on. The answers themselves are not judged yet.
 - An Agentic run's report and per-case results have an `agentic` part, null for retrieval runs: how the cases ended,
   the mean model calls, tool calls, tokens and characters of tool results, and recall and precision over every
   section and every record the tools returned.
 - The sessions of an Agentic run are in no chat list, can be opened from a case's result, and refuse every change
-  with `409`. While the run runs, so does changing or deleting its agent, or deleting a knowledge base the agent uses.
+  with `409`. While the run runs, so does changing or deleting its agent or a knowledge base the agent uses.
 - Reads for the screens (ADR 080): `GET /api/benchmark/import` lists the imports, latest first;
   `GET /api/eval/datasets` and `/{id}` give each dataset with its knowledge bases and case counts;
   `GET /api/eval/datasets/{id}/cases` lists its cases, filtered by question type, split, and difficulty
@@ -381,7 +382,7 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 
 ### Quality
 
-- 1637 backend tests and 522 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1643 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

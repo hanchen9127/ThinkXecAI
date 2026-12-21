@@ -5,6 +5,8 @@ import com.thinkxecai.model.ChatMessageMetadata;
 import com.thinkxecai.model.ChatMessageRole;
 import com.thinkxecai.model.RetrievalLogEntry;
 import com.thinkxecai.model.TokenUsage;
+import com.thinkxecai.model.ToolFailureKind;
+import com.thinkxecai.model.ToolResponseMetadata;
 import com.thinkxecai.model.dto.ChatMessageDTO;
 import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import jakarta.annotation.Nullable;
@@ -72,6 +74,26 @@ record AgenticCaseScore(List<UUID> sections, List<String> records, int modelCall
         }
         return new AgenticCaseScore(List.copyOf(sections), List.copyOf(records), modelCalls, toolCalls, maxPrompt,
                 total, characters);
+    }
+
+    /**
+     * The tools that broke ({@code TOOL_ERROR}, such as a service that did not answer) and did not work again in the
+     * run, in the order they broke. What they would have found is unknown, so a case with one is not measured.
+     */
+    static Set<String> brokenTools(List<ChatMessageDTO> messages) {
+        Set<String> broken = new LinkedHashSet<>();
+        for (ChatMessageDTO message : messages) {
+            ToolResponseMetadata response = message.getMetadata() == null ? null : message.getMetadata().toolResponse();
+            if (response == null) {
+                continue;
+            }
+            if (response.failure() == ToolFailureKind.TOOL_ERROR) {
+                broken.add(response.name());
+            } else if (response.failure() == null || response.failure() == ToolFailureKind.TRUNCATED) {
+                broken.remove(response.name());
+            }
+        }
+        return broken;
     }
 
     /** Over all the sections returned; null when the case has no aligned document evidence. */

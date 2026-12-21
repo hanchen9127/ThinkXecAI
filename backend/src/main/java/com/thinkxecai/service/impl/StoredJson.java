@@ -20,7 +20,7 @@ final class StoredJson {
         try {
             return JSON.readValue(json, type);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("A stored evaluation result could not be read", e);
+            throw new IllegalStateException("A stored evaluation value could not be read", e);
         }
     }
 
