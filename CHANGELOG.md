@@ -133,9 +133,11 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 - Agentic mode (ADR 095): a third RAG mode, chosen per agent, listed after Hybrid. Nothing is attached to the
   question; the model has four tools over the agent's knowledge bases: `knowledgeSearch` (the Hybrid pipeline as
   configured, with metadata filters, 10 sections), `readNeighbours` (up to 2 sections each side of one),
-  `readDocument` (a document in order, at most 30 sections) and `listDocuments` (at most 50, with their front
-  matter), and it uses the agent's data tool packs. Its instructions add rules of evidence: only tool results
+  `readDocument` (a document in order, at most 30 sections) and `listDocuments` (at most 50, with the
+  metadata that filters), and it uses the agent's data tool packs. Its instructions add rules of evidence: only tool results
   are fact, ids are looked up, an empty lookup is a finding, and a missing fact is asked for.
+- Knowledge tool results are short (ADR 098): each document is named once, and a section the run has already
+  returned comes back as a reference without its text.
 - Each search and read an Agentic run makes is logged as a `KNOWLEDGE_TOOL` row with the sections it returned:
   a search with its query, filters and each section's provenance, a read with its arguments. Failed and refused
   calls, and document lists, are not logged.
@@ -383,7 +385,7 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 
 ### Quality
 
-- 1648 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1656 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

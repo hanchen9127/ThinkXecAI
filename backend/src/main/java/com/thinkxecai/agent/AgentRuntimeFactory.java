@@ -14,6 +14,7 @@ import com.thinkxecai.conditions.ConditionReading;
 import com.thinkxecai.datatool.DataToolLog;
 import com.thinkxecai.rag.tool.KnowledgeScope;
 import com.thinkxecai.rag.tool.KnowledgeToolLog;
+import com.thinkxecai.rag.tool.ReturnedSections;
 import com.thinkxecai.datatool.DataToolPackRegistry;
 import com.thinkxecai.agent.tool.ToolCallFailure;
 import com.thinkxecai.converter.AgentConverter;
@@ -293,13 +294,15 @@ public class AgentRuntimeFactory {
 
     /**
      * Passed to every tool call of the run, never to the model: the clock, the logs the data and knowledge tools write
-     * their calls to (ADR 094), the knowledge bases the knowledge tools read, and the budget, if the mode has one.
+     * their calls to (ADR 094), the knowledge bases the knowledge tools read, the sections they
+     * returned (ADR 098), and the budget, if the mode has one.
      */
     private static Map<String, Object> toolContext(RunClock runClock, RagContext ragContext, RunBudget budget) {
         Map<String, Object> context = new HashMap<>();
         context.put(RunClock.CONTEXT_KEY, runClock);
         context.put(DataToolLog.CONTEXT_KEY, new DataToolLog());
         context.put(KnowledgeToolLog.CONTEXT_KEY, new KnowledgeToolLog());
+        context.put(ReturnedSections.CONTEXT_KEY, new ReturnedSections());
         context.put(KnowledgeScope.CONTEXT_KEY, new KnowledgeScope(ragContext.knowledgeBaseIds()));
         if (budget != null) {
             context.put(RunBudget.CONTEXT_KEY, budget);

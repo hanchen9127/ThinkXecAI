@@ -209,7 +209,12 @@ four tools, as often as it needs, and uses the agent's data tool packs:
   `docTypes`, `errorCodes` and `knowledgeBaseIds`; returns the best 10 sections.
 - `readNeighbours`: the sections `before` and `after` one section (0–2 each, 1 by default), in document order.
 - `readDocument`: a document's sections in order, at most 30, with its front matter.
-- `listDocuments`: documents by name, at most 50, each with its section count and front matter.
+- `listDocuments`: documents by name, at most 50, each with its section count and, from its front matter, `title`,
+  `doc_type`, `effective_from`, `effective_to`, `api_versions` and `error_codes` where it has them.
+
+The first three name each document once, in `documents` as `{ doc, documentId, document }`, and give each section as
+`{ sectionId, doc, headingPath, content }`. A section the run has already returned has `"alreadyReturned": true` in
+place of `content` (ADR 098). The retrieval log keeps every section whole.
 
 A run makes at most 12 model calls and 30 tool calls, set in `thinkxecai.rag.agentic.*`. A call that repeats an
 earlier one with the same arguments is refused, unless the earlier one ended in `TOOL_ERROR`; an email that may

@@ -63,7 +63,11 @@ class KnowledgeToolsTest extends ServiceTestSupport {
     @MockitoBean
     private Reranker reranker;
 
+    /** Matches no section's words, so the distance alone orders the result. */
+    private static final String NO_KEYWORD = "{\"query\": \"zebra\"}";
+
     private final KnowledgeToolLog log = new KnowledgeToolLog();
+    private final ReturnedSections returned = new ReturnedSections();
     private UUID docs;
     private UUID other;
     private UUID guide;
@@ -102,15 +106,16 @@ class KnowledgeToolsTest extends ServiceTestSupport {
 
         List<JsonNode> sections = list(answer.get("sections"));
         assertThat(sections).hasSize(10);
-        assertThat(sections).extracting(section -> section.get("rank").asInt())
-                .containsExactlyElementsOf(IntStream.rangeClosed(1, 10).boxed().toList());
-        assertThat(sections).extracting(section -> section.get("document").asText()).contains("secret.md");
+        assertThat(names(answer)).contains("secret.md");
         KnowledgeToolLog.Entry entry = log.take();
         assertThat(entry.logged()).isTrue();
         assertThat(entry.strategy()).isEqualTo("hybrid");
         assertThat(entry.query()).isEqualTo("retry");
         assertThat(entry.kbIds()).containsExactly(docs, other);
         assertThat(entry.chunks()).hasSize(10).allSatisfy(chunk -> assertThat(chunk.provenance()).isNotNull());
+        assertThat(entry.chunks()).extracting(RetrievedChunk::rank)
+                .containsExactlyElementsOf(IntStream.rangeClosed(1, 10).boxed().toList());
+        assertThat(ids(answer)).isEqualTo(entry.chunks().stream().map(chunk -> chunk.chunkId().toString()).toList());
     }
 
     // Scenario: A filtered search
@@ -118,8 +123,9 @@ class KnowledgeToolsTest extends ServiceTestSupport {
     void aFilteredSearchReturnsOnlyMatchingDocuments() throws Exception {
         JsonNode answer = call(KnowledgeTools.SEARCH, "{\"query\": \"retry\", \"docTypes\": [\"runbook\"]}", docs);
 
-        assertThat(list(answer.get("sections"))).isNotEmpty()
-                .allSatisfy(section -> assertThat(section.get("documentId").asText()).isEqualTo(guide.toString()));
+        assertThat(answer.get("sections")).isNotEmpty();
+        assertThat(list(answer.get("documents"))).singleElement()
+                .satisfies(document -> assertThat(document.get("documentId").asText()).isEqualTo(guide.toString()));
         assertThat(log.take().filters()).isEqualTo(new MetadataFilter(null, null, List.of("runbook"), List.of()));
     }
 
@@ -144,8 +150,7 @@ class KnowledgeToolsTest extends ServiceTestSupport {
         JsonNode answer = call(KnowledgeTools.SEARCH,
                 "{\"query\": \"retry\", \"knowledgeBaseIds\": [\"" + other + "\"]}", docs, other);
 
-        assertThat(list(answer.get("sections"))).extracting(section -> section.get("document").asText())
-                .containsOnly("secret.md");
+        assertThat(names(answer)).containsExactly("secret.md");
         assertThat(log.take().kbIds()).containsExactly(other);
     }
 
@@ -184,10 +189,98 @@ class KnowledgeToolsTest extends ServiceTestSupport {
     void aHitCarriesItsIdsAndTextButNoProvenance() throws Exception {
         JsonNode hit = call(KnowledgeTools.SEARCH, "{\"query\": \"retry\"}", docs).get("sections").get(0);
 
-        List<String> fields = new ArrayList<>();
-        hit.fieldNames().forEachRemaining(fields::add);
-        assertThat(fields).containsExactly("sectionId", "documentId", "document", "title", "headingPath", "content",
-                "rank");
+        assertThat(fields(hit)).containsExactly("sectionId", "doc", "headingPath", "content");
+    }
+
+    // Scenario: Two sections of one document
+    @Test
+    void eachDocumentIsNamedOnceAndNumberedInOrderOfAppearance() throws Exception {
+        UUID kb = insertKnowledgeBase("Pair");
+        UUID a = document(kb, "a.md", null);
+        UUID b = document(kb, "b.md", "{\"doc_type\": \"runbook\"}");
+        interleaved(kb, a, b);
+
+        JsonNode answer = call(KnowledgeTools.SEARCH, NO_KEYWORD, kb);
+
+        assertThat(answer.get("documents")).isEqualTo(objectMapper.readTree("""
+                [{"doc": 1, "documentId": "%s", "document": "a.md"}, {"doc": 2, "documentId": "%s", "document": "b.md"}]
+                """.formatted(a, b)));
+        assertThat(list(answer.get("sections"))).extracting(section -> section.get("doc").asInt())
+                .containsExactly(1, 2, 1);
+    }
+
+    @Test
+    void aSectionStoredWithoutAHeadingPathHasItsTitleAsThePath() throws Exception {
+        jdbcTemplate.update("UPDATE chunk_bge_m3 SET heading_path = NULL WHERE doc_id = ?", guide);
+        jdbcTemplate.update("UPDATE chunk_bge_m3 SET title = NULL WHERE id = ?", guideSections.get(1));
+
+        List<JsonNode> sections = list(call(KnowledgeTools.DOCUMENT, "{\"documentId\": \"" + guide + "\"}", docs)
+                .get("sections"));
+
+        assertThat(sections.get(0).get("headingPath")).isEqualTo(objectMapper.readTree("[\"Step 1\"]"));
+        assertThat(sections.get(1).get("headingPath")).isEmpty();
+    }
+
+    // Scenarios: A document read after a search; The log keeps every section
+    @Test
+    void aSectionReturnedBeforeInTheRunIsAReferenceInItsPlace() throws Exception {
+        UUID third = guideSections.get(2);
+        call(KnowledgeTools.NEIGHBOURS, "{\"sectionId\": \"" + third + "\", \"before\": 0, \"after\": 0}", docs);
+        log.take();
+
+        JsonNode answer = call(KnowledgeTools.DOCUMENT, "{\"documentId\": \"" + guide + "\"}", docs);
+
+        assertThat(ids(answer)).isEqualTo(guideSections.stream().map(UUID::toString).toList());
+        List<JsonNode> sections = list(answer.get("sections"));
+        assertThat(sections.get(2)).isEqualTo(objectMapper.readTree("""
+                {"sectionId": "%s", "doc": 1, "headingPath": ["Step 3"], "alreadyReturned": true}
+                """.formatted(third)));
+        sections.remove(2);
+        assertThat(sections).allSatisfy(section -> {
+            assertThat(section.get("content").asText()).startsWith("Retry step");
+            assertThat(section.has("alreadyReturned")).isFalse();
+        });
+        assertThat(log.take().chunks()).hasSize(14)
+                .allSatisfy(chunk -> assertThat(chunk.content()).startsWith("Retry step"));
+    }
+
+    // Scenario: A second search finds the same section
+    @Test
+    void aSecondSearchRefersToWhatTheFirstReturnedAndKeepsItsRank() throws Exception {
+        UUID kb = insertKnowledgeBase("Pair");
+        interleaved(kb, document(kb, "a.md", null), document(kb, "b.md", "{\"doc_type\": \"runbook\"}"));
+        JsonNode first = call(KnowledgeTools.SEARCH, "{\"query\": \"zebra\", \"docTypes\": [\"runbook\"]}", kb);
+
+        JsonNode second = call(KnowledgeTools.SEARCH, NO_KEYWORD, kb);
+
+        assertThat(titles(second)).containsExactly("A1", "B1", "A2");
+        assertThat(ids(first)).containsExactly(ids(second).get(1));
+        assertThat(list(second.get("sections"))).extracting(section -> section.has("alreadyReturned"))
+                .containsExactly(false, true, false);
+        assertThat(list(second.get("sections"))).extracting(section -> section.has("content"))
+                .containsExactly(true, false, true);
+        assertThat(log.take().chunks().get(1).rank()).isEqualTo(2);
+    }
+
+    // A section already returned in the run: a call that failed returned nothing
+    @Test
+    void aSearchThatFailedReturnedNothing() throws Exception {
+        doThrow(new IllegalStateException("down")).when(reranker).rerank(anyString(), any(), anyInt());
+        assertThatThrownBy(() -> call(KnowledgeTools.SEARCH, "{\"query\": \"retry\"}", docs))
+                .isInstanceOf(ToolExecutionException.class);
+
+        assertThat(list(call(KnowledgeTools.DOCUMENT, "{\"documentId\": \"" + guide + "\"}", docs).get("sections")))
+                .allSatisfy(section -> assertThat(section.has("content")).isTrue());
+    }
+
+    @Test
+    void aDocumentWithoutSectionsIsStillNamed() throws Exception {
+        UUID empty = document(docs, "empty.md", null);
+
+        JsonNode answer = call(KnowledgeTools.DOCUMENT, "{\"documentId\": \"" + empty + "\"}", docs);
+
+        assertThat(names(answer)).containsExactly("empty.md");
+        assertThat(answer.get("sections")).isEmpty();
     }
 
     // A failed search goes back to the model
@@ -204,7 +297,8 @@ class KnowledgeToolsTest extends ServiceTestSupport {
         JsonNode answer = call(KnowledgeTools.NEIGHBOURS, "{\"sectionId\": \"" + guideSections.get(5) + "\"}", docs);
 
         assertThat(titles(answer)).containsExactly("Step 5", "Step 6", "Step 7");
-        assertThat(answer.get("documentId").asText()).isEqualTo(guide.toString());
+        assertThat(list(answer.get("documents"))).singleElement()
+                .satisfies(document -> assertThat(document.get("documentId").asText()).isEqualTo(guide.toString()));
         KnowledgeToolLog.Entry entry = log.take();
         assertThat(entry.strategy()).isNull();
         assertThat(entry.query()).isEqualTo("{\"sectionId\":\"" + guideSections.get(5) + "\",\"before\":1,\"after\":1}");
@@ -294,7 +388,7 @@ class KnowledgeToolsTest extends ServiceTestSupport {
 
     // Scenario: Documents of one type
     @Test
-    void documentsAreListedByNameWithTheirFrontMatterAndNotLogged() throws Exception {
+    void documentsAreListedByNameWithTheirMetadataAndNotLogged() throws Exception {
         JsonNode answer = call(KnowledgeTools.DOCUMENTS, "{\"docTypes\": [\"error_reference\"]}", docs, other);
 
         List<JsonNode> documents = list(answer.get("documents"));
@@ -302,7 +396,7 @@ class KnowledgeToolsTest extends ServiceTestSupport {
             assertThat(document.get("document").asText()).isEqualTo("codes.md");
             assertThat(document.get("documentId").asText()).isEqualTo(codes.toString());
             assertThat(document.get("sections").asInt()).isEqualTo(1);
-            assertThat(document.get("frontMatter").get("error_codes").get(0).asText()).isEqualTo("ERR_1");
+            assertThat(document.get("error_codes").get(0).asText()).isEqualTo("ERR_1");
         });
         assertThat(answer.get("truncated").asBoolean()).isFalse();
         assertThat(log.take().logged()).isFalse();
@@ -310,6 +404,28 @@ class KnowledgeToolsTest extends ServiceTestSupport {
         JsonNode all = call(KnowledgeTools.DOCUMENTS, "{}", docs, other);
         assertThat(list(all.get("documents"))).extracting(document -> document.get("document").asText())
                 .containsExactly("codes.md", "manual.md", "retry-guide.md", "secret.md");
+    }
+
+    // Scenarios: Other front matter is left out of a list; A document without front matter
+    @Test
+    void aListedDocumentHasOnlyTheMetadataThatFiltersAndOnlyWhereItHasAValue() throws Exception {
+        UUID kb = insertKnowledgeBase("Listed");
+        UUID all = document(kb, "all.md", """
+                {"title": "All", "doc_type": "guide", "effective_from": "2026-01-01", "effective_to": "2026-06-01",
+                 "api_versions": "all_supported", "error_codes": ["E1"], "owner_team": "docs"}""");
+        document(kb, "none.md", null);
+        document(kb, "some.md", "{\"title\": \"Some\", \"doc_type\": \" \", \"effective_to\": null, "
+                + "\"api_versions\": [\"v1\"], \"error_codes\": []}");
+
+        List<JsonNode> documents = list(call(KnowledgeTools.DOCUMENTS, "{}", kb).get("documents"));
+
+        List<String> base = List.of("documentId", "knowledgeBaseId", "document", "sections");
+        assertThat(documents).extracting(KnowledgeToolsTest::fields).containsExactly(
+                with(base, "title", "doc_type", "effective_from", "effective_to", "api_versions", "error_codes"),
+                base, with(base, "title", "api_versions"));
+        assertThat(documents.get(0).get("api_versions").asText()).isEqualTo("all_supported");
+        assertThat(fields(call(KnowledgeTools.DOCUMENT, "{\"documentId\": \"" + all + "\"}", kb).get("frontMatter")))
+                .contains("title", "doc_type", "owner_team");
     }
 
     // Scenario: More than 50 documents
@@ -366,9 +482,17 @@ class KnowledgeToolsTest extends ServiceTestSupport {
         verify(embeddingModel, never()).embed(anyString());
     }
 
+    /** Two sections of {@code a} with one of {@code b} between them, by distance. */
+    private void interleaved(UUID kb, UUID a, UUID b) {
+        section(kb, a, 1, "A1", "One.", 0.01f);
+        section(kb, b, 1, "B1", "Two.", 0.02f);
+        section(kb, a, 2, "A2", "Three.", 0.03f);
+        recordTestIdentity(kb);
+    }
+
     private JsonNode call(String name, String arguments, UUID... scope) throws Exception {
         ToolContext context = new ToolContext(Map.of(KnowledgeScope.CONTEXT_KEY, new KnowledgeScope(List.of(scope)),
-                KnowledgeToolLog.CONTEXT_KEY, log));
+                KnowledgeToolLog.CONTEXT_KEY, log, ReturnedSections.CONTEXT_KEY, returned));
         return objectMapper.readTree(tool(name).call(arguments, context));
     }
 
@@ -394,7 +518,29 @@ class KnowledgeToolsTest extends ServiceTestSupport {
     }
 
     private static List<String> titles(JsonNode answer) {
-        return list(answer.get("sections")).stream().map(section -> section.get("title").asText()).toList();
+        return list(answer.get("sections")).stream()
+                .map(section -> list(section.get("headingPath")).getLast().asText()).toList();
+    }
+
+    private static List<String> ids(JsonNode answer) {
+        return list(answer.get("sections")).stream().map(section -> section.get("sectionId").asText()).toList();
+    }
+
+    /** The names of a result's documents. */
+    private static List<String> names(JsonNode answer) {
+        return list(answer.get("documents")).stream().map(document -> document.get("document").asText()).toList();
+    }
+
+    private static List<String> fields(JsonNode object) {
+        List<String> fields = new ArrayList<>();
+        object.fieldNames().forEachRemaining(fields::add);
+        return fields;
+    }
+
+    private static List<String> with(List<String> base, String... more) {
+        List<String> all = new ArrayList<>(base);
+        all.addAll(List.of(more));
+        return all;
     }
 
     private UUID document(UUID kb, String name, String frontMatter) {

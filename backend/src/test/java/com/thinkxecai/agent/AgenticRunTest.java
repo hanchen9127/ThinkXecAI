@@ -150,6 +150,25 @@ class AgenticRunTest extends ServiceTestSupport {
         assertThat(retrievalLog.listBySession(session)).hasSize(2);
     }
 
+    // Scenarios: A second search finds the same section; The next run starts afresh
+    @Test
+    void aRunRefersToItsOwnEarlierSectionsAndTheNextRunGetsThemWhole() {
+        String search = "{\"query\": \"retry schedule\"}";
+        model.thenCall("", call("c1", KnowledgeTools.SEARCH, search))
+                .thenCall("", call("c2", KnowledgeTools.DOCUMENT, "{\"documentId\": \"" + guide + "\"}"))
+                .thenReply("Answer")
+                .thenCall("", call("c3", KnowledgeTools.SEARCH, search))
+                .thenReply("Answer");
+
+        runner.run(agent, session, ask(), () -> false);
+        runner.run(agent, session, ask(), () -> false);
+
+        assertThat(toolMessages()).extracting(tool -> ((String) tool.get("content")).contains("alreadyReturned"))
+                .containsExactly(false, true, false);
+        assertThat(retrievalLog.listBySession(session)).hasSize(3)
+                .allSatisfy(row -> assertThat(row.chunks()).hasSize(3));
+    }
+
     // Scenario: A call that broke is made again
     @Test
     void aSearchThatBrokeIsMadeAgainWithTheSameArguments() {
