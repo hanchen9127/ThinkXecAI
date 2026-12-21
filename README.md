@@ -170,8 +170,8 @@ version 2.
   evidence, against Naive's 0.387 ([results](docs/evaluation/hybrid-vs-naive.md); ADR 084–091)
 - [x] Phase 18 — Agentic: the model searches with its own tools, plus typed read-only data tools. On the test split
   its first 10 sections hold, on average, 0.403 of a question's evidence, against Hybrid's 0.530; everything it
-  retrieved, 53 sections on average, holds 0.812, which is not comparable with Hybrid's 10. Its answers are not
-  measured yet ([results](docs/evaluation/agentic-vs-hybrid.md); ADR 092–098)
+  retrieved, 53 sections on average, holds 0.812, which is not comparable with Hybrid's 0.530 over 10
+  sections. Its answers are not measured yet ([results](docs/evaluation/agentic-vs-hybrid.md); ADR 092–098)
 - [ ] Phase 19 — Answer, trajectory, and multi-turn evaluation
 - [ ] Phase 20 — Feedback from real chats, a comparison of the three modes, release 2.0.0
 

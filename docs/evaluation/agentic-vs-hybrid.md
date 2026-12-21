@@ -10,8 +10,8 @@ model, not what it made of it. The answers of all three modes are measured in Ph
 
 - **Agentic's first 10 sections hold less of the evidence than Hybrid's:** 0.403 of it on average against 0.530, 0.127
   less (95% interval 0.069 to 0.186). All four metrics are lower. Against Naive no difference is shown over all questions.
-- **The gap comes from the agent's wording of the search.** Its first 10 sections always come from its first search,
-  which is Hybrid's search with a question the agent reworded.
+- **The gap comes from what the agent searched for first.** Its first 10 sections always come from its first search, which
+  is Hybrid's search with a text the agent wrote. What its other searches found does not count there.
 - **By the end of a run it has found most of the evidence:** 0.812 of it (0.774 to 0.847), among 53 sections on average.
   This cannot be compared with Hybrid's 0.530, which is over 10 sections; Hybrid was not measured with as many.
 - **Single-turn questions lose the most recall.** Recall is clearly lower for simple retrieval and multi-document questions
@@ -43,10 +43,13 @@ model, not what it made of it. The answers of all three modes are measured in Ph
 The terms are explained in the [Hybrid report](hybrid-vs-naive.md#terms). One thing differs: Hybrid ranks its sections by
 relevance, while Agentic's are ranked **in the order the agent first retrieved them**, over all its searches and reads.
 
-One search returns 10 sections, and every case began with one. So the figures at k 3, 5 and 10 are those of **the agent's
-first search**, and evidence found later counts only in [Evidence by the end of a run](#evidence-by-the-end-of-a-run).
+One search returns 10 sections, and in every case the first sections came from a search. So the figures at k 3, 5 and
+10 are those of **the agent's first search**, and evidence found later counts only in
+[Evidence by the end of a run](#evidence-by-the-end-of-a-run).
 That first search ran Hybrid's pipeline over the same five knowledge bases, in all but one case without a filter. What
-differs from Hybrid is the search text: the agent reworded the question in every case.
+differs from Hybrid is the search text, which was never the question as written. In 233 of the 240 cases the agent also
+sent two searches at once, and only the first of them counts here. So the gap can come from rewording the question, from
+splitting it between searches, or from both; this run cannot tell them apart.
 
 ## Overall
 
