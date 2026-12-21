@@ -312,6 +312,25 @@ describe('starting an Agentic run', () => {
     expect(select).toHaveValue('a2')
   })
 
+  it('says that the agents could not be loaded, and loads them again', async () => {
+    let fails = true
+    backend({
+      'GET /agents': () => {
+        if (fails) throw { code: 500, message: 'Internal server error' }
+        return [support]
+      },
+    })
+    await openAgenticForm()
+
+    const alert = await within(form()).findByRole('alert')
+    expect(alert).toHaveTextContent("Couldn't load agents.")
+    expect(within(form()).queryByText(/No agent uses the Agentic mode/)).toBeNull()
+    fails = false
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+
+    expect(await within(form()).findByRole('combobox', { name: 'Agent' })).toHaveValue('a1')
+  })
+
   it('cannot start without an agent in Agentic mode, and says so', async () => {
     backend({ 'GET /agents': [plain] })
     await openAgenticForm()
@@ -412,6 +431,31 @@ describe("an Agentic run's page", () => {
     expect(pressed('Failed')).toBeInTheDocument()
   })
 
+  it('says how many failed cases the means leave out', async () => {
+    const overall = { ...report.agentic!.overall, failed: 2, outcomes: outcomes(1, 0) }
+    backend({
+      'GET /eval/runs/r1/report': { ...report, agentic: { overall, byQuestionType: [] } },
+    })
+    await openRun()
+    await screen.findByRole('region', { name: 'How the cases ran' })
+
+    await userEvent.click(figures().getByRole('button', { name: 'Cost' }))
+
+    expect(figures().getByText(/^Means per case, without the 2 failed cases\./)).toBeInTheDocument()
+  })
+
+  it('draws no bar for a run stopped before its first case ended', async () => {
+    const overall = { ...report.agentic!.overall, cases: 0, failed: 0, outcomes: outcomes(0, 0) }
+    backend({
+      'GET /eval/runs/r1/report': { ...report, agentic: { overall, byQuestionType: [] } },
+    })
+    await openRun()
+    await screen.findByRole('region', { name: 'How the cases ran' })
+
+    expect(cells('All cases')[2]).toBe('0')
+    expect(bar('All cases')).toBe('0%')
+  })
+
   it('says how its sections are ranked and offers no strategy to choose', async () => {
     backend()
     await openRun()
@@ -458,6 +502,28 @@ describe("an Agentic run's cases", () => {
     expect(screen.getByRole('link', { name: 'Open its trace' })).toHaveAttribute('href', '/chat/s7')
   })
 
+  it('says when a case ended without retrieving a section', async () => {
+    const asked: EvalCaseResult = {
+      ...answered,
+      metrics: { recall: 0, precision: 0, mrr: 0, ndcg: 0 },
+      ranked: [],
+      agentic: { ...answered.agentic!, outcome: 'ASKED_USER' },
+    }
+    backend({
+      'GET /eval/runs/r1/results?strategy=agentic&k=3&missesOnly=false': {
+        runId: 'r1',
+        strategy: 'agentic',
+        k: 3,
+        missesOnly: false,
+        cases: [asked],
+      },
+    })
+    await openRun()
+    await userEvent.click(await screen.findByRole('button', { name: 'Where is my order?' }))
+
+    expect(screen.getByText('No sections were retrieved.')).toBeInTheDocument()
+  })
+
   it('marks a failed case in the list and gives its reason when opened', async () => {
     backend()
     await openRun()
@@ -495,6 +561,14 @@ describe("an evaluation run's session in the chat page", () => {
       '/evaluation/run/r1',
     )
     expect(FakeEventSource.instances).toHaveLength(0)
+  })
+
+  it('does not offer a new chat when its agent was deleted since', async () => {
+    backend({ 'GET /chat-sessions/s7': { ...evaluationSession, agentId: null } })
+    renderApp('/chat/s7')
+
+    expect(await screen.findByText('It arrives tomorrow.')).toBeInTheDocument()
+    expect(screen.queryByText(/Its agent was deleted/)).toBeNull()
   })
 
   it('offers no second try for a case that ended on a notice', async () => {

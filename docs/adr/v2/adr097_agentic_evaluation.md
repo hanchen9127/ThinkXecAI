@@ -1,6 +1,6 @@
 # ADR 097: An Agentic evaluation asks each case once of a real Agentic agent in a hidden chat session, and scores what its tools returned
 
-- **Status:** Accepted, 2026-12-20
+- **Status:** Accepted, 2026-12-20; points 1, 5 and 9 extended 2026-12-21, in review
 
 ## Context
 
@@ -32,8 +32,9 @@ the agent needs come in later messages from a simulated user, which comes with a
 1. **A second kind of run.** An evaluation run is either a retrieval run (ADR 079, unchanged) or an Agentic run,
    started with a dataset, one agent and the same filters. Start refuses an agent not in Agentic mode, or whose
    knowledge bases are not exactly the dataset's, so its search space is the one the Naive and Hybrid reports
-   searched. The run records the agent's model, packs and limits as it started. Runs of both kinds share the one
-   background slot.
+   searched. It also refuses an agent with optional tools, which the run does not record and which can act outside the
+   chat: the email tool would send real mail. The run records the agent's model, packs and limits as it started. Runs
+   of both kinds share the one background slot.
 2. **One case, one hidden session, one message.** Each chosen case is asked once, as its question, in a new chat
    session of that agent, tied to the run. The case's `as_of` is the run clock, and the run goes through the normal
    Agentic path: the extraction call (ADR 096), the budget (ADR 095), the tools and the retrieval log. A case with
@@ -55,11 +56,13 @@ the agent needs come in later messages from a simulated user, which comes with a
 4. **Storage.** A table `eval_agent_case`, one row per case and run, holds what `eval_result` cannot: the session,
    the outcome, the reason of a failure, the counts, the tokens and characters, the records and their metrics, and
    the all-sections metrics. `eval_result` and the retrieval reads do not change.
-5. **A failed case.** When the case's run ends with an error (a model service error, or the unexpected-error
-   notice), its `eval_agent_case` row records the outcome `FAILED` and the reason, it has no `eval_result` row, and
-   the run goes on to the next case. The means leave it out and the report counts the failures, so a failed case
-   is never read as one with no evidence. A failure outside one case (the rebuild of the keyword index, reading the
-   run's inputs, storing a result) still fails the run.
+5. **A failed case.** When the case's run ends with an error (a model service error, or the unexpected-error notice),
+   its `eval_agent_case` row records the outcome `FAILED` and the reason, it has no `eval_result` row, and the run
+   goes on to the next case. The means leave it out and the report counts the failures, so a failed case is never read
+   as one with no evidence. A case in which a tool broke (`TOOL_ERROR`) and did not work again is `FAILED` too,
+   although its agent went on and answered: a service that was down would otherwise read as evidence not found, where
+   it fails a retrieval run. A failure outside one case (the rebuild of the keyword index, reading the run's inputs,
+   storing a result) still fails the run.
 6. **Stop.** A stop is passed to the running case's agent run, as the chat's Stop is; that case is not stored, its
    session is deleted, and the run ends `STOPPED`.
 7. **Once per case.** Each case is asked once; the report gives 95% intervals over the cases, as the Hybrid report
@@ -67,16 +70,18 @@ the agent needs come in later messages from a simulated user, which comes with a
 8. **The limits on dev first.** Before the test run, the 60 dev cases run with ADR 095's limits. If more than 3 of
    them end at the step cap or the model-call limit, the counts and a proposed raise go to the owner before the test
    run. ADR 095 is amended with the dev figures either way.
-9. **The agent stays as it was.** While a run asks its cases of an agent, changing or deleting that agent, or
-   deleting a knowledge base it lists, is refused with `409`; every case reads the agent again, so a change would
-   make later cases measure another agent than the run records. The agent is free again once the run ends. A run
-   left `RUNNING` by a backend that stopped refuses nothing.
+9. **The agent stays as it was.** While a run asks its cases of an agent, changing or deleting that agent, or changing
+   or deleting a knowledge base it lists, is refused with `409`; every case reads the agent and the names of its
+   knowledge bases again, so a change would make later cases measure another agent than the run records. Uploads,
+   document deletions and re-embeds are not refused, as in a retrieval run: they change what later cases find. The
+   agent is free again once the run ends. A run left `RUNNING` by a backend that stopped refuses nothing.
 
 ## Trade-offs
 
-- **A model in the loop:** an Agentic run calls the agent's model about ten times per case, so it costs money and
-  time, and the same run repeated does not give identical results, unlike a retrieval run. The report states the
-  model and the date.
+- **A model in the loop:** an Agentic run calls the agent's model several times per case (5.7 on average on the
+  development cases, and once more to read the case conditions, a call left out of the counts and tokens), so it costs
+  money and time, and the same run repeated does not give identical results, unlike a retrieval run. The report states
+  the model and the date.
 - **Multi-turn cases are measured on their first message:** an agent that rightly asks for the account finds no
   records in such a case, so its record evidence is read apart from the single-turn cases'. The report counts how
   often it asked.

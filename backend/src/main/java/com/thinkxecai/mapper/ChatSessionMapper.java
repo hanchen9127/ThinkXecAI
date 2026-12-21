@@ -9,7 +9,10 @@ import java.util.UUID;
 /** SQL lives in resources/mapper/ChatSessionMapper.xml. */
 public interface ChatSessionMapper {
 
-    /** Fills in the database-generated id, createdAt, and updatedAt. {@code agentId} may be null; {@code evalRunId} is null for a chat. */
+    /**
+     * Fills in the database-generated id, createdAt, and updatedAt. {@code agentId} may be null; {@code evalRunId} is
+     * null for a chat.
+     */
     int insert(ChatSessionEntity entity);
 
     ChatSessionEntity selectById(@Param("id") UUID id);

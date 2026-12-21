@@ -20,10 +20,15 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static com.thinkxecai.agent.ScriptedChatModel.call;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -197,6 +202,72 @@ class AgenticEvaluationTest extends ServiceTestSupport {
                 + "WHERE r.run_id = ? ORDER BY 1", String.class, run)).containsExactly("Q-1", "Q-3");
     }
 
+    // Scenario: A service is down for one case
+    @Test
+    void aCaseWhoseToolBrokeForGoodIsStoredFailed() {
+        insertCase("Q-1", null, evidence(List.of(first)));
+        insertCase("Q-2", null, evidence(List.of(first)));
+        when(embeddingModel.embed(anyString())).thenThrow(new IllegalStateException("down"));
+        model.thenCall("", search("c1")).thenReply("Nothing was found").thenReply("Two");
+
+        execute(NO_STOP);
+
+        assertThat(runRow()).containsEntry("status", "COMPLETED").containsEntry("cases_done", 2);
+        assertThat(caseRow("Q-1")).containsEntry("outcome", "FAILED")
+                .containsEntry("reason", "A tool broke and did not work again: knowledgeSearch.")
+                .containsEntry("section_metrics", null);
+        assertThat(caseRow("Q-2")).containsEntry("outcome", "ANSWERED");
+        assertThat(countRows("eval_result", "run_id = ?", run)).isEqualTo(1);
+    }
+
+    // Scenario: A tool breaks and works again
+    @Test
+    void aCaseWhoseToolWorkedAgainIsMeasured() {
+        insertCase("Q-1", null, evidence(List.of(first)));
+        when(embeddingModel.embed(anyString())).thenThrow(new IllegalStateException("down")).thenReturn(unitVector(0f));
+        model.thenCall("", search("c1")).thenCall("", call("c2", KnowledgeTools.SEARCH, "{\"query\": \"step\"}"))
+                .thenReply("Found");
+
+        execute(NO_STOP);
+
+        assertThat(caseRow("Q-1")).containsEntry("outcome", "ANSWERED").containsEntry("reason", null);
+        assertThat(caseRow("Q-1").get("section_metrics").toString()).startsWith("{\"recall\": 1.0");
+    }
+
+    // Scenario: A case without a moment of its own
+    @Test
+    void casesWithoutAMomentRunAtTheRunsStart() {
+        insertCase("Q-1", null, evidence(List.of()));
+        insertCase("Q-2", null, evidence(List.of()));
+        model.thenCall("", lookup("c1", "r1")).thenReply("One").thenCall("", lookup("c2", "r1")).thenReply("Two");
+        Instant before = Instant.now();
+
+        execute(NO_STOP);
+
+        List<Instant> seen = List.of("Q-1", "Q-2").stream()
+                .map(id -> (String) messages((UUID) caseRow(id).get("session_id")).get(2).get("content"))
+                .map(AgenticEvaluationTest::instantIn).toList();
+        assertThat(seen.get(0)).isBetween(before.truncatedTo(ChronoUnit.SECONDS), Instant.now());
+        assertThat(seen.get(1)).isEqualTo(seen.get(0));
+    }
+
+    // Scenario: A stop while a model call fails
+    @Test
+    void aModelCallThatFailsWhileAStopWaitsKeepsNothingOfTheCase() {
+        insertCase("Q-1", null, evidence(List.of(first)));
+        AtomicBoolean stop = new AtomicBoolean();
+        model.then(() -> {
+            stop.set(true);
+            throw new IllegalStateException("The model service is down");
+        });
+
+        execute(stop::get);
+
+        assertThat(runRow()).containsEntry("status", "STOPPED").containsEntry("cases_done", 0);
+        assertThat(countRows("eval_agent_case", "run_id = ?", run)).isZero();
+        assertThat(countRows("chat_session", "eval_run_id = ?", run)).isZero();
+    }
+
     // Scenario: Stopping an Agentic case midway
     @Test
     void aStopEndsTheRunningCaseAndKeepsNothingOfIt() {
@@ -271,6 +342,17 @@ class AgenticEvaluationTest extends ServiceTestSupport {
 
     private static AssistantMessage.ToolCall lookup(String id, String recordId) {
         return call(id, TestPacks.TOOL, "{\"recordId\": \"" + recordId + "\", \"environment\": \"sandbox\"}");
+    }
+
+    private static AssistantMessage.ToolCall search(String id) {
+        return call(id, KnowledgeTools.SEARCH, "{\"query\": \"text\"}");
+    }
+
+    /** The time a test pack's answer says it saw. */
+    private static Instant instantIn(String content) {
+        Matcher time = Pattern.compile("\\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z").matcher(content);
+        assertThat(time.find()).as(content).isTrue();
+        return Instant.parse(time.group());
     }
 
     private AssistantMessage.ToolCall read(String id) {

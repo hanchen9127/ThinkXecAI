@@ -206,8 +206,8 @@ Naive has one such setting, `thinkxecai.rag.naive.k`: 10 by default, 1 to 20.
 An Agentic agent searches and reads its knowledge bases itself (ADR 095). Its `knowledgeSearch` tool uses the
 Hybrid settings above, `k` included, so it needs the re-ranker in the same way. Two settings in
 `src/main/resources/application.yaml` limit a run, on top of the 20 steps every run has; a value out of range
-stops the backend at startup, naming the setting. The defaults are provisional, to be checked on the
-benchmark's development split.
+stops the backend at startup, naming the setting. The defaults were kept after a check on the benchmark's
+development split.
 
 | Setting (`thinkxecai.rag.agentic.`) | Default | Range | What it sets |
 |---|---|---|---|

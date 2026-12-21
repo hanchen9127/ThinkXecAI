@@ -35,11 +35,14 @@ class EvaluatedAgents {
                 "This agent is being evaluated; stop the run or wait until it finishes.", change);
     }
 
-    /** As {@link #changeAgent}, for deleting a knowledge base, which takes it from every agent that lists it. */
-    <T> T deleteKnowledgeBase(UUID kbId, Supplier<T> delete) {
+    /**
+     * As {@link #changeAgent}, for deleting a knowledge base, which takes it from every agent that lists it, or changing
+     * its name or description, which their instructions state.
+     */
+    <T> T changeKnowledgeBase(UUID kbId, Supplier<T> change) {
         return change(evaluated -> lists(evaluated, kbId),
                 "An agent that uses this knowledge base is being evaluated; stop the run or wait until it finishes.",
-                delete);
+                change);
     }
 
     private <T> T change(Predicate<UUID> changesAgent, String refusal, Supplier<T> change) {

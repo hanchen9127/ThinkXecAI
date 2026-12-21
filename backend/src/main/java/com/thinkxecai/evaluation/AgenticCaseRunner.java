@@ -13,15 +13,18 @@ import com.thinkxecai.mapper.EvalResultMapper;
 import com.thinkxecai.mapper.EvalRunMapper;
 import com.thinkxecai.model.AgentCaseOutcome;
 import com.thinkxecai.model.ChatMessageRole;
+import com.thinkxecai.model.dto.ChatMessageDTO;
 import com.thinkxecai.model.entity.ChatMessageEntity;
 import com.thinkxecai.model.entity.ChatSessionEntity;
 import com.thinkxecai.model.entity.EvalAgentCaseEntity;
 import com.thinkxecai.model.entity.EvalCaseEntity;
 import com.thinkxecai.service.RetrievalLogService;
+import jakarta.annotation.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -69,8 +72,9 @@ class AgenticCaseRunner {
     }
 
     /**
-     * Runs and stores the case. An agent run that fails is the case's result ({@code FAILED} with its reason); anything
-     * else that fails, such as the agent having been deleted, is thrown and is the evaluation run's failure.
+     * Runs and stores the case. An agent run that fails, or that a tool broke in for good, is the case's result
+     * ({@code FAILED} with its reason); anything else that fails, such as the agent having been deleted, is thrown and
+     * is the evaluation run's failure.
      *
      * @param runStart the clock of a case without a moment of its own
      * @return false when a stop ended the case: nothing of it is kept
@@ -81,7 +85,9 @@ class AgenticCaseRunner {
                 : RunClock.fixed(evalCase.getAsOf().toInstant(), runStart.zone());
         AgentRunner.Ending ending = agentRunner.runForEvaluation(plan.agentId(), asked.sessionId(), asked.messageId(),
                 clock, stopRequested);
-        if (ending.outcome() == AgentRuntime.Outcome.STOPPED) {
+        // A model call that fails while a stop waits ends the run before the stop is seen: it is stopped all the same.
+        if (ending.outcome() == AgentRuntime.Outcome.STOPPED
+                || ending.outcome() == null && stopRequested.getAsBoolean()) {
             sessionMapper.deleteById(asked.sessionId());
             return false;
         }
@@ -104,15 +110,16 @@ class AgenticCaseRunner {
     }
 
     private void store(EvalRunner.Plan plan, EvalCaseEntity evalCase, UUID sessionId, AgentRunner.Ending ending) {
-        AgenticCaseScore score = AgenticCaseScore.of(
-                messageMapper.listBySessionId(sessionId).stream().map(messageConverter::toDTO).toList(),
-                retrievalLog.listBySession(sessionId), ending.notice());
-        boolean failed = ending.outcome() == null;
+        List<ChatMessageDTO> messages = messageMapper.listBySessionId(sessionId).stream()
+                .map(messageConverter::toDTO).toList();
+        AgenticCaseScore score = AgenticCaseScore.of(messages, retrievalLog.listBySession(sessionId), ending.notice());
+        String failure = failure(ending, messages);
+        boolean failed = failure != null;
         Set<String> expectedRecords = CaseEvidence.records(evalCase);
         EvalAgentCaseEntity row = EvalAgentCaseEntity.builder()
                 .runId(plan.runId()).caseId(evalCase.getId()).sessionId(sessionId)
                 .outcome(failed ? AgentCaseOutcome.FAILED.name() : ending.outcome().name())
-                .reason(failed ? ending.notice() : null)
+                .reason(failure)
                 .modelCalls(score.modelCalls()).toolCalls(score.toolCalls())
                 .maxPromptTokens(score.maxPromptTokens()).totalTokens(score.totalTokens())
                 .toolResultChars(score.toolResultChars())
@@ -128,6 +135,16 @@ class AgenticCaseRunner {
             }
             runMapper.countCaseDone(plan.runId());
         });
+    }
+
+    /** Why the case is not measured: its run's error, or the tools that broke and never worked again; null when it is. */
+    @Nullable
+    private static String failure(AgentRunner.Ending ending, List<ChatMessageDTO> messages) {
+        if (ending.outcome() == null) {
+            return ending.notice();
+        }
+        Set<String> broken = AgenticCaseScore.brokenTools(messages);
+        return broken.isEmpty() ? null : "A tool broke and did not work again: " + String.join(", ", broken) + ".";
     }
 
     private static String json(Object value) {
