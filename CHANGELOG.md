@@ -263,6 +263,10 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 - An Agentic run's report and per-case results have an `agentic` part, null for retrieval runs: how the cases ended,
   the mean model calls, tool calls, tokens and characters of tool results, and recall and precision over every
   section and every record the tools returned.
+- The Agentic results on the test split are recorded in
+  [docs/evaluation/agentic-vs-hybrid.md](docs/evaluation/agentic-vs-hybrid.md): evidence, outcomes and cost. Its first 10
+  sections hold 0.403 of a question's evidence on average, against Hybrid's 0.530; everything it retrieved in a case
+  holds 0.812. Whether the answers are right is not measured yet.
 - The sessions of an Agentic run are in no chat list, can be opened from a case's result, and refuse every change
   with `409`. While the run runs, so does changing or deleting its agent or a knowledge base the agent uses.
 - Reads for the screens (ADR 080): `GET /api/benchmark/import` lists the imports, latest first;
