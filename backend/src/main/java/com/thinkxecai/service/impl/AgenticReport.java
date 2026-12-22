@@ -44,7 +44,7 @@ final class AgenticReport {
                         (int) ended.stream().filter(row -> outcome(row) == outcome).count()))
                 .toList();
         return new AgenticFiguresVO(cases.size(), cases.size() - ended.size(), outcomes,
-                mean(ended, EvalAgentCaseEntity::getModelCalls), mean(ended, EvalAgentCaseEntity::getToolCalls),
+                mean(ended, EvalAgentCaseEntity::getTurns), mean(ended, EvalAgentCaseEntity::getModelCalls), mean(ended, EvalAgentCaseEntity::getToolCalls),
                 mean(ended, EvalAgentCaseEntity::getMaxPromptTokens), mean(ended, EvalAgentCaseEntity::getTotalTokens),
                 mean(ended, EvalAgentCaseEntity::getToolResultChars),
                 scores(ended, EvalAgentCaseEntity::getSectionMetrics),

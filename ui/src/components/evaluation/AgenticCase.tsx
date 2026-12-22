@@ -7,12 +7,13 @@ import { OUTCOMES, formatCount, formatMetric } from './evaluation'
 type AgentCase = NonNullable<EvalCaseResult['agentic']>
 
 /**
- * An opened case of an Agentic run: a strip of figures, then its ranking (`children`) beside its
- * records and the link to its trace.
+ * An opened case of an agent run: a strip of figures, then its ranking (`children`) beside its
+ * records and the link to its trace. "Ended" says after how many turns with the simulated user, when
+ * it played any (element 3 B).
  */
 export default function AgenticCase({ run, children }: { run: AgentCase; children: ReactNode }) {
   const figures: [string, string][] = [
-    ['Ended', OUTCOMES[run.outcome]],
+    ['Ended', ended(run)],
     ['Model calls', formatCount(run.modelCalls)],
     ['Tool calls', formatCount(run.toolCalls)],
     ['Total tokens', formatCount(run.totalTokens)],
@@ -88,6 +89,13 @@ function Record({ id, children }: { id: string; children: ReactNode }) {
       {children}
     </li>
   )
+}
+
+function ended(run: AgentCase): string {
+  const outcome = OUTCOMES[run.outcome]
+  return run.turns === 0
+    ? outcome
+    : `${outcome} after ${run.turns} ${run.turns === 1 ? 'turn' : 'turns'}`
 }
 
 function scores(value: AgentCase['sections']): string {

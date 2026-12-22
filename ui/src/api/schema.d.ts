@@ -721,6 +721,8 @@ export interface components {
             toolResultChars: number | null;
             /** Format: double */
             totalTokens: number | null;
+            /** Format: double */
+            turns: number | null;
         };
         AgenticQuestionTypeVO: {
             figures: components["schemas"]["AgenticFiguresVO"];

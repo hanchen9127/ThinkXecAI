@@ -298,9 +298,11 @@ decisions are ADR 068–099 in
   its runs with a form to start one and its cases with filters and evidence; on a run's page, its
   progress with Stop, then the means by question type and each case's ranking, with only the misses on
   request. The pages are laid out for a wide screen only.
-- The form to start a run offers the two kinds, and for an Agentic run the agents in Agentic mode. An Agentic run's page
-  names its agent, model, packs and limits, and adds one table by question type that switches between Outcomes, Cost
-  and Evidence. An open case shows its figures above its ranking and records, and links to its trace, a read-only chat.
+- The form to start a run offers the two kinds, and for an agent run every agent, grouped by mode. An agent run's page
+  names its mode, agent, model, packs and limits, and adds one table by question type that switches between Outcomes,
+  Cost (the mean turns with the simulated user first) and Evidence. An open case shows its figures, such as "Answered
+  after 2 turns", above its ranking and records, and links to its trace, a read-only chat. The list of runs names an
+  agent run's agent and mode.
 - A completed agent run's answers can be scored (ADR 099, 100): `POST /api/eval/runs/{id}/scorings` scores each answer
   in the background by rule, calling no model. Word overlap checks the required statements, and the agent's tool use
   is scored: required tools used, expected steps completed, wasted calls, and answers resting only on the corpus
@@ -416,7 +418,7 @@ decisions are ADR 068–099 in
 
 ### Quality
 
-- 1726 backend tests and 528 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1726 backend tests and 529 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

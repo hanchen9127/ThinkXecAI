@@ -466,7 +466,8 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   - `cases`, and `failed`, how many of them failed. A failed case is left out of every other figure.
   - `outcomes`: `{ outcome, cases }` for each way a case can end, 0 included: `ANSWERED`, `TERMINATED` (the agent
     ended the run itself), `ASKED_USER`, `MAX_STEPS`, and `MODEL_CALLS` (it used its model calls without finishing).
-  - The means `modelCalls`, `toolCalls`, `maxPromptTokens` (the largest prompt of one model call), `totalTokens`, and
+  - The means `turns` (played with the simulated user, 0 for a case that gives every fact), `modelCalls`, `toolCalls`,
+    `maxPromptTokens` (the largest prompt of one model call), `totalTokens`, and
     `toolResultChars`, to 4 decimals. The tokens are the provider's own, over the cases it reported any for; a mean
     is null when no case has a value. The call that reads the question's case conditions before the run (ADR 096) is
     in neither `modelCalls` nor the tokens.

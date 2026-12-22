@@ -5,6 +5,7 @@ import { type Agent, type EvalCaseFilters, startEvalRun } from '../../api/api'
 import { path } from '../../api/http'
 import { useAgents } from '../../hooks/useAgents'
 import { useKnowledgeBaseNames } from '../../hooks/useKnowledgeBaseNames'
+import { useRagModes } from '../../hooks/useRagModes'
 import { cx } from '../../utils/cx'
 import { errorMessage } from '../../utils/text'
 import LoadError from '../LoadError'
@@ -22,15 +23,16 @@ const KINDS: { kind: Kind; label: string; description: string }[] = [
   },
   {
     kind: 'AGENT',
-    label: 'Agentic',
-    description: 'Asks an agent each question and scores what it retrieved. Calls its model.',
+    label: 'Agent',
+    description:
+      'Asks an agent of any mode each question and scores what it found. Calls its model.',
   },
 ]
 
 /**
  * Starting a run (element 8 A) of one of two kinds. A retrieval run has every registered strategy and
- * k 3, 5, 10 chosen at first; an Agentic run takes one agent in Agentic mode, and the backend sets its
- * strategy and k values (ADR 097). Both start over all cases; "the cases the filters show" sends the
+ * k 3, 5, 10 chosen at first; an agent run takes one agent of any mode, chosen from a list grouped by
+ * mode, and the backend sets its strategy and k values (ADR 097, 100). Both start over all cases; "the cases the filters show" sends the
  * case filters as the run's. Starting opens the run's page; a refusal keeps every choice.
  */
 export default function RunForm({
@@ -52,7 +54,6 @@ export default function RunForm({
 }) {
   const navigate = useNavigate()
   const agents = useAgents()
-  const agenticAgents = agents.agents.filter((agent) => agent.ragMode === 'AGENTIC')
   const [kind, setKind] = useState<Kind>('RETRIEVAL')
   const [chosenAgent, setChosenAgent] = useState<string>()
   // undefined until changed: every registered strategy, which arrive after the page opens.
@@ -63,7 +64,7 @@ export default function RunForm({
   const [refusal, setRefusal] = useState<string>()
 
   const agentic = kind === 'AGENT'
-  const agent = agenticAgents.find((a) => a.id === chosenAgent) ?? agenticAgents[0]
+  const agent = agents.agents.find((a) => a.id === chosenAgent) ?? agents.agents[0]
   const picked = chosenStrategies ?? strategies
   const complete = agentic ? agent !== undefined : picked.length > 0 && kValues.length > 0
   // The chosen filters decide the scope, not their count: a run started while the count is read again
@@ -137,14 +138,14 @@ export default function RunForm({
         agents.error !== undefined ? (
           <LoadError what="agents" error={agents.error} onRetry={agents.reload} />
         ) : agent ? (
-          <AgentChoice agents={agenticAgents} agent={agent} onChoose={setChosenAgent} />
+          <AgentChoice agents={agents.agents} agent={agent} onChoose={setChosenAgent} />
         ) : (
           <p className="m-0 text-muted">
             {agents.loading ? (
               'Loading agents…'
             ) : (
               <>
-                No agent uses the Agentic mode.{' '}
+                There is no agent yet.{' '}
                 <Link to="/agent" className="text-ink underline">
                   Go to agents
                 </Link>
@@ -243,7 +244,11 @@ export default function RunForm({
   )
 }
 
-/** The agent a run asks, with what it answers with: its model, packs, and knowledge bases. */
+/**
+ * The agent a run asks, among every agent grouped by mode in the modes' order (element 1 B), with what
+ * it answers with: its mode, model, packs, and knowledge bases. Until the modes load, a group is named
+ * by its mode's stored name.
+ */
 function AgentChoice({
   agents,
   agent,
@@ -254,6 +259,15 @@ function AgentChoice({
   onChoose: (agentId: string) => void
 }) {
   const { names, pending } = useKnowledgeBaseNames()
+  const { ragModes } = useRagModes()
+  const label = (mode: string) => ragModes.find((m) => m.name === mode)?.label ?? mode
+  const order = [
+    ...ragModes.map((m) => m.name),
+    ...agents.map((a) => a.ragMode).filter((mode) => !ragModes.some((m) => m.name === mode)),
+  ]
+  const groups = [...new Set(order)]
+    .map((mode) => ({ mode, agents: agents.filter((a) => a.ragMode === mode) }))
+    .filter((group) => group.agents.length > 0)
   return (
     <div className="flex items-baseline gap-3">
       <label htmlFor="run-agent" className="w-24 shrink-0 text-muted">
@@ -267,14 +281,19 @@ function AgentChoice({
           aria-describedby="run-agent-uses"
           className="max-w-80 rounded-ui border border-field bg-surface px-2 py-1.5 text-sm text-ink"
         >
-          {agents.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
+          {groups.map((group) => (
+            <optgroup key={group.mode} label={label(group.mode)}>
+              {group.agents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <p id="run-agent-uses" className="m-0 text-muted">
-          <span className="font-mono text-xs">{agent.model}</span>; tool packs:{' '}
+          {label(agent.ragMode)} mode; <span className="font-mono text-xs">{agent.model}</span>;
+          tool packs:{' '}
           {agent.allowedToolPacks.length === 0 ? (
             'none'
           ) : (

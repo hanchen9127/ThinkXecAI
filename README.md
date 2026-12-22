@@ -46,7 +46,7 @@ progress ([status](#project-status)).
   tokens, and the sections and records the agent's tools found (ADR 097).
   The Evaluation section of the UI imports a release and shows its alignment report, lists each dataset's
   cases with their evidence, starts and stops runs, and shows a run's report with each case's ranking and
-  only the misses on request (ADR 080), and for an Agentic run the read-only trace of each case. A scoring checks an
+  only the misses on request (ADR 080), and for an agent run the read-only trace of each case. A scoring checks an
   agent run's stored answers, and an Agentic agent's tool use, by rule, and lists each answer for a judge outside the
   application, with a second judge for what the first decided against word overlap (ADR 099); it is read through the
   API for now.

@@ -20,8 +20,9 @@ const FIRST_BARRED: Record<View, string> = {
 }
 
 /**
- * How an Agentic run's cases ended, what they cost, and what they found (ADR 097), one view at a
- * time; each view keeps its own column of bars. None of it depends on k.
+ * How an agent run's cases ended, what they cost, and what they found (ADR 097, 100), one view at a
+ * time; each view keeps its own column of bars. Cost starts with the mean turns played with the
+ * simulated user (element 2 A). None of it depends on k.
  */
 export default function AgenticReport({ report }: { report: Report }) {
   const [view, setView] = useState<View>('Outcomes')
@@ -104,6 +105,7 @@ const OUTCOME_COLUMNS: Column[] = [
 ]
 
 const COSTS = [
+  { name: 'turns', label: 'Turns', digits: 1 },
   { name: 'modelCalls', label: 'Model calls', digits: 1 },
   { name: 'toolCalls', label: 'Tool calls', digits: 1 },
   { name: 'maxPromptTokens', label: 'Largest prompt', digits: 0 },

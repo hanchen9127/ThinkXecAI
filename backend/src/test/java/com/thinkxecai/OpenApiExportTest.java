@@ -228,8 +228,8 @@ class OpenApiExportTest {
         assertThat(schema("EvalRunReportVO").at("/properties/agentic/oneOf/0/$ref").asText())
                 .isEqualTo("#/components/schemas/AgenticReportVO");
         assertThat(names(schema("AgenticFiguresVO").get("required"))).containsExactlyInAnyOrder("cases", "failed",
-                "outcomes", "modelCalls", "toolCalls", "maxPromptTokens", "totalTokens", "toolResultChars", "sections",
-                "records");
+                "outcomes", "turns", "modelCalls", "toolCalls", "maxPromptTokens", "totalTokens", "toolResultChars",
+                "sections", "records");
         assertThat(names(schema("MeansVO").get("required"))).containsExactlyInAnyOrder("measured", "notMeasured",
                 "metrics");
         assertThat(names(schema("AgenticFiguresVO").at("/properties/totalTokens/type"))).containsExactly("number", "null");

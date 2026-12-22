@@ -52,11 +52,13 @@ public record EvalRunReportVO(String runId, EvalRunVO.Status status, List<Strate
      *
      * @param cases           the cases stored, failed ones too
      * @param outcomes        how the cases that did not fail ended: each outcome but FAILED, 0 when none ended so
+     * @param turns           the mean turns a case played with the simulated user; 0 for one that gives every fact
      * @param maxPromptTokens the mean of each case's largest prompt
      * @param sections        over every section a case's knowledge tools returned, whatever its rank
      * @param records         over every record a case's data tools returned
      */
-    public record AgenticFiguresVO(int cases, int failed, List<OutcomeCountVO> outcomes, @Nullable Double modelCalls,
+    public record AgenticFiguresVO(int cases, int failed, List<OutcomeCountVO> outcomes, @Nullable Double turns,
+                                   @Nullable Double modelCalls,
                                    @Nullable Double toolCalls, @Nullable Double maxPromptTokens,
                                    @Nullable Double totalTokens, @Nullable Double toolResultChars, SetMeansVO sections,
                                    SetMeansVO records) {

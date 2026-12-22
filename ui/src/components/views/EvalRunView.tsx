@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import { type EvalRun, getEvalRun, getEvalRunReport, stopEvalRun } from '../../api/api'
 import { ApiError, path } from '../../api/http'
 import { useEvalDatasets } from '../../hooks/useEvalDatasets'
+import { useRagModes } from '../../hooks/useRagModes'
 import { laterState, usePolling } from '../../hooks/usePolling'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { COLUMN } from '../../layout/column'
@@ -195,9 +196,11 @@ function RunHeader({
   )
 }
 
-/** The agent as it was when the run started; it may have been changed or deleted since. */
+/** The agent as it was when the run started, its mode first; it may have been changed or deleted since. */
 function AgentFacts({ agent }: { agent: NonNullable<EvalRun['agent']> }) {
+  const mode = useRagModes().find(agent.ragMode)
   const facts: [string, string][] = [
+    ['Mode', mode?.label ?? agent.ragMode],
     ['Agent', agent.name],
     ['Model', agent.model],
     ['Tool packs', agent.toolPacks.join(', ') || 'None'],
@@ -206,7 +209,7 @@ function AgentFacts({ agent }: { agent: NonNullable<EvalRun['agent']> }) {
     ['Tool calls a case', agent.maxToolCalls === null ? 'None' : `at most ${agent.maxToolCalls}`],
   ]
   return (
-    <dl className="m-0 grid grid-cols-5 gap-3 border-t border-line pt-3">
+    <dl className="m-0 grid grid-cols-6 gap-3 border-t border-line pt-3">
       {facts.map(([label, value]) => (
         <div key={label} className="flex flex-col-reverse justify-end">
           <dt className="text-xs text-muted">{label}</dt>
@@ -217,7 +220,7 @@ function AgentFacts({ agent }: { agent: NonNullable<EvalRun['agent']> }) {
   )
 }
 
-/** An Agentic run's own figures, the switch (element 11 A), the report by question type, and each case's results. */
+/** An agent run's own figures, the switch (element 11 A), the report by question type, and each case's results. */
 function RunResults({ run }: { run: EvalRun }) {
   const load = useCallback(() => getEvalRunReport(run.id), [run.id])
   const report = useRemoteData(load)
@@ -232,7 +235,7 @@ function RunResults({ run }: { run: EvalRun }) {
     <>
       {report.data?.agentic && <AgenticReport report={report.data.agentic} />}
       <div className="flex items-center gap-5 text-sm">
-        {/* An Agentic run has one strategy, the agent itself. */}
+        {/* An agent run has one strategy, its agent's mode. */}
         {run.kind === 'RETRIEVAL' && (
           <label className="flex items-center gap-2">
             <span className="text-muted">Strategy</span>

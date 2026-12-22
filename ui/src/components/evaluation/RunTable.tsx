@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import type { EvalRun } from '../../api/api'
 import { path } from '../../api/http'
+import { useRagModes } from '../../hooks/useRagModes'
 import { cx } from '../../utils/cx'
 import { formatApiTimestamp } from '../../utils/time'
 import { RUN_STATUSES, describeFilters } from './evaluation'
@@ -8,8 +9,13 @@ import { RUN_STATUSES, describeFilters } from './evaluation'
 const CELL = 'border-b border-hairline px-3 py-2.5 align-top'
 const HEAD = 'border-b border-line px-3 py-2 font-medium'
 
-/** A dataset's runs, latest first (element 9 A); each start time links to the run's page. */
+/**
+ * A dataset's runs, latest first (element 9 A); each start time links to the run's page. An agent run
+ * names its agent and the agent's mode.
+ */
 export default function RunTable({ runs }: { runs: EvalRun[] }) {
+  const modes = useRagModes()
+  const modeLabel = (name: string) => modes.find(name)?.label ?? name
   return (
     <table className="w-full border-separate border-spacing-0 overflow-hidden rounded-ui border border-line bg-surface text-sm">
       <thead>
@@ -34,7 +40,9 @@ export default function RunTable({ runs }: { runs: EvalRun[] }) {
               {RUN_STATUSES[run.status]}
             </td>
             <td className={cx(CELL, !run.agent && 'font-mono text-xs')}>
-              {run.agent ? run.agent.name : run.strategies.join(', ')}
+              {run.agent
+                ? `${run.agent.name}, ${modeLabel(run.agent.ragMode)}`
+                : run.strategies.join(', ')}
             </td>
             <td className={cx(CELL, 'font-mono text-xs')}>{run.kValues.join(', ')}</td>
             <td
