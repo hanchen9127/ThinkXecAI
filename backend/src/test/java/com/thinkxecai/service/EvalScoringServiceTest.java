@@ -2,6 +2,7 @@ package com.thinkxecai.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.agent.model.ChatClientRegistry;
+import com.thinkxecai.benchmark.BenchmarkFixture;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.EvalScoringMapper;
 import com.thinkxecai.model.RetrievalLogEntry;
@@ -25,11 +26,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -64,6 +71,8 @@ class EvalScoringServiceTest extends ServiceTestSupport {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String ANSWER = "The refund was declined. The card had expired.";
     private static final String SECTION = "Section text about refunds.";
+    /** A copy of the project's own test release, so an import gets as far as its check for running work. */
+    private static final Path RELEASE = createDirectory().resolve("release");
 
     @Autowired
     private EvalScoringFacadeService service;
@@ -101,8 +110,16 @@ class EvalScoringServiceTest extends ServiceTestSupport {
     private final Map<String, UUID> cases = new LinkedHashMap<>();
     private final Map<String, UUID> sessions = new LinkedHashMap<>();
 
+    @DynamicPropertySource
+    static void useTheFixtureCopy(DynamicPropertyRegistry registry) {
+        registry.add("thinkxecai.benchmark.dataset-path", RELEASE::toString);
+    }
+
     @BeforeEach
     void aCompletedAgenticRun() {
+        if (!Files.isDirectory(RELEASE)) {
+            BenchmarkFixture.copyTo(RELEASE);
+        }
         when(embeddingModel.embed(anyString())).thenReturn(ANY_EMBEDDING);
         doAnswer(call -> {
             entered.countDown();
@@ -660,6 +677,14 @@ class EvalScoringServiceTest extends ServiceTestSupport {
             assertThat(latch.await(30, TimeUnit.SECONDS)).isTrue();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private static Path createDirectory() {
+        try {
+            return Files.createTempDirectory("thinkxecai-scoring-");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
