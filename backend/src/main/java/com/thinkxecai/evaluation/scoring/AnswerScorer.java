@@ -66,7 +66,8 @@ public class AnswerScorer {
      * @param searchToolByKb each knowledge base of the run's dataset, with its corpus's search tool
      * @param supportKbs     the support cases' knowledge bases; null when no support corpus is set
      * @param dataTools      the data tools of the packs the run's agent used
-     * @param fixedPipeline  whether the run's agent is Naive or Hybrid: its retrieval is fixed, so no trajectory is measured
+     * @param fixedPipeline  whether the run's agent is Naive or Hybrid: its retrieval is fixed, so no trajectory is
+     *                       measured
      */
     public record Plan(UUID scoringId, UUID runId, Map<UUID, String> searchToolByKb, @Nullable Set<UUID> supportKbs,
                        List<DataTool> dataTools, boolean fixedPipeline) {

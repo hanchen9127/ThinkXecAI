@@ -259,10 +259,9 @@ public class AgentRuntimeFactory {
     }
 
     /**
-     * The stored rows the run remembers, its own message last (ADR 046). A trigger that is gone (deleted
-     * meanwhile) or is not a user message of this session leaves the latest rows in their stored order.
+     * Every row of the session, ending with the message the run answers when it is still stored. Today that message is
+     * the session's last row, posted just before the turn runs; the lookup keeps it last should a row ever follow it.
      */
-    /** Every row of the session, ending with the message the run answers when it is still stored. */
     private List<ChatMessageDTO> wholeSession(UUID sessionId, UUID triggerId) {
         List<ChatMessageDTO> session = toDTOs(chatMessageMapper.listBySessionId(sessionId));
         ChatMessageDTO trigger = session.stream()
@@ -272,6 +271,10 @@ public class AgentRuntimeFactory {
         return RunTurn.endWith(session, trigger);
     }
 
+    /**
+     * The stored rows the run remembers, its own message last (ADR 046). A trigger that is gone (deleted
+     * meanwhile) or is not a user message of this session leaves the latest rows in their stored order.
+     */
     private List<ChatMessageDTO> storedTurn(UUID sessionId, UUID triggerId, int messageLength) {
         if (triggerId != null) {
             // after the trigger: about one earlier run's full output, so queued runs cannot grow memory without bound
