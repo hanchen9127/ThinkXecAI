@@ -64,3 +64,21 @@ statements but not the forbidden ones.
 - The conclusion step repeats the statements' result, so steps and statements are not independent.
 - "Nothing new" also counts a search that confirms what is known. It shows cost, not a mistake.
 - Whether the judges are right is checked against hand labels before results are published.
+
+## Measured, 2026-12-22
+
+The last Agentic dev check's runs were scored on copies of their databases: 60 cases, 26 with an answer, 41 required
+and 26 forbidden statements, about 610,000 characters of tool results.
+
+- **Time.** Scoring by rule took 13 seconds for the three runs. Five judges, working at once, judged the 26 answers in
+  under 4 minutes; three second judges settled the disputes in about 2 minutes. The judges used about 870,000 tokens
+  in all. No judgement was refused.
+- **Word overlap and the judge** disagreed on 11 of the 41 required statements (27%): 6 that overlap found and the
+  judge did not, 5 the other way. The second judge sided with the judge on 10 of the 11. Word overlap is too coarse to
+  decide a statement alone, so it only selects what a second judge reads.
+- **Results.** 20 of the 26 answers pass (0.769; 0.333 over all 60 cases), and no forbidden statement was made.
+  Faithfulness 0.960 and relevancy 0.904, as means per answer, over 493 claims. Tools used 0.947, steps 0.923, wasted
+  calls 0.068. No answer rested only on support cases.
+- **Caveats.** The judges' reading of tool results was garbled for part of one answer by the console's encoding, so
+  one of its claims may be marked supported too generously; items are now read from a file. The figures are not yet
+  checked against hand labels.
