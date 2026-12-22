@@ -31,6 +31,7 @@ endpoints.
 | `THINKXECAI_RUN_CLOCK_ZONE` | The zone each run's time is read in, as a zone id such as `Australia/Sydney`. Empty means the backend machine's zone. An invalid zone stops the backend at startup. |
 | `THINKXECAI_DATASET_PATH`   | The folder of a benchmark release, the one holding `data/` and `benchmark/` (ADR 077). Read only when a benchmark import starts; empty means an import is refused by name. The backend only reads it. |
 | `THINKXECAI_DATA_TOOLS_RETENTION` | How long each plan of the stored benchmark records keeps its runtime logs, for the data tools (ADR 094): `plan=<days>d` pairs separated by commas, such as `basic=7d,pro=30d`, plan names in any case. `get_request`, `list_requests`, `get_delivery_timeline` and `get_usage` return only records within the period of the plan the account had at the tool's time, counted back from it, and within the period of its plan at the run's time, counted back from that, so an earlier time never shows a log the platform no longer keeps. Empty, or without an entry for one of those plans: those four tools fail, naming the plan and this setting. Any other value stops the backend at startup. Set it for the plans of the release you imported; it is not committed. |
+| `THINKXECAI_SUPPORT_CORPUS` | The name of the benchmark corpus that holds support cases, as the release names its folder under `data/knowledge/`. A scoring then flags answers resting only on its sections (`onlySupportCases`); empty, it does not measure that. A name that is not a corpus of the scored run's dataset refuses the scoring. Set it for the release you imported; it is not committed. |
 | `THINKXECAI_EMBEDDING_INPUT` | What is embedded for each section (ADR 081): `title`, `title-content` (the title, a blank line, the section text), or `path-content` (the heading path joined by ` > `, a blank line, the section text; the default, ADR 082). Any other value stops the backend at startup. |
 | `THINKXECAI_RERANK_BASE_URL` | The address of the [re-ranker](#the-re-ranker); `http://127.0.0.1:8081` by default. Anything but an `http` or `https` address, an empty value included, stops the backend at startup. For a backend run on the host: in Docker, Compose sets it to the `reranker` service. |
 | `THINKXECAI_HYBRID_RERANK_CANDIDATES` | How many sections a [Hybrid search](#hybrid-retrieval) re-ranks: 20 by default, 20 to 100, or `0` to search without the re-ranker, for example without an NVIDIA GPU (ADR 090). Any other value stops the backend at startup. Leave it out for the default: set but empty, or not a number, it stops a backend run on the host with a conversion error that does not name it (Docker Compose treats an empty value as unset). |
@@ -63,8 +64,9 @@ configured and names what is missing. See [Gmail setup](#gmail-setup) for how to
 ## Data sent to model providers
 
 Messages, sections retrieved from knowledge bases, and tool results are sent to the chosen model's
-provider. On Gemini's free tier Google may use submitted content to improve its products, so use a paid
-key (or DeepSeek or Qwen) before working with private data.
+provider. An answer scoring sends nothing to a model: its waiting list gives each case's question, answer,
+statements and tool results to whoever reads it to judge them. On Gemini's free tier Google may use submitted content
+to improve its products, so use a paid key (or DeepSeek or Qwen) before working with private data.
 
 ## Gmail setup
 

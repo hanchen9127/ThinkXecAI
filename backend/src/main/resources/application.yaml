@@ -148,6 +148,12 @@ thinkxecai:
   # THINKXECAI_DATASET_PATH. Private but not secret: never committed with a value.
   benchmark:
     dataset-path: ${THINKXECAI_DATASET_PATH:}
+  # Scoring stored answers (ADR 099).
+  evaluation:
+    # The corpus of the benchmark whose sections are support cases, for the flag on answers resting only on them. Empty
+    # leaves the flag unmeasured; a name that is no corpus of a run's dataset refuses its scoring. Private but not
+    # secret: never committed with a value.
+    support-corpus: ${THINKXECAI_SUPPORT_CORPUS:}
   # The data tools (ADR 094 §4): how long each plan keeps its runtime logs, as plan=<days>d pairs such as
   # basic=7d,pro=30d. Empty makes every runtime lookup fail, naming THINKXECAI_DATA_TOOLS_RETENTION; a malformed value
   # stops startup. Private but not secret: never committed with a value.

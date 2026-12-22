@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.thinkxecai.agent.tool.RunClock;
+import com.thinkxecai.common.JsonReply;
 import com.thinkxecai.common.LogText;
 import com.thinkxecai.datatool.ConditionField;
 import lombok.RequiredArgsConstructor;
@@ -21,8 +22,6 @@ import org.springframework.stereotype.Component;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The extraction call before an Agentic run (ADR 096 §2): the agent's model, with no tools, reads the user message the
@@ -46,7 +45,6 @@ public class ConditionExtractor {
             fits, and a time is an ISO-8601 date or date-time, resolved against the current time given. Reply {} \
             when the message gives none.""";
 
-    private static final Pattern FENCED = Pattern.compile("^```(?:json)?\\s*(.*?)\\s*```$", Pattern.DOTALL);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
 
     private final ObjectMapper objectMapper;
@@ -68,7 +66,7 @@ public class ConditionExtractor {
             log.warn("Case-condition extraction call failed", e);
             return Optional.empty();
         }
-        Optional<JsonNode> object = object(reply);
+        Optional<JsonNode> object = JsonReply.object(objectMapper, reply);
         if (object.isEmpty()) {
             log.warn("Case-condition extraction reply was not one JSON object");
             return Optional.empty();
@@ -106,24 +104,6 @@ public class ConditionExtractor {
             return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(input);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Extraction input could not be written", e);
-        }
-    }
-
-    /** One JSON object, also inside a Markdown code fence, which models add unasked. */
-    private Optional<JsonNode> object(String reply) {
-        if (reply == null) {
-            return Optional.empty();
-        }
-        String text = reply.strip();
-        Matcher fenced = FENCED.matcher(text);
-        if (fenced.matches()) {
-            text = fenced.group(1);
-        }
-        try {
-            JsonNode node = objectMapper.readTree(text);
-            return node != null && node.isObject() ? Optional.of(node) : Optional.empty();
-        } catch (JsonProcessingException e) {
-            return Optional.empty();
         }
     }
 

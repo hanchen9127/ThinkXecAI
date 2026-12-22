@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.thinkxecai.mapper.EvalScoringMapper">
+
+    <sql id="columns">
+        id, run_id, support_kbs, status, reason, cases_total, cases_done, started_at, finished_at
+    </sql>
+
+    <!-- JSONB parameters arrive as text and are cast with ::jsonb. -->
+    <insert id="insertRunning" useGeneratedKeys="true" keyProperty="id,startedAt" keyColumn="id,started_at">
+        INSERT INTO eval_scoring (run_id, support_kbs, status, cases_total)
+        VALUES (#{runId}, #{supportKbs}::jsonb, 'RUNNING', #{casesTotal})
+    </insert>
+
+    <select id="selectById" resultType="com.thinkxecai.model.entity.EvalScoringEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_scoring
+        WHERE id = #{id}
+    </select>
+
+    <select id="listRunning" resultType="com.thinkxecai.model.entity.EvalScoringEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_scoring
+        WHERE status = 'RUNNING'
+    </select>
+
+    <select id="countCasesToScore" resultType="int">
+        SELECT count(*) FROM eval_agent_case WHERE run_id = #{runId} AND outcome &lt;&gt; 'FAILED'
+    </select>
+
+    <select id="listCasesToScore" resultType="com.thinkxecai.model.entity.EvalAgentCaseEntity">
+        SELECT a.run_id, a.case_id, a.session_id, a.outcome
+        FROM eval_agent_case a
+        JOIN eval_case c ON c.id = a.case_id
+        WHERE a.run_id = #{runId} AND a.outcome &lt;&gt; 'FAILED'
+          AND NOT EXISTS (SELECT 1 FROM eval_answer_score s WHERE s.scoring_id = #{scoringId} AND s.case_id = a.case_id)
+        ORDER BY c.external_id
+    </select>
+
+    <insert id="insertAnswerScore">
+        INSERT INTO eval_answer_score (scoring_id, case_id, answered, tools_used, steps, calls_wasted,
+                                       only_support_cases)
+        VALUES (#{scoringId}, #{caseId}, #{answered}, #{toolsUsed}::jsonb, #{steps}::jsonb, #{callsWasted}::jsonb,
+                #{onlySupportCases})
+    </insert>
+
+    <insert id="insertVerdict">
+        INSERT INTO eval_verdict (scoring_id, case_id, kind, position, overlap)
+        VALUES (#{scoringId}, #{caseId}, #{kind}, #{position}, #{overlap})
+    </insert>
+
+    <update id="countCaseDone">
+        UPDATE eval_scoring SET cases_done = cases_done + 1 WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <!-- Only a RUNNING scoring is finished, once: a second finish changes nothing and returns 0. -->
+    <update id="complete">
+        UPDATE eval_scoring SET status = 'COMPLETED', finished_at = now() WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <update id="fail">
+        UPDATE eval_scoring
+        SET status = 'FAILED', reason = #{reason}, finished_at = now()
+        WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <update id="stop">
+        UPDATE eval_scoring SET status = 'STOPPED', finished_at = now() WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <update id="resume">
+        UPDATE eval_scoring
+        SET status = 'RUNNING', reason = NULL, finished_at = NULL
+        WHERE id = #{id} AND status IN ('FAILED', 'STOPPED')
+    </update>
+
+    <select id="listByRun" resultType="com.thinkxecai.model.entity.EvalScoringEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_scoring
+        WHERE run_id = #{runId}
+        ORDER BY started_at DESC, id DESC
+    </select>
+
+    <select id="selectSessionId" resultType="java.util.UUID">
+        SELECT session_id FROM eval_agent_case WHERE run_id = #{runId} AND case_id = #{caseId}
+    </select>
+
+    <sql id="scoredCase">
+        SELECT s.scoring_id, s.case_id, s.answered, s.judged_by, s.claims, s.faithfulness, s.relevancy, s.tools_used,
+               s.steps, s.calls_wasted, s.only_support_cases, c.external_id, c.question_type
+        FROM eval_answer_score s
+        JOIN eval_case c ON c.id = s.case_id
+    </sql>
+
+    <select id="listScoredCases" resultType="com.thinkxecai.model.entity.EvalScoredCaseEntity">
+        <include refid="scoredCase"/>
+        WHERE s.scoring_id = #{scoringId}
+        ORDER BY c.external_id
+    </select>
+
+    <select id="selectScoredCase" resultType="com.thinkxecai.model.entity.EvalScoredCaseEntity">
+        <include refid="scoredCase"/>
+        WHERE s.scoring_id = #{scoringId} AND s.case_id = #{caseId}
+    </select>
+
+    <!-- The answers no judge has judged yet, by external id. -->
+    <select id="listUnjudged" resultType="com.thinkxecai.model.entity.EvalScoredCaseEntity">
+        <include refid="scoredCase"/>
+        WHERE s.scoring_id = #{scoringId} AND s.answered AND s.judged_by IS NULL
+        ORDER BY c.external_id
+    </select>
+
+    <sql id="verdictColumns">
+        v.id, v.scoring_id, v.case_id, v.kind, v.position, v.judge_verdict, v.judge_reason, v.overlap, v.verdict,
+        v.reason, v.decided_by
+    </sql>
+
+    <sql id="verdictOrder">
+        array_position(ARRAY['REQUIRED', 'FORBIDDEN'], v.kind), v.position
+    </sql>
+
+    <select id="listVerdicts" resultType="com.thinkxecai.model.entity.EvalVerdictEntity">
+        SELECT <include refid="verdictColumns"/>
+        FROM eval_verdict v
+        WHERE v.scoring_id = #{scoringId}
+        <if test="caseId != null">AND v.case_id = #{caseId}</if>
+        ORDER BY v.case_id, <include refid="verdictOrder"/>
+    </select>
+
+    <!-- The statements judged against word overlap, waiting for the second judge, by external id. -->
+    <select id="listDisputed" resultType="com.thinkxecai.model.entity.EvalVerdictEntity">
+        SELECT <include refid="verdictColumns"/>
+        FROM eval_verdict v
+        JOIN eval_case c ON c.id = v.case_id
+        WHERE v.scoring_id = #{scoringId} AND v.verdict IS NULL AND v.judge_verdict IS NOT NULL
+        ORDER BY c.external_id, <include refid="verdictOrder"/>
+    </select>
+
+    <select id="selectVerdict" resultType="com.thinkxecai.model.entity.EvalVerdictEntity">
+        SELECT <include refid="verdictColumns"/>
+        FROM eval_verdict v
+        WHERE v.scoring_id = #{scoringId} AND v.id = #{id}
+    </select>
+
+    <!-- A judgement of an answer, once: 0 when it is judged already. -->
+    <update id="judge">
+        UPDATE eval_answer_score
+        SET judged_by = #{judgedBy}, claims = #{claims}::jsonb, faithfulness = #{faithfulness}::jsonb,
+            relevancy = #{relevancy}::jsonb
+        WHERE scoring_id = #{scoringId} AND case_id = #{caseId} AND answered AND judged_by IS NULL
+    </update>
+
+    <!-- The judge's verdict on a statement; settled at once unless it waits for the second judge. -->
+    <update id="judgeStatement">
+        UPDATE eval_verdict
+        SET judge_verdict = #{holds}, judge_reason = #{reason},
+            verdict = CASE WHEN #{settled}::boolean THEN #{holds}::boolean END,
+            reason = CASE WHEN #{settled}::boolean THEN #{reason}::text END,
+            decided_by = CASE WHEN #{settled}::boolean THEN #{judge}::text END
+        WHERE id = #{id} AND judge_verdict IS NULL
+    </update>
+
+    <!-- The second judge's verdict on a statement that waits; 0 once it is settled. -->
+    <update id="settle">
+        UPDATE eval_verdict
+        SET verdict = #{holds}, reason = #{reason}, decided_by = #{judge}
+        WHERE id = #{id} AND verdict IS NULL AND judge_verdict IS NOT NULL
+    </update>
+
+</mapper>

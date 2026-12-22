@@ -21,7 +21,9 @@ tool packs give an agent typed, read-only lookups of those records as they were 
 third RAG mode, Agentic, lets the model search, read and look records up itself within a limit per run. An
 Agentic chat keeps the case conditions the user gives, such as the account and environment, and a run can ask
 the user for what is missing. An evaluation run can ask the benchmark's cases of an Agentic agent and report how they
-ended, what they cost and what evidence they found. The decisions are ADR 068–098 in
+ended, what they cost and what evidence they found, and a scoring checks the answers such a run stored and the agent's
+tool use by rule, and lists each answer for a judge outside the application, with a second judge for disputes. The
+decisions are ADR 068–099 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -61,6 +63,8 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
   database gains it empty, keeping its chats.
 - `V19` adds each evaluation run's kind and agent, the run a chat session belongs to, and the per-case figures of
   Agentic runs (`eval_agent_case`, ADR 097). Stored runs become retrieval runs, and stored chats stay chats.
+- `V20` adds answer scorings (`eval_scoring`, `eval_answer_score`, `eval_verdict`, ADR 099); stored runs are kept,
+  unscored.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -288,6 +292,14 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 - The form to start a run offers the two kinds, and for an Agentic run the agents in Agentic mode. An Agentic run's page
   names its agent, model, packs and limits, and adds one table by question type that switches between Outcomes, Cost
   and Evidence. An open case shows its figures above its ranking and records, and links to its trace, a read-only chat.
+- A completed Agentic run's answers can be scored (ADR 099): `POST /api/eval/runs/{id}/scorings` scores each answer
+  in the background by rule, calling no model. Word overlap checks the required statements, and the agent's tool use
+  is scored: required tools used, expected steps completed, wasted calls, and answers resting only on the corpus
+  `THINKXECAI_SUPPORT_CORPUS` names. A scoring can be stopped and resumed, runs alone like a run, and has its report by
+  question type and its results per case. Each answer then waits for a judge outside the application:
+  `GET /api/eval/scorings/{id}/waiting` lists it, and one `POST` gives a verdict on each required and forbidden
+  statement and the answer's claims, for faithfulness and relevancy. A required statement judged against word overlap
+  waits for a second judge, who sees neither verdict and whose verdict is final. No screen shows scorings yet.
 
 ### Chat
 
@@ -393,7 +405,7 @@ ended, what they cost and what evidence they found. The decisions are ADR 068–
 
 ### Quality
 
-- 1663 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1707 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

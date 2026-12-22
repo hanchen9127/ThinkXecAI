@@ -9,6 +9,7 @@ import com.thinkxecai.datatool.DataToolArguments;
 import com.thinkxecai.datatool.DataToolCall;
 import com.thinkxecai.datatool.DataToolResult;
 import com.thinkxecai.db.OwnDatabase;
+import com.thinkxecai.evaluation.scoring.Trajectory;
 import com.thinkxecai.mapper.MapperTestSupport;
 import com.thinkxecai.model.ToolFailureKind;
 import java.time.OffsetDateTime;
@@ -117,6 +118,20 @@ class PaymentPlatformPackTest extends MapperTestSupport {
                 Map.entry("query_webhooks", List.of("get_endpoint", "list_endpoints", "get_event", "get_delivery")),
                 Map.entry("get_runtime_state", List.of("get_request", "list_requests", "get_delivery_timeline",
                         "get_usage", "get_service_status")));
+    }
+
+    /** A case names a lookup as {@code <group>.<operation>}; scoring reads the pack's tools that way (ADR 099 §5). */
+    @Test
+    void everyToolIsAnOperationACaseMayName() {
+        Map<String, String> operations = Trajectory.operations(pack.tools());
+
+        assertThat(operations).hasSize(20);
+        pack.tools().forEach(tool ->
+                assertThat(operations).containsEntry(tool.name(), tool.group() + "." + tool.name()));
+        assertThat(operations).containsEntry("get_account", "query_accounts.get_account")
+                .containsEntry("get_invoice_timeline", "query_payments.get_invoice_timeline")
+                .containsEntry("get_delivery", "query_webhooks.get_delivery")
+                .containsEntry("get_service_status", "get_runtime_state.get_service_status");
     }
 
     @Test

@@ -10,11 +10,13 @@ import com.thinkxecai.mapper.AgentMapper;
 import com.thinkxecai.mapper.EvalCaseMapper;
 import com.thinkxecai.mapper.EvalDatasetMapper;
 import com.thinkxecai.mapper.EvalRunMapper;
+import com.thinkxecai.mapper.EvalScoringMapper;
 import com.thinkxecai.model.dto.AgentDTO;
 import com.thinkxecai.model.entity.EvalCaseEntity;
 import com.thinkxecai.model.entity.EvalDatasetEntity;
 import com.thinkxecai.model.entity.EvalDatasetKbEntity;
 import com.thinkxecai.model.entity.EvalRunEntity;
+import com.thinkxecai.model.entity.EvalScoringEntity;
 import com.thinkxecai.model.request.StartEvalRunRequest;
 import com.thinkxecai.model.vo.EvalRunAgentVO;
 import com.thinkxecai.model.vo.EvalRunFiltersVO;
@@ -41,13 +43,13 @@ import java.util.stream.Collectors;
 
 /**
  * Starts evaluation runs, retrieval-only (ADR 079) or of an Agentic agent (ADR 097), reads them back, and stops them.
- * One run goes at a time in this backend, and never while a benchmark import runs: {@link BackgroundWork} holds the job
- * started here, and any other RUNNING run row was left by a backend that stopped during a run.
+ * One run goes at a time in this backend, and never while a benchmark import or a scoring runs: {@link BackgroundWork}
+ * holds the job started here, and any other RUNNING run or scoring row was left by a backend that stopped during it.
  */
 @Service
 public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
 
-    private static final String INTERRUPTED = "Interrupted: the backend stopped while the run ran.";
+    private static final String INTERRUPTED = EvalScoringFacadeServiceImpl.RUN_INTERRUPTED;
     /** What an Agentic run's results are stored under, and the k values they are scored at (ADR 097). */
     private static final String AGENTIC_STRATEGY = "agentic";
     private static final List<Integer> AGENTIC_K_VALUES = List.of(3, 5, 10);
@@ -63,12 +65,14 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
     private final AgentMapper agentMapper;
     private final AgentConverter agentConverter;
     private final RagModeRegistry modeRegistry;
+    private final EvalScoringMapper scoringMapper;
 
     public EvalRunFacadeServiceImpl(@Qualifier("evalRunExecutor") Executor executor, BackgroundWork work,
                                     EvalRunner runner, RetrievalStrategyRegistry strategyRegistry,
                                     EvalRunMapper runMapper, EvalDatasetMapper datasetMapper,
                                     EvalCaseMapper caseMapper, AgentMapper agentMapper,
-                                    AgentConverter agentConverter, RagModeRegistry modeRegistry) {
+                                    AgentConverter agentConverter, RagModeRegistry modeRegistry,
+                                    EvalScoringMapper scoringMapper) {
         this.executor = executor;
         this.work = work;
         this.runner = runner;
@@ -79,6 +83,7 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         this.agentMapper = agentMapper;
         this.agentConverter = agentConverter;
         this.modeRegistry = modeRegistry;
+        this.scoringMapper = scoringMapper;
     }
 
     @Override
@@ -113,6 +118,9 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
                     }
                     for (EvalRunEntity stale : runMapper.listRunning()) {
                         runMapper.fail(stale.getId(), INTERRUPTED);
+                    }
+                    for (EvalScoringEntity stale : scoringMapper.listRunning()) {
+                        scoringMapper.fail(stale.getId(), EvalScoringFacadeServiceImpl.SCORING_INTERRUPTED);
                     }
                     EvalRunEntity run = EvalRunEntity.builder()
                             .datasetId(dataset.getId()).releaseId(dataset.getReleaseId())

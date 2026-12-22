@@ -316,6 +316,88 @@ class SchemaMigrationTest {
         assertThat(throwawayJdbc.queryForList("SELECT id FROM chat_session", UUID.class)).containsExactly(chat);
     }
 
+    // Migrating a database with runs (answer scoring, ADR 099): the runs are kept, unscored, and can be scored
+    @Test
+    void storedRunsAreKeptUnscoredAndAScoringKeepsItsRowsInCheck() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("19").load().migrate();
+        UUID agent = insertAgent();
+        UUID dataset = throwawayJdbc.queryForObject(
+                "INSERT INTO eval_dataset (name, source) VALUES ('kept', 'MANUAL') RETURNING id", UUID.class);
+        UUID run = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status,
+                                      cases_total, finished_at)
+                VALUES (?, 'AGENTIC', ?, '{}', '["agentic"]', '[3]', '{}', 'COMPLETED', 1, now()) RETURNING id""",
+                UUID.class, dataset, agent);
+        UUID evalCase = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_case (dataset_id, external_id, question, question_type, difficulty, split,
+                                       alignment_status, source)
+                VALUES (?, 'Q-1', 'q', 'MULTI_HOP', 1, 'DEV', 'ALIGNED', 'MANUAL') RETURNING id""", UUID.class, dataset);
+        throwawayJdbc.update("INSERT INTO eval_agent_case (run_id, case_id, outcome, model_calls, tool_calls, "
+                + "tool_result_chars, records_returned, records_relevant) VALUES (?, ?, 'ANSWERED', 1, 0, 0, '[]', '[]')",
+                run, evalCase);
+
+        flyway().migrate();
+
+        assertThat(throwawayJdbc.queryForObject("SELECT status FROM eval_run WHERE id = ?", String.class, run))
+                .isEqualTo("COMPLETED");
+        assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM eval_scoring", Long.class)).isZero();
+
+        String insertScoring = "INSERT INTO eval_scoring (run_id, status, reason, cases_total, finished_at) "
+                + "VALUES (?, ?, ?, 1, %s) RETURNING id";
+        for (Object[] refused : new Object[][] {{"FAILED", null, "now()"}, {"COMPLETED", "why", "now()"},
+                {"RUNNING", null, "now()"}, {"DONE", null, "now()"}}) {
+            assertThatThrownBy(() -> throwawayJdbc.queryForObject(insertScoring.formatted(refused[2]), UUID.class, run,
+                    refused[0], refused[1])).as(refused[0].toString()).isInstanceOf(DataIntegrityViolationException.class);
+        }
+        UUID scoring = throwawayJdbc.queryForObject(insertScoring.formatted("NULL"), UUID.class, run, "RUNNING", null);
+        assertThatThrownBy(() -> throwawayJdbc.queryForObject(insertScoring.formatted("NULL"), UUID.class, run,
+                "RUNNING", null)).as("a second RUNNING").isInstanceOf(DataIntegrityViolationException.class);
+        String insertScore = "INSERT INTO eval_answer_score (scoring_id, case_id, answered, judged_by, claims, "
+                + "faithfulness, tools_used, steps, calls_wasted) "
+                + "VALUES (?, ?, ?, ?, ?::jsonb, ?::jsonb, '{}', '{}', '{}')";
+        Object[][] refusedScores = {
+                {false, "judge", "[]", null},                                  // a judged case without an answer
+                {true, "judge", null, null},                                   // judged without claims
+                {true, null, "[]", null},                                      // claims before a judge
+                {true, null, null, "{\"total\": 1, \"counted\": 1}"}};     // a score before a judge
+        for (Object[] refused : refusedScores) {
+            assertThatThrownBy(() -> throwawayJdbc.update(insertScore, scoring, evalCase, refused[0], refused[1],
+                    refused[2], refused[3])).as(String.valueOf(refused[1]) + refused[2] + refused[3])
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+        throwawayJdbc.update(insertScore, scoring, evalCase, true, null, null, null);
+
+        String insertVerdict = "INSERT INTO eval_verdict (scoring_id, case_id, kind, position, judge_verdict, "
+                + "judge_reason, overlap, verdict, reason, decided_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        Object[][] refusedVerdicts = {
+                {"REQUIRED", 0, true, "r", null, null, null, null},            // a required statement without overlap
+                {"FORBIDDEN", 0, true, "r", false, null, null, null},          // overlap on a forbidden one
+                {"REQUIRED", 0, true, "r", true, true, "r", null},             // a verdict nobody decided
+                {"REQUIRED", 0, true, null, true, null, null, null},           // the judge's verdict without a reason
+                {"REQUIRED", 0, null, null, true, true, "r", "judge"},         // settled before the judge
+                {"FORBIDDEN", 0, true, "r", null, false, null, "judge"},       // settled without a reason
+                {"FAITHFULNESS", 0, null, null, null, null, null, null},       // no longer a kind
+                {"FORBIDDEN", -1, null, null, null, null, null, null}};
+        for (Object[] refused : refusedVerdicts) {
+            assertThatThrownBy(() -> throwawayJdbc.update(insertVerdict, scoring, evalCase, refused[0], refused[1],
+                    refused[2], refused[3], refused[4], refused[5], refused[6], refused[7])).as(refused[0].toString())
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+        throwawayJdbc.update(insertVerdict, scoring, evalCase, "REQUIRED", 0, null, null, true, null, null, null);
+        throwawayJdbc.update(insertVerdict, scoring, evalCase, "REQUIRED", 1, true, "r", false, null, null, null);
+        throwawayJdbc.update(insertVerdict, scoring, evalCase, "FORBIDDEN", 0, false, "r", null, false, "r",
+                "judge");
+        assertThatThrownBy(() -> throwawayJdbc.update(insertVerdict, scoring, evalCase, "REQUIRED", 0, null, null,
+                true, null, null, null)).as("the same statement twice")
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // A scoring goes with its run, and its rows with it.
+        throwawayJdbc.update("DELETE FROM eval_run WHERE id = ?", run);
+        for (String table : List.of("eval_scoring", "eval_answer_score", "eval_verdict")) {
+            assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM " + table, Long.class)).as(table).isZero();
+        }
+    }
+
     // Scenario: Upgrading a database with chats (retrieval-log)
     @Test
     void aDatabaseWithChatsGainsAnEmptyRetrievalLogAndKeepsItsChats() {

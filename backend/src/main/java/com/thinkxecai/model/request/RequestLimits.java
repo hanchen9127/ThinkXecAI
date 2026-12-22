@@ -14,6 +14,8 @@ public final class RequestLimits {
     public static final int TEXT = 20_000;
     /** allowedTools, allowedToolPacks and allowedKbs, counted as sent (before duplicates are dropped). */
     public static final int LIST = 50;
+    /** The claims a judge splits an answer into. */
+    public static final int CLAIMS = 200;
 
     private RequestLimits() {
     }
