@@ -7,8 +7,7 @@ spring:
     hikari:
       maximum-pool-size: 5
       minimum-idle: 1
-# Scoring settings a developer's .env may set: tests pin them so they run the same everywhere.
+# A scoring setting a developer's .env may set: tests pin it so they run the same everywhere.
 thinkxecai:
   evaluation:
-    judge-model: qwen3.8-flash
     support-corpus: ""

@@ -3,14 +3,13 @@
 <mapper namespace="com.thinkxecai.mapper.EvalScoringMapper">
 
     <sql id="columns">
-        id, run_id, judge_model, prompt_version, support_kbs, status, reason, cases_total, cases_done, judge_calls,
-        judge_tokens, started_at, finished_at
+        id, run_id, support_kbs, status, reason, cases_total, cases_done, started_at, finished_at
     </sql>
 
     <!-- JSONB parameters arrive as text and are cast with ::jsonb. -->
     <insert id="insertRunning" useGeneratedKeys="true" keyProperty="id,startedAt" keyColumn="id,started_at">
-        INSERT INTO eval_scoring (run_id, judge_model, prompt_version, support_kbs, status, cases_total)
-        VALUES (#{runId}, #{judgeModel}, #{promptVersion}, #{supportKbs}::jsonb, 'RUNNING', #{casesTotal})
+        INSERT INTO eval_scoring (run_id, support_kbs, status, cases_total)
+        VALUES (#{runId}, #{supportKbs}::jsonb, 'RUNNING', #{casesTotal})
     </insert>
 
     <select id="selectById" resultType="com.thinkxecai.model.entity.EvalScoringEntity">
@@ -39,25 +38,19 @@
     </select>
 
     <insert id="insertAnswerScore">
-        INSERT INTO eval_answer_score (scoring_id, case_id, answered, claims, faithfulness, relevancy, tools_used,
-                                       steps, calls_wasted, only_support_cases)
-        VALUES (#{scoringId}, #{caseId}, #{answered}, #{claims}::jsonb, #{faithfulness}::jsonb, #{relevancy}::jsonb,
-                #{toolsUsed}::jsonb, #{steps}::jsonb, #{callsWasted}::jsonb, #{onlySupportCases})
+        INSERT INTO eval_answer_score (scoring_id, case_id, answered, tools_used, steps, calls_wasted,
+                                       only_support_cases)
+        VALUES (#{scoringId}, #{caseId}, #{answered}, #{toolsUsed}::jsonb, #{steps}::jsonb, #{callsWasted}::jsonb,
+                #{onlySupportCases})
     </insert>
 
     <insert id="insertVerdict">
-        INSERT INTO eval_verdict (scoring_id, case_id, kind, position, judge_verdict, judge_reason, overlap, verdict,
-                                  reason, decided_by)
-        VALUES (#{scoringId}, #{caseId}, #{kind}, #{position}, #{judgeVerdict}, #{judgeReason}, #{overlap},
-                #{verdict}::jsonb, #{reason}, #{decidedBy})
+        INSERT INTO eval_verdict (scoring_id, case_id, kind, position, overlap)
+        VALUES (#{scoringId}, #{caseId}, #{kind}, #{position}, #{overlap})
     </insert>
 
     <update id="countCaseDone">
-        UPDATE eval_scoring
-        SET cases_done = cases_done + 1, judge_calls = judge_calls + #{calls},
-            judge_tokens = CASE WHEN #{tokens}::bigint IS NULL THEN judge_tokens
-                                ELSE coalesce(judge_tokens, 0) + #{tokens}::bigint END
-        WHERE id = #{id} AND status = 'RUNNING'
+        UPDATE eval_scoring SET cases_done = cases_done + 1 WHERE id = #{id} AND status = 'RUNNING'
     </update>
 
     <!-- Only a RUNNING scoring is finished, once: a second finish changes nothing and returns 0. -->
@@ -93,8 +86,8 @@
     </select>
 
     <sql id="scoredCase">
-        SELECT s.scoring_id, s.case_id, s.answered, s.claims, s.faithfulness, s.relevancy, s.tools_used, s.steps,
-               s.calls_wasted, s.only_support_cases, c.external_id, c.question_type
+        SELECT s.scoring_id, s.case_id, s.answered, s.judged_by, s.claims, s.faithfulness, s.relevancy, s.tools_used,
+               s.steps, s.calls_wasted, s.only_support_cases, c.external_id, c.question_type
         FROM eval_answer_score s
         JOIN eval_case c ON c.id = s.case_id
     </sql>
@@ -110,9 +103,20 @@
         WHERE s.scoring_id = #{scoringId} AND s.case_id = #{caseId}
     </select>
 
+    <!-- The answers no judge has judged yet, by external id. -->
+    <select id="listUnjudged" resultType="com.thinkxecai.model.entity.EvalScoredCaseEntity">
+        <include refid="scoredCase"/>
+        WHERE s.scoring_id = #{scoringId} AND s.answered AND s.judged_by IS NULL
+        ORDER BY c.external_id
+    </select>
+
     <sql id="verdictColumns">
         v.id, v.scoring_id, v.case_id, v.kind, v.position, v.judge_verdict, v.judge_reason, v.overlap, v.verdict,
         v.reason, v.decided_by
+    </sql>
+
+    <sql id="verdictOrder">
+        array_position(ARRAY['REQUIRED', 'FORBIDDEN'], v.kind), v.position
     </sql>
 
     <select id="listVerdicts" resultType="com.thinkxecai.model.entity.EvalVerdictEntity">
@@ -120,15 +124,16 @@
         FROM eval_verdict v
         WHERE v.scoring_id = #{scoringId}
         <if test="caseId != null">AND v.case_id = #{caseId}</if>
-        ORDER BY v.case_id, array_position(ARRAY['REQUIRED', 'FORBIDDEN', 'FAITHFULNESS', 'RELEVANCY'], v.kind), v.position
+        ORDER BY v.case_id, <include refid="verdictOrder"/>
     </select>
 
-    <select id="listWaiting" resultType="com.thinkxecai.model.entity.EvalVerdictEntity">
+    <!-- The statements judged against word overlap, waiting for the second judge, by external id. -->
+    <select id="listDisputed" resultType="com.thinkxecai.model.entity.EvalVerdictEntity">
         SELECT <include refid="verdictColumns"/>
         FROM eval_verdict v
         JOIN eval_case c ON c.id = v.case_id
-        WHERE v.scoring_id = #{scoringId} AND v.verdict IS NULL
-        ORDER BY c.external_id, array_position(ARRAY['REQUIRED', 'FORBIDDEN', 'FAITHFULNESS', 'RELEVANCY'], v.kind), v.position
+        WHERE v.scoring_id = #{scoringId} AND v.verdict IS NULL AND v.judge_verdict IS NOT NULL
+        ORDER BY c.external_id, <include refid="verdictOrder"/>
     </select>
 
     <select id="selectVerdict" resultType="com.thinkxecai.model.entity.EvalVerdictEntity">
@@ -137,19 +142,29 @@
         WHERE v.scoring_id = #{scoringId} AND v.id = #{id}
     </select>
 
-    <update id="settle">
-        UPDATE eval_verdict
-        SET verdict = #{verdict}::jsonb, reason = #{reason}, decided_by = #{decidedBy}
-        WHERE id = #{id} AND verdict IS NULL
+    <!-- A judgement of an answer, once: 0 when it is judged already. -->
+    <update id="judge">
+        UPDATE eval_answer_score
+        SET judged_by = #{judgedBy}, claims = #{claims}::jsonb, faithfulness = #{faithfulness}::jsonb,
+            relevancy = #{relevancy}::jsonb
+        WHERE scoring_id = #{scoringId} AND case_id = #{caseId} AND answered AND judged_by IS NULL
     </update>
 
-    <update id="settleScore">
-        UPDATE eval_answer_score
-        <choose>
-            <when test="kind == 'FAITHFULNESS'">SET faithfulness = #{count}::jsonb</when>
-            <otherwise>SET relevancy = #{count}::jsonb</otherwise>
-        </choose>
-        WHERE scoring_id = #{scoringId} AND case_id = #{caseId}
+    <!-- The judge's verdict on a statement; settled at once unless it waits for the second judge. -->
+    <update id="judgeStatement">
+        UPDATE eval_verdict
+        SET judge_verdict = #{holds}, judge_reason = #{reason},
+            verdict = CASE WHEN #{settled}::boolean THEN #{holds}::boolean END,
+            reason = CASE WHEN #{settled}::boolean THEN #{reason}::text END,
+            decided_by = CASE WHEN #{settled}::boolean THEN #{judge}::text END
+        WHERE id = #{id} AND judge_verdict IS NULL
+    </update>
+
+    <!-- The second judge's verdict on a statement that waits; 0 once it is settled. -->
+    <update id="settle">
+        UPDATE eval_verdict
+        SET verdict = #{holds}, reason = #{reason}, decided_by = #{judge}
+        WHERE id = #{id} AND verdict IS NULL AND judge_verdict IS NOT NULL
     </update>
 
 </mapper>

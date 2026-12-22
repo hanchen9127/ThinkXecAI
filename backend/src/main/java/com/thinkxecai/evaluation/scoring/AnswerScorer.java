@@ -35,10 +35,11 @@ import java.util.function.BooleanSupplier;
 
 /**
  * Scores a completed Agentic run's cases (ADR 099), on the run executor's thread, from what the run stored: each case's
- * session and retrieval log. The agent is never asked again. A case that did not fail is scored by rule; one that ended
- * with an answer is judged too, and its required statements are checked by word overlap. Each case is stored with the
- * scoring's count in one transaction, so a scoring that ends early keeps the cases it scored and can go on with the
- * others. A stop ends it before the next case; a judge that does not answer fails it, naming the case.
+ * session and retrieval log. The agent is never asked again and no model is called. A case that did not fail is scored
+ * by rule; one that ended with an answer gets a row for each of its statements, its required ones checked by word
+ * overlap, and waits for a judge outside the application. Each case is stored with the scoring's count in one
+ * transaction, so a scoring that ends early keeps the cases it scored and can go on with the others. A stop ends it
+ * before the next case; a case that cannot be scored fails it, naming the case.
  */
 @Slf4j
 @Component
@@ -47,7 +48,6 @@ public class AnswerScorer {
     private static final Set<String> ANSWERS = Set.of(AgentCaseOutcome.ANSWERED.name(),
             AgentCaseOutcome.TERMINATED.name());
 
-    private final Judge judge;
     private final EvalScoringMapper scoringMapper;
     private final EvalCaseMapper caseMapper;
     private final ChatMessageMapper messageMapper;
@@ -67,11 +67,10 @@ public class AnswerScorer {
                        List<DataTool> dataTools) {
     }
 
-    public AnswerScorer(Judge judge, EvalScoringMapper scoringMapper, EvalCaseMapper caseMapper,
+    public AnswerScorer(EvalScoringMapper scoringMapper, EvalCaseMapper caseMapper,
                         ChatMessageMapper messageMapper, ChatMessageConverter messageConverter,
                         RetrievalLogService retrievalLog, ObjectMapper objectMapper,
                         PlatformTransactionManager transactionManager) {
-        this.judge = judge;
         this.scoringMapper = scoringMapper;
         this.caseMapper = caseMapper;
         this.messageMapper = messageMapper;
@@ -103,7 +102,7 @@ public class AnswerScorer {
     }
 
     /**
-     * What a scored case shows the second judge, read again from what the run stored.
+     * What a scored case shows its judges, read again from what the run stored.
      *
      * @param required    the case's required statements, by position
      * @param forbidden   its forbidden statements, by position
@@ -151,64 +150,36 @@ public class AnswerScorer {
                 .toolsUsed(json(trajectory.tools())).steps(json(trajectory.steps()))
                 .callsWasted(json(trajectory.calls())).onlySupportCases(trajectory.onlySupportCases());
         List<EvalVerdictEntity> verdicts = new ArrayList<>();
-        int calls = 0;
-        Long tokens = null;
         if (answer != null) {
             List<String> required = texts(evalCase.getRequiredAssertions());
-            List<String> forbidden = texts(evalCase.getNegativeAssertions());
-            Judgement judgement = judge.judge(new Judge.Answer(evalCase.getQuestion(), answer, required, forbidden,
-                    toolResults(expected, messages)));
-            calls = judgement.calls();
-            tokens = judgement.tokens() == null ? null : judgement.tokens().longValue();
             for (int i = 0; i < required.size(); i++) {
-                verdicts.add(statement(plan, evalCase, EvalVerdictEntity.Kind.REQUIRED, i, judgement.required().get(i),
+                verdicts.add(statement(plan, evalCase, EvalVerdictEntity.Kind.REQUIRED, i,
                         WordOverlap.supports(answer, required.get(i))));
             }
-            for (int i = 0; i < forbidden.size(); i++) {
-                verdicts.add(statement(plan, evalCase, EvalVerdictEntity.Kind.FORBIDDEN, i,
-                        judgement.forbidden().get(i), null));
+            int forbidden = texts(evalCase.getNegativeAssertions()).size();
+            for (int i = 0; i < forbidden; i++) {
+                verdicts.add(statement(plan, evalCase, EvalVerdictEntity.Kind.FORBIDDEN, i, null));
             }
-            if (judgement.claims() == null) {
-                verdicts.add(waitingScore(plan, evalCase, EvalVerdictEntity.Kind.RELEVANCY));
-            }
-            if (judgement.faithfulnessWaits()) {
-                verdicts.add(waitingScore(plan, evalCase, EvalVerdictEntity.Kind.FAITHFULNESS));
-            }
-            row.claims(judgement.claims() == null ? null : json(judgement.claims()))
-                    .faithfulness(json(judgement.faithfulness()))
-                    .relevancy(json(judgement.relevancy()));
         }
         EvalAnswerScoreEntity score = row.build();
-        int judgeCalls = calls;
-        Long judgeTokens = tokens;
         transaction.executeWithoutResult(status -> {
             scoringMapper.insertAnswerScore(score);
             verdicts.forEach(scoringMapper::insertVerdict);
-            scoringMapper.countCaseDone(plan.scoringId(), judgeCalls, judgeTokens);
+            scoringMapper.countCaseDone(plan.scoringId());
         });
     }
 
     /**
-     * A statement's verdict. The judge's stands unless it gave none, or word overlap disagrees on a required
-     * statement: then it waits for the second judge.
+     * A statement's row before it is judged.
      *
-     * @param overlap word overlap's, for a required statement; null for a forbidden one
+     * @param overlap word overlap's verdict, for a required statement; null for a forbidden one
      */
-    private EvalVerdictEntity statement(Plan plan, EvalCaseEntity evalCase, EvalVerdictEntity.Kind kind, int position,
-                                        Judgement.Verdict verdict, @Nullable Boolean overlap) {
-        boolean settled = !verdict.waits() && (overlap == null || overlap.equals(verdict.holds()));
+    private static EvalVerdictEntity statement(Plan plan, EvalCaseEntity evalCase, EvalVerdictEntity.Kind kind,
+                                               int position, @Nullable Boolean overlap) {
         return EvalVerdictEntity.builder()
                 .scoringId(plan.scoringId()).caseId(evalCase.getId()).kind(kind.name()).position(position)
-                .judgeVerdict(verdict.holds()).judgeReason(verdict.reason()).overlap(overlap)
-                .verdict(settled ? json(Map.of("holds", verdict.holds())) : null)
-                .reason(settled ? verdict.reason() : null)
-                .decidedBy(settled ? judge.model() : null)
+                .overlap(overlap)
                 .build();
-    }
-
-    private static EvalVerdictEntity waitingScore(Plan plan, EvalCaseEntity evalCase, EvalVerdictEntity.Kind kind) {
-        return EvalVerdictEntity.builder()
-                .scoringId(plan.scoringId()).caseId(evalCase.getId()).kind(kind.name()).position(0).build();
     }
 
     /** The run's answer: its last reply with text that is not a question to the user. */

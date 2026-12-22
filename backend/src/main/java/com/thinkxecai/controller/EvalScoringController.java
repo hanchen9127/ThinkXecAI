@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-/** Scorings of completed Agentic runs' answers by a judge model (ADR 099). */
+/** Scorings of completed Agentic runs' answers, by rule and by judges outside the application (ADR 099). */
 @RestController
 @RequestMapping("/api/eval")
 @RequiredArgsConstructor

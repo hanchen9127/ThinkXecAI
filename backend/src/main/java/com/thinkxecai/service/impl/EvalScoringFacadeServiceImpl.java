@@ -2,14 +2,11 @@ package com.thinkxecai.service.impl;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.datatool.DataTool;
 import com.thinkxecai.datatool.DataToolPackRegistry;
 import com.thinkxecai.evaluation.scoring.AnswerScorer;
 import com.thinkxecai.evaluation.scoring.Count;
-import com.thinkxecai.evaluation.scoring.Judge;
-import com.thinkxecai.evaluation.scoring.JudgePrompts;
 import com.thinkxecai.evaluation.scoring.ScoredCases;
 import com.thinkxecai.evaluation.scoring.ScoringReport;
 import com.thinkxecai.exception.BizException;
@@ -51,7 +48,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * Starts, stops and resumes scorings of completed Agentic runs (ADR 099). A scoring is a background job like a run
  * (ADR 079): {@link BackgroundWork} holds it, so no run, other scoring or import starts while it runs. A RUNNING run or
  * scoring row that is not the job held here was left by a backend that stopped, and is failed as interrupted. Reads
- * compute pass, shares and means from the stored verdicts; the second judge settles what waits, once.
+ * compute pass, shares and means from the stored verdicts. Judges outside the application judge each answer once,
+ * and a second judge settles a statement judged against word overlap.
  */
 @Service
 public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
@@ -62,12 +60,13 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
     static final String RUN_INTERRUPTED = "Interrupted: the backend stopped while the run ran.";
     static final String SCORING_INTERRUPTED = "Interrupted: the backend stopped while the scoring ran.";
     private static final String ALREADY_RUNNING = "An answer scoring is already running.";
-    private static final String SETTLED = "The item is already settled; its verdict is final.";
+    private static final String SETTLED = "The statement is already settled; its verdict is final.";
+    private static final String JUDGED = "The answer is already judged; its judgement is final.";
+    private static final String ANSWER = "ANSWER";
 
     private final Executor executor;
     private final BackgroundWork work;
     private final AnswerScorer scorer;
-    private final Judge judge;
     private final EvalScoringMapper scoringMapper;
     private final EvalRunMapper runMapper;
     private final EvalDatasetMapper datasetMapper;
@@ -77,14 +76,13 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
     private final ScoredCases scoredCases;
 
     public EvalScoringFacadeServiceImpl(@Qualifier("evalRunExecutor") Executor executor, BackgroundWork work,
-                                        AnswerScorer scorer, Judge judge, EvalScoringMapper scoringMapper,
+                                        AnswerScorer scorer, EvalScoringMapper scoringMapper,
                                         EvalRunMapper runMapper, EvalDatasetMapper datasetMapper,
                                         DataToolPackRegistry packs, ObjectMapper objectMapper,
                                         @Value("${thinkxecai.evaluation.support-corpus:}") String supportCorpus) {
         this.executor = executor;
         this.work = work;
         this.scorer = scorer;
-        this.judge = judge;
         this.scoringMapper = scoringMapper;
         this.runMapper = runMapper;
         this.datasetMapper = datasetMapper;
@@ -126,29 +124,27 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
     @Override
     public List<EvalWaitingItemVO> listWaiting(UUID scoringId) {
         EvalScoringEntity scoring = find(scoringId);
-        List<EvalVerdictEntity> waiting = scoringMapper.listWaiting(scoringId);
-        if (waiting.isEmpty()) {
+        List<EvalScoredCaseEntity> unjudged = scoringMapper.listUnjudged(scoringId);
+        List<EvalVerdictEntity> disputed = scoringMapper.listDisputed(scoringId);
+        if (unjudged.isEmpty() && disputed.isEmpty()) {
             return List.of();
         }
-        EvalRunEntity run = runMapper.selectById(scoring.getRunId());
-        AnswerScorer.Plan plan = plan(scoringId, run, agent(run), null);
+        AnswerScorer.Plan plan = plan(scoring);
         Map<UUID, AnswerScorer.Shown> shown = new HashMap<>();
         List<EvalWaitingItemVO> items = new ArrayList<>();
-        for (EvalVerdictEntity item : waiting) {
-            AnswerScorer.Shown of = shown.computeIfAbsent(item.getCaseId(), caseId -> scorer.show(plan, caseId));
-            if (of == null || of.answer() == null) {
-                continue; // its case or session was deleted by hand: nothing is left to judge
+        for (EvalScoredCaseEntity scored : unjudged) {
+            AnswerScorer.Shown of = shown.computeIfAbsent(scored.getCaseId(), caseId -> scorer.show(plan, caseId));
+            if (of != null && of.answer() != null) { // else its case or session was deleted: nothing is left to judge
+                items.add(new EvalWaitingItemVO(scored.getCaseId().toString(), ANSWER, of.question(), of.answer(),
+                        of.required(), of.forbidden(), of.toolResults(), null));
             }
-            EvalVerdictEntity.Kind kind = EvalVerdictEntity.Kind.valueOf(item.getKind());
-            String statement = switch (kind) {
-                case REQUIRED -> of.required().get(item.getPosition());
-                case FORBIDDEN -> of.forbidden().get(item.getPosition());
-                case FAITHFULNESS, RELEVANCY -> null;
-            };
-            List<String> claims = statement != null ? null
-                    : claims(scoringMapper.selectScoredCase(scoringId, item.getCaseId()));
-            items.add(new EvalWaitingItemVO(item.getId().toString(), kind.name(), of.question(), of.answer(),
-                    statement, claims, kind == EvalVerdictEntity.Kind.FAITHFULNESS ? of.toolResults() : null));
+        }
+        for (EvalVerdictEntity statement : disputed) {
+            AnswerScorer.Shown of = shown.computeIfAbsent(statement.getCaseId(), caseId -> scorer.show(plan, caseId));
+            if (of != null && of.answer() != null) {
+                items.add(new EvalWaitingItemVO(statement.getId().toString(), statement.getKind(), of.question(),
+                        of.answer(), null, null, null, of.required().get(statement.getPosition())));
+            }
         }
         return items;
     }
@@ -156,65 +152,133 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
     @Override
     @Transactional
     public EvalScoredCaseVO settle(UUID scoringId, UUID itemId, SettleVerdictRequest request) {
-        find(scoringId);
-        EvalVerdictEntity item = scoringMapper.selectVerdict(scoringId, itemId);
-        if (item == null) {
-            throw new BizException(404, "Waiting item not found: " + itemId);
-        }
-        if (item.getVerdict() != null) {
-            throw new BizException(409, SETTLED);
-        }
-        EvalVerdictEntity.Kind kind = EvalVerdictEntity.Kind.valueOf(item.getKind());
-        boolean statement = kind == EvalVerdictEntity.Kind.REQUIRED || kind == EvalVerdictEntity.Kind.FORBIDDEN;
-        String verdict;
-        if (statement) {
-            if (request.getHolds() == null || request.getCounted() != null || request.getTotal() != null) {
-                throw new BizException(400, "A statement's verdict is holds, true or false, without counted or "
-                        + "total.");
-            }
-            verdict = json(Map.of("holds", request.getHolds()));
+        EvalScoringEntity scoring = find(scoringId);
+        String judgeName = text(request.getJudge(), "judge");
+        EvalVerdictEntity statement = scoringMapper.selectVerdict(scoringId, itemId);
+        UUID caseId;
+        if (statement != null) {
+            caseId = statement.getCaseId();
+            settleDisputed(scoringId, statement, request, judgeName);
         } else {
-            verdict = json(count(request, scoringMapper.selectScoredCase(scoringId, item.getCaseId())));
+            caseId = itemId;
+            judge(scoring, itemId, request, judgeName);
         }
-        if (scoringMapper.settle(itemId, verdict, request.getReason().strip(), request.getJudge().strip()) == 0) {
+        return scoredCases.vo(scoringMapper.selectScoredCase(scoringId, caseId),
+                scoringMapper.listVerdicts(scoringId, caseId));
+    }
+
+    /** The second judge's verdict on a statement judged against word overlap. */
+    private void settleDisputed(UUID scoringId, EvalVerdictEntity statement, SettleVerdictRequest request,
+                                String judgeName) {
+        if (statement.getJudgeVerdict() == null) {
+            throw new BizException(404, "Waiting item not found: " + statement.getId());
+        }
+        if (statement.getVerdict() != null) {
             throw new BizException(409, SETTLED);
         }
-        if (!statement) {
-            scoringMapper.settleScore(scoringId, item.getCaseId(), kind.name(), verdict);
+        if (request.getHolds() == null || request.getRequired() != null || request.getForbidden() != null
+                || request.getClaims() != null) {
+            throw new BizException(400, "A second verdict is holds and reason, without required, forbidden or "
+                    + "claims.");
         }
-        return scoredCases.vo(scoringMapper.selectScoredCase(scoringId, item.getCaseId()),
-                scoringMapper.listVerdicts(scoringId, item.getCaseId()));
+        String reason = text(request.getReason(), "reason");
+        EvalScoredCaseEntity scored = scoringMapper.selectScoredCase(scoringId, statement.getCaseId());
+        if (judgeName.equals(scored.getJudgedBy())) {
+            throw new BizException(400, "The second verdict must come from another judge than " + judgeName + ".");
+        }
+        if (scoringMapper.settle(statement.getId(), request.getHolds(), reason, judgeName) == 0) {
+            throw new BizException(409, SETTLED);
+        }
     }
 
-    /** A score's verdict: of all the answer's claims, as many as the judge gave when it gave them. */
-    private Count count(SettleVerdictRequest request, EvalScoredCaseEntity scored) {
-        if (request.getHolds() != null || request.getCounted() == null || request.getTotal() == null) {
-            throw new BizException(400, "A score's verdict is counted and total, without holds.");
+    /**
+     * The judge's judgement of an answer: a verdict on each statement, settled at once unless a required one disagrees
+     * with word overlap, and the claims with their two counts.
+     */
+    private void judge(EvalScoringEntity scoring, UUID caseId, SettleVerdictRequest request, String judgeName) {
+        EvalScoredCaseEntity scored = scoringMapper.selectScoredCase(scoring.getId(), caseId);
+        if (scored == null || !scored.getAnswered()) {
+            throw new BizException(404, "Waiting item not found: " + caseId);
         }
-        Count count;
-        try {
-            count = new Count(request.getCounted(), request.getTotal());
-        } catch (IllegalArgumentException e) {
-            throw new BizException(400, "counted must be from 0 to total; " + e.getMessage() + " is not.");
+        if (scored.getJudgedBy() != null) {
+            throw new BizException(409, JUDGED);
         }
-        List<String> claims = claims(scored);
-        if (claims != null && claims.size() != count.total()) {
-            throw new BizException(400, "The answer has " + claims.size() + " claims; total must be "
-                    + claims.size() + ".");
+        if (request.getHolds() != null || request.getReason() != null || request.getRequired() == null
+                || request.getForbidden() == null || request.getClaims() == null) {
+            throw new BizException(400, "A judgement of an answer is required, forbidden and claims, without holds or "
+                    + "reason.");
         }
-        return count;
+        List<EvalVerdictEntity> statements = scoringMapper.listVerdicts(scoring.getId(), caseId);
+        List<EvalVerdictEntity> required = ofKind(statements, EvalVerdictEntity.Kind.REQUIRED);
+        List<EvalVerdictEntity> forbidden = ofKind(statements, EvalVerdictEntity.Kind.FORBIDDEN);
+        requireOnePerStatement("required", request.getRequired(), required.size());
+        requireOnePerStatement("forbidden", request.getForbidden(), forbidden.size());
+        List<SettleVerdictRequest.Claim> claims = request.getClaims();
+        for (SettleVerdictRequest.Claim claim : claims) {
+            if (claim == null || claim.getRelevant() == null || claim.getSupported() == null) {
+                throw new BizException(400, "Each claim has text, relevant and supported.");
+            }
+            text(claim.getText(), "a claim's text");
+        }
+        AnswerScorer.Shown shown = scorer.show(plan(scoring), caseId);
+        if (shown == null) {
+            throw new BizException(404, "Waiting item not found: " + caseId);
+        }
+        if (shown.toolResults().isEmpty() && claims.stream().anyMatch(SettleVerdictRequest.Claim::getSupported)) {
+            throw new BizException(400, "The session returned no tool result, so no claim is supported.");
+        }
+        List<Map<String, Object>> stored = new ArrayList<>();
+        for (SettleVerdictRequest.Claim claim : claims) {
+            stored.add(Map.of("text", claim.getText().strip(), "relevant", claim.getRelevant(),
+                    "supported", claim.getSupported()));
+        }
+        Count faithfulness = claims.isEmpty() ? null
+                : new Count((int) claims.stream().filter(SettleVerdictRequest.Claim::getSupported).count(),
+                        claims.size());
+        Count relevancy = claims.isEmpty() ? null
+                : new Count((int) claims.stream().filter(SettleVerdictRequest.Claim::getRelevant).count(),
+                        claims.size());
+        if (scoringMapper.judge(scoring.getId(), caseId, judgeName, json(stored), json(faithfulness),
+                json(relevancy)) == 0) {
+            throw new BizException(409, JUDGED);
+        }
+        judgeStatements(required, request.getRequired(), judgeName);
+        judgeStatements(forbidden, request.getForbidden(), judgeName);
     }
 
-    /** The texts of a case's stored claims; null when the judge gave none usable. */
-    @Nullable
-    private List<String> claims(EvalScoredCaseEntity scored) {
-        if (scored.getClaims() == null) {
-            return null;
+    private void judgeStatements(List<EvalVerdictEntity> statements, List<SettleVerdictRequest.Verdict> verdicts,
+                                 String judgeName) {
+        for (EvalVerdictEntity statement : statements) {
+            SettleVerdictRequest.Verdict verdict = verdicts.get(statement.getPosition());
+            boolean settled = statement.getOverlap() == null || statement.getOverlap().equals(verdict.getHolds());
+            scoringMapper.judgeStatement(statement.getId(), verdict.getHolds(), verdict.getReason().strip(), settled,
+                    judgeName);
         }
-        List<String> texts = new ArrayList<>();
-        read(scored.getClaims(), new TypeReference<JsonNode>() { }).forEach(claim -> texts.add(claim.path("text")
-                .asText()));
-        return texts;
+    }
+
+    private static void requireOnePerStatement(String kind, List<SettleVerdictRequest.Verdict> verdicts, int count) {
+        if (verdicts.size() != count) {
+            throw new BizException(400, "The case has " + count + " " + kind + " statements; give one verdict for "
+                    + "each, by position.");
+        }
+        for (SettleVerdictRequest.Verdict verdict : verdicts) {
+            if (verdict == null || verdict.getHolds() == null) {
+                throw new BizException(400, "Each " + kind + " verdict has holds and a reason.");
+            }
+            text(verdict.getReason(), "each " + kind + " verdict's reason");
+        }
+    }
+
+    private static List<EvalVerdictEntity> ofKind(List<EvalVerdictEntity> statements, EvalVerdictEntity.Kind kind) {
+        return statements.stream().filter(statement -> statement.getKind().equals(kind.name())).toList();
+    }
+
+    /** {@code value} stripped; 400 naming {@code what} when it is missing or blank. */
+    private static String text(@Nullable String value, String what) {
+        if (value == null || value.isBlank()) {
+            throw new BizException(400, "The verdict needs " + what + ".");
+        }
+        return value.strip();
     }
 
     private Map<UUID, List<EvalVerdictEntity>> verdictsByCase(UUID scoringId) {
@@ -247,16 +311,12 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
             throw new BizException(409, "Only a completed run can be scored; this run is " + run.getStatus() + ".");
         }
         EvalRunAgentVO agent = agent(run);
-        if (judge.model().equals(agent.model())) {
-            throw new BizException(409, "The run's agent used " + agent.model() + ", the judge's model: a model does "
-                    + "not judge its own answers. Set thinkxecai.evaluation.judge-model to another chat model.");
-        }
         Set<UUID> supportKbs = supportKbs(run);
         AtomicReference<AnswerScorer.Plan> chosen = new AtomicReference<>();
         UUID scoringId = work.start(BackgroundWork.Kind.SCORING, ALREADY_RUNNING, this::stillRunning, () -> {
             failInterrupted();
             EvalScoringEntity scoring = EvalScoringEntity.builder()
-                    .runId(runId).judgeModel(judge.model()).promptVersion(JudgePrompts.VERSION)
+                    .runId(runId)
                     .supportKbs(supportKbs == null ? null : json(supportKbs))
                     .casesTotal(scoringMapper.countCasesToScore(runId))
                     .build();
@@ -321,14 +381,6 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
         if (EvalScoringVO.Status.RUNNING.name().equals(status)) {
             throw new BizException(409, ALREADY_RUNNING);
         }
-        if (!judge.model().equals(scoring.getJudgeModel())) {
-            throw new BizException(409, "The scoring was judged by " + scoring.getJudgeModel() + ", and the judge is "
-                    + "now " + judge.model() + "; start a new scoring instead.");
-        }
-        if (JudgePrompts.VERSION != scoring.getPromptVersion()) {
-            throw new BizException(409, "The scoring used the judge's prompts of version " + scoring.getPromptVersion()
-                    + ", and they are now of version " + JudgePrompts.VERSION + "; start a new scoring instead.");
-        }
     }
 
     /** The RUNNING rows of runs and scorings that no backend runs any more: nothing is held here when this is asked. */
@@ -339,6 +391,12 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
         for (EvalScoringEntity stale : scoringMapper.listRunning()) {
             scoringMapper.fail(stale.getId(), SCORING_INTERRUPTED);
         }
+    }
+
+    /** What a scoring's judges are shown reads: its run's knowledge bases and data tools. */
+    private AnswerScorer.Plan plan(EvalScoringEntity scoring) {
+        EvalRunEntity run = runMapper.selectById(scoring.getRunId());
+        return plan(scoring.getId(), run, agent(run), null);
     }
 
     private AnswerScorer.Plan plan(UUID scoringId, EvalRunEntity run, EvalRunAgentVO agent,
@@ -396,21 +454,22 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
         return EvalScoringVO.builder()
                 .id(scoring.getId().toString())
                 .runId(scoring.getRunId().toString())
-                .judgeModel(scoring.getJudgeModel())
-                .promptVersion(scoring.getPromptVersion())
                 .supportCorpusSet(scoring.getSupportKbs() != null)
                 .status(EvalScoringVO.Status.valueOf(scoring.getStatus()))
                 .reason(scoring.getReason())
                 .casesTotal(scoring.getCasesTotal())
                 .casesDone(scoring.getCasesDone())
-                .judgeCalls(scoring.getJudgeCalls())
-                .judgeTokens(scoring.getJudgeTokens())
                 .startedAt(scoring.getStartedAt())
                 .finishedAt(scoring.getFinishedAt())
                 .build();
     }
 
-    private String json(Object value) {
+    /** {@code value} as JSON text; null stays null, so a column is left empty rather than holding JSON null. */
+    @Nullable
+    private String json(@Nullable Object value) {
+        if (value == null) {
+            return null;
+        }
         try {
             return objectMapper.writeValueAsString(value);
         } catch (JsonProcessingException e) {

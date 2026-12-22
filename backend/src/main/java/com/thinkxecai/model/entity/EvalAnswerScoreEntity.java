@@ -21,6 +21,7 @@ public class EvalAnswerScoreEntity {
     private UUID scoringId;
     private UUID caseId;
     private Boolean answered;
+    private String judgedBy;
     private String claims;
     private String faithfulness;
     private String relevancy;

@@ -3,7 +3,6 @@ package com.thinkxecai.service.impl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.datatool.DataToolPackRegistry;
 import com.thinkxecai.evaluation.scoring.AnswerScorer;
-import com.thinkxecai.evaluation.scoring.Judge;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.EvalDatasetMapper;
 import com.thinkxecai.mapper.EvalRunMapper;
@@ -39,11 +38,9 @@ class EvalScoringStartTest {
     private final EvalRunMapper runMapper = mock(EvalRunMapper.class);
     private final EvalDatasetMapper datasetMapper = mock(EvalDatasetMapper.class);
     private final AnswerScorer scorer = mock(AnswerScorer.class);
-    private final Judge judge = mock(Judge.class);
 
     @BeforeEach
     void aCompletedAgenticRun() {
-        when(judge.model()).thenReturn("qwen3.8-flash");
         when(runMapper.selectById(RUN)).thenReturn(EvalRunEntity.builder().id(RUN).datasetId(DATASET)
                 .kind("AGENTIC").status("COMPLETED").agent("{\"id\": \"a\", \"name\": \"a\", \"model\": "
                         + "\"deepseek-chat\", \"toolPacks\": [], \"maxModelCalls\": 12, \"maxToolCalls\": 30}")
@@ -55,7 +52,7 @@ class EvalScoringStartTest {
             EvalScoringEntity row = call.getArgument(0);
             row.setId(UUID.randomUUID());
             when(scoringMapper.selectById(row.getId())).thenReturn(row.toBuilder().status("RUNNING").casesDone(0)
-                    .judgeCalls(0).build());
+                    .build());
             return 1;
         }).when(scoringMapper).insertRunning(any());
     }
@@ -92,7 +89,7 @@ class EvalScoringStartTest {
     }
 
     private EvalScoringFacadeServiceImpl service(String supportCorpus) {
-        return new EvalScoringFacadeServiceImpl(Runnable::run, new BackgroundWork(), scorer, judge, scoringMapper,
+        return new EvalScoringFacadeServiceImpl(Runnable::run, new BackgroundWork(), scorer, scoringMapper,
                 runMapper, datasetMapper, mock(DataToolPackRegistry.class), new ObjectMapper(), supportCorpus);
     }
 

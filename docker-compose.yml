@@ -97,9 +97,8 @@ services:
       THINKXECAI_DATASET_PATH: ${THINKXECAI_DATASET_PATH:+/dataset}
       # How long each plan keeps its runtime logs, for the data tools (ADR 094); empty makes runtime lookups fail.
       THINKXECAI_DATA_TOOLS_RETENTION: ${THINKXECAI_DATA_TOOLS_RETENTION:-}
-      # Scoring stored answers (ADR 099): the judge's model, and the corpus whose sections are support cases (empty
-      # leaves the support-case flag unmeasured).
-      THINKXECAI_JUDGE_MODEL: ${THINKXECAI_JUDGE_MODEL:-qwen3.8-flash}
+      # Scoring stored answers (ADR 099): the corpus whose sections are support cases (empty leaves the support-case
+      # flag unmeasured).
       THINKXECAI_SUPPORT_CORPUS: ${THINKXECAI_SUPPORT_CORPUS:-}
       # What is embedded for each section (ADR 081, 082); changing it needs a restart, not a rebuild.
       THINKXECAI_EMBEDDING_INPUT: ${THINKXECAI_EMBEDDING_INPUT:-path-content}

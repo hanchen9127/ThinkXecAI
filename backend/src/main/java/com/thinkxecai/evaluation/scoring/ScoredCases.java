@@ -1,7 +1,6 @@
 package com.thinkxecai.evaluation.scoring;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.entity.EvalScoredCaseEntity;
@@ -34,7 +33,8 @@ public class ScoredCases {
                 holds(verdicts, EvalVerdictEntity.Kind.REQUIRED), holds(verdicts, EvalVerdictEntity.Kind.FORBIDDEN),
                 count(row.getFaithfulness()), count(row.getRelevancy()), count(row.getToolsUsed()),
                 read(row.getSteps(), Trajectory.Steps.class), count(row.getCallsWasted()), row.getOnlySupportCases(),
-                verdicts.stream().anyMatch(verdict -> verdict.getVerdict() == null));
+                row.getAnswered() && (row.getJudgedBy() == null
+                        || verdicts.stream().anyMatch(verdict -> verdict.getVerdict() == null)));
     }
 
     /** The case as the API gives it; {@code verdicts} are the case's own. */
@@ -49,8 +49,8 @@ public class ScoredCases {
         }
         return new EvalScoredCaseVO(row.getCaseId().toString(), row.getExternalId(),
                 QuestionType.valueOf(row.getQuestionType()), scored.answered(), scored.passes(), scored.waits(),
-                statements, share(scored.faithfulness()), share(scored.relevancy()), share(scored.tools()),
-                share(scored.stepsCount()), share(scored.calls()), scored.onlySupportCases());
+                row.getJudgedBy(), statements, share(scored.faithfulness()), share(scored.relevancy()),
+                share(scored.tools()), share(scored.stepsCount()), share(scored.calls()), scored.onlySupportCases());
     }
 
     /** {@code value} to 4 decimals, as every share and mean of a scoring is given. */
@@ -80,17 +80,10 @@ public class ScoredCases {
         return verdicts.stream().filter(verdict -> verdict.getKind().equals(kind.name())).toList();
     }
 
-    /** A statement's settled verdict; null while it waits. */
+    /** A statement's settled verdict; null until judged, or while it waits. */
     @Nullable
-    private Boolean holds(EvalVerdictEntity verdict) {
-        if (verdict.getVerdict() == null) {
-            return null;
-        }
-        JsonNode holds = read(verdict.getVerdict(), JsonNode.class).path("holds");
-        if (!holds.isBoolean()) {
-            throw new IllegalStateException("A stored statement verdict has no holds");
-        }
-        return holds.booleanValue();
+    private static Boolean holds(EvalVerdictEntity verdict) {
+        return verdict.getVerdict();
     }
 
     @Nullable

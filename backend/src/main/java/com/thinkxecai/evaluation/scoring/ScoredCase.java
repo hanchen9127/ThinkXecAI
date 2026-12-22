@@ -12,9 +12,9 @@ import java.util.Objects;
  * @param answered     whether the run ended with an answer; one without is not judged
  * @param required     by position: whether the answer supports each required statement; null while one waits
  * @param forbidden    by position: whether the answer makes each forbidden statement; null while one waits
- * @param faithfulness supported of all claims; null without an answer or claims, or while it waits
- * @param relevancy    relevant of all claims; null without an answer or claims, or while it waits
- * @param waits        whether any of its verdicts or scores still waits for the second judge
+ * @param faithfulness supported of all claims; null until judged, or without claims
+ * @param relevancy    relevant of all claims; null until judged, or without claims
+ * @param waits        whether it waits for its judge, or a statement of it for the second judge
  */
 public record ScoredCase(String externalId, String questionType, boolean answered, List<Boolean> required,
                          List<Boolean> forbidden, @Nullable Count faithfulness, @Nullable Count relevancy,
@@ -27,10 +27,20 @@ public record ScoredCase(String externalId, String questionType, boolean answere
         forbidden = forbidden.stream().toList();
     }
 
-    /** Whether it passes; null without an answer, and while a verdict waits and none has failed it. */
+    /**
+     * Whether it passes: every required statement is supported and no forbidden one made. One that is not supported,
+     * or one made, fails it at once; otherwise it is undecided, as null, while it waits: until its answer is judged,
+     * and while a statement waits for the second judge. Null without an answer.
+     */
     @Nullable
     public Boolean passes() {
-        return answered ? Judgement.passes(required, forbidden) : null;
+        if (!answered) {
+            return null;
+        }
+        if (required.stream().anyMatch(Boolean.FALSE::equals) || forbidden.stream().anyMatch(Boolean.TRUE::equals)) {
+            return false;
+        }
+        return waits ? null : true;
     }
 
     /** Whether it has an answer whose pass still waits. */

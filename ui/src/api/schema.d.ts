@@ -1046,6 +1046,11 @@ export interface components {
             kbName: string | null;
             title: string | null;
         };
+        Claim: {
+            relevant: boolean;
+            supported: boolean;
+            text: string;
+        };
         ConditionChangeVO: {
             /** @enum {string} */
             action: "SET" | "CLEAR";
@@ -1246,6 +1251,7 @@ export interface components {
             caseId: string;
             externalId: string;
             faithfulness: components["schemas"]["ShareVO"] | null;
+            judgedBy: string | null;
             onlySupportCases: boolean | null;
             passes: boolean | null;
             /** @enum {string} */
@@ -1269,13 +1275,6 @@ export interface components {
             /** Format: date-time */
             finishedAt: string | null;
             id: string;
-            /** Format: int32 */
-            judgeCalls: number;
-            judgeModel: string;
-            /** Format: int64 */
-            judgeTokens: number | null;
-            /** Format: int32 */
-            promptVersion: number;
             reason: string | null;
             runId: string;
             /** Format: date-time */
@@ -1286,10 +1285,11 @@ export interface components {
         };
         EvalWaitingItemVO: {
             answer: string;
-            claims: string[] | null;
+            forbidden: string[] | null;
             id: string;
             kind: string;
             question: string;
+            required: string[] | null;
             statement: string | null;
             toolResults: string[] | null;
         };
@@ -1474,13 +1474,12 @@ export interface components {
             recall?: number;
         };
         SettleVerdictRequest: {
-            /** Format: int32 */
-            counted?: number;
+            claims?: components["schemas"]["Claim"][];
+            forbidden?: components["schemas"]["Verdict"][];
             holds?: boolean;
             judge: string;
-            reason: string;
-            /** Format: int32 */
-            total?: number;
+            reason?: string;
+            required?: components["schemas"]["Verdict"][];
         };
         ShareVO: {
             /** Format: int32 */
@@ -1586,6 +1585,10 @@ export interface components {
             file: string;
             /** Format: uuid */
             kbId: string;
+        };
+        Verdict: {
+            holds: boolean;
+            reason: string;
         };
     };
     responses: never;

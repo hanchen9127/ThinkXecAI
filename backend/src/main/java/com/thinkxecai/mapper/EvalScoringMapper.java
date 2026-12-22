@@ -35,11 +35,8 @@ public interface EvalScoringMapper {
 
     int insertVerdict(EvalVerdictEntity entity);
 
-    /**
-     * Counts one more scored case of a RUNNING scoring with the judge calls and tokens it took; tokens null when none
-     * was reported. 0 when it is not running.
-     */
-    int countCaseDone(@Param("id") UUID id, @Param("calls") int calls, @Param("tokens") Long tokens);
+    /** Counts one more scored case of a RUNNING scoring; 0 when it is not running. */
+    int countCaseDone(@Param("id") UUID id);
 
     /** Marks a RUNNING scoring COMPLETED; 0 when it is not running. */
     int complete(@Param("id") UUID id);
@@ -67,17 +64,25 @@ public interface EvalScoringMapper {
     /** A scoring's verdicts, or one case's when {@code caseId} is given, by kind and position. */
     List<EvalVerdictEntity> listVerdicts(@Param("scoringId") UUID scoringId, @Param("caseId") UUID caseId);
 
-    /** What waits in a scoring, by case external id, then kind and position. */
-    List<EvalVerdictEntity> listWaiting(@Param("scoringId") UUID scoringId);
+    /** The answered cases no judge has judged yet, by external id. */
+    List<EvalScoredCaseEntity> listUnjudged(@Param("scoringId") UUID scoringId);
+
+    /** The statements waiting for the second judge, by case external id, then kind and position. */
+    List<EvalVerdictEntity> listDisputed(@Param("scoringId") UUID scoringId);
 
     EvalVerdictEntity selectVerdict(@Param("scoringId") UUID scoringId, @Param("id") UUID id);
 
-    /** Stores the second judge's verdict on an item that still waits; 0 once it is settled. */
-    int settle(@Param("id") UUID id, @Param("verdict") String verdict, @Param("reason") String reason,
-               @Param("decidedBy") String decidedBy);
+    /** Stores a judgement of an answered case, once: 0 when it is judged already. Counts and claims are raw JSON. */
+    int judge(@Param("scoringId") UUID scoringId, @Param("caseId") UUID caseId, @Param("judgedBy") String judgedBy,
+              @Param("claims") String claims, @Param("faithfulness") String faithfulness,
+              @Param("relevancy") String relevancy);
 
-    /** Stores a settled faithfulness ({@code FAITHFULNESS}) or relevancy count on the case's score. */
-    int settleScore(@Param("scoringId") UUID scoringId, @Param("caseId") UUID caseId, @Param("kind") String kind,
-                    @Param("count") String count);
+    /** Stores the judge's verdict on a statement, and settles it unless {@code settled} is false. */
+    int judgeStatement(@Param("id") UUID id, @Param("holds") boolean holds, @Param("reason") String reason,
+                       @Param("settled") boolean settled, @Param("judge") String judge);
+
+    /** Stores the second judge's verdict on a statement that waits; 0 once it is settled. */
+    int settle(@Param("id") UUID id, @Param("holds") boolean holds, @Param("reason") String reason,
+               @Param("judge") String judge);
 
 }

@@ -292,15 +292,14 @@ decisions are ADR 068–099 in
 - The form to start a run offers the two kinds, and for an Agentic run the agents in Agentic mode. An Agentic run's page
   names its agent, model, packs and limits, and adds one table by question type that switches between Outcomes, Cost
   and Evidence. An open case shows its figures above its ranking and records, and links to its trace, a read-only chat.
-- A completed Agentic run's answers can be scored (ADR 099): `POST /api/eval/runs/{id}/scorings` judges each answer
-  in the background with the model `THINKXECAI_JUDGE_MODEL` names (`qwen3.8-flash` by default, never the run's own):
-  whether it supports each required statement and makes each forbidden one, and its faithfulness and relevancy over
-  its claims. Word overlap checks the required statements too. The agent's tool use is scored by rule: required tools
-  used, expected steps completed, wasted calls, and answers resting only on the corpus `THINKXECAI_SUPPORT_CORPUS`
-  names. A scoring can be stopped and resumed, runs alone like a run, and has its report by question type and its
-  results per case. What the judge could not decide, or decided against word overlap, waits for a second judge
-  outside the application: `GET /api/eval/scorings/{id}/waiting` lists it without the earlier verdicts, and a `POST`
-  stores the final verdict. No screen shows scorings yet.
+- A completed Agentic run's answers can be scored (ADR 099): `POST /api/eval/runs/{id}/scorings` scores each answer
+  in the background by rule, calling no model. Word overlap checks the required statements, and the agent's tool use
+  is scored: required tools used, expected steps completed, wasted calls, and answers resting only on the corpus
+  `THINKXECAI_SUPPORT_CORPUS` names. A scoring can be stopped and resumed, runs alone like a run, and has its report by
+  question type and its results per case. Each answer then waits for a judge outside the application:
+  `GET /api/eval/scorings/{id}/waiting` lists it, and one `POST` gives a verdict on each required and forbidden
+  statement and the answer's claims, for faithfulness and relevancy. A required statement judged against word overlap
+  waits for a second judge, who sees neither verdict and whose verdict is final. No screen shows scorings yet.
 
 ### Chat
 
