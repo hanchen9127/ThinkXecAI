@@ -20,8 +20,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * How a case's run went, by rule from its stored trace (ADR 099 §5); no model is asked. Each is a count, and its share
- * is read from it.
+ * How a case's run went, by rule from its stored trace (ADR 099 §5); no model is asked. Each is a {@link Count}, and its
+ * share is read from it.
  *
  * @param tools            the case's required tools, and how many of them were used
  * @param steps            the case's expected steps, and how many were completed; null while the conclusion waits for
@@ -34,21 +34,6 @@ public record Trajectory(Count tools, @Nullable Count steps, Count calls, boolea
 
     private static final Set<String> KNOWLEDGE_TOOLS = Set.of(KnowledgeTools.SEARCH, KnowledgeTools.NEIGHBOURS,
             KnowledgeTools.DOCUMENT, KnowledgeTools.DOCUMENTS);
-
-    /**
-     * Some of a whole.
-     *
-     * @param counted the part: used, completed or wasted
-     */
-    public record Count(int counted, int total) {
-
-        /** The part's share of the whole; null over nothing. */
-        @Nullable
-        public Double share() {
-            return total == 0 ? null : (double) counted / total;
-        }
-
-    }
 
     /**
      * What a case expects, and what its dataset's tools are called.

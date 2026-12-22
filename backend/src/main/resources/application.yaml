@@ -148,6 +148,10 @@ thinkxecai:
   # THINKXECAI_DATASET_PATH. Private but not secret: never committed with a value.
   benchmark:
     dataset-path: ${THINKXECAI_DATASET_PATH:}
+  # The model that judges stored answers (ADR 099): one of the chat models, never the one a scored run's agent used.
+  # Another name stops startup.
+  evaluation:
+    judge-model: ${THINKXECAI_JUDGE_MODEL:qwen3.8-flash}
   # The data tools (ADR 094 §4): how long each plan keeps its runtime logs, as plan=<days>d pairs such as
   # basic=7d,pro=30d. Empty makes every runtime lookup fail, naming THINKXECAI_DATA_TOOLS_RETENTION; a malformed value
   # stops startup. Private but not secret: never committed with a value.

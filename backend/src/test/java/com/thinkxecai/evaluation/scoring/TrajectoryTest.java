@@ -46,7 +46,7 @@ class TrajectoryTest {
 
         Trajectory trajectory = Trajectory.of(expected, List.of(), log, true, true);
 
-        assertThat(trajectory.tools()).isEqualTo(new Trajectory.Count(2, 3));
+        assertThat(trajectory.tools()).isEqualTo(new Count(2, 3));
         assertThat(trajectory.tools().share()).isCloseTo(0.667, within(0.001));
     }
 
@@ -58,7 +58,7 @@ class TrajectoryTest {
                 records(id(), "get_event"), records(id(), "not_a_pack_tool"));
 
         assertThat(Trajectory.of(expected, List.of(), log, true, true).tools())
-                .isEqualTo(new Trajectory.Count(0, 2));
+                .isEqualTo(new Count(0, 2));
     }
 
     @Test
@@ -81,15 +81,15 @@ class TrajectoryTest {
                 records(id(), "get_endpoint"));
 
         Trajectory concluded = Trajectory.of(expected, List.of(), log, true, true);
-        assertThat(concluded.steps()).isEqualTo(new Trajectory.Count(2, 3));
+        assertThat(concluded.steps()).isEqualTo(new Count(2, 3));
         assertThat(concluded.steps().share()).isCloseTo(0.667, within(0.001));
 
         assertThat(Trajectory.of(expected, List.of(), log, true, false).steps())
-                .isEqualTo(new Trajectory.Count(1, 3));
+                .isEqualTo(new Count(1, 3));
         List<RetrievalLogEntry> all = new ArrayList<>(log);
         all.add(records(id(), "get_event"));
         assertThat(Trajectory.of(expected, List.of(), all, true, true).steps())
-                .isEqualTo(new Trajectory.Count(3, 3));
+                .isEqualTo(new Count(3, 3));
     }
 
     @Test
@@ -102,7 +102,7 @@ class TrajectoryTest {
         assertThat(Trajectory.of(expected(List.of("search_guides"), withConclusion), List.of(), log, true, null)
                 .steps()).isNull();
         assertThat(Trajectory.of(expected(List.of("search_guides"), searchesOnly), List.of(), log, true, null)
-                .steps()).isEqualTo(new Trajectory.Count(1, 1));
+                .steps()).isEqualTo(new Count(1, 1));
     }
 
     @Test
@@ -111,9 +111,9 @@ class TrajectoryTest {
         Trajectory.Expected expected = expected(List.of("search_guides", "search_tickets"), hops);
 
         assertThat(Trajectory.of(expected, List.of(), List.of(sections(id(), GUIDES, A)), true, true).steps())
-                .isEqualTo(new Trajectory.Count(0, 1));
+                .isEqualTo(new Count(0, 1));
         assertThat(Trajectory.of(expected, List.of(), List.of(sections(id(), GUIDES, A), sections(id(), TICKETS, B)),
-                true, true).steps()).isEqualTo(new Trajectory.Count(1, 1));
+                true, true).steps()).isEqualTo(new Count(1, 1));
     }
 
     // Scenario: Wasted calls
@@ -136,7 +136,7 @@ class TrajectoryTest {
 
         Trajectory trajectory = Trajectory.of(expected(List.of(), List.of()), messages, log, true, true);
 
-        assertThat(trajectory.calls()).isEqualTo(new Trajectory.Count(2, 5));
+        assertThat(trajectory.calls()).isEqualTo(new Count(2, 5));
         assertThat(trajectory.calls().share()).isEqualTo(0.4);
     }
 
@@ -151,7 +151,7 @@ class TrajectoryTest {
                 records(known, "get_payment", "R1"));
 
         assertThat(Trajectory.of(expected(List.of(), List.of()), messages, log, true, true).calls())
-                .isEqualTo(new Trajectory.Count(3, 4));
+                .isEqualTo(new Count(3, 4));
     }
 
     // Scenario: Only support cases
