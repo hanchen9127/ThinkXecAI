@@ -21,8 +21,8 @@ tool packs give an agent typed, read-only lookups of those records as they were 
 third RAG mode, Agentic, lets the model search, read and look records up itself within a limit per run. An
 Agentic chat keeps the case conditions the user gives, such as the account and environment, and a run can ask
 the user for what is missing. An evaluation run can ask the benchmark's cases of an Agentic agent and report how they
-ended, what they cost and what evidence they found, and a scoring judges the answers such a run stored with a model
-that did not write them, checks the agent's tool use by rule, and lists what a second judge must settle. The
+ended, what they cost and what evidence they found, and a scoring checks the answers such a run stored and the agent's
+tool use by rule, and lists each answer for a judge outside the application, with a second judge for disputes. The
 decisions are ADR 068–099 in
 [docs/adr/](docs/adr/README.md).
 
@@ -405,7 +405,7 @@ decisions are ADR 068–099 in
 
 ### Quality
 
-- 1663 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1706 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
