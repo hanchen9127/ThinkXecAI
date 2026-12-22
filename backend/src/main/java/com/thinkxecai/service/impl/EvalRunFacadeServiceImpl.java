@@ -28,9 +28,12 @@ import com.thinkxecai.rag.mode.RagModeRegistry;
 import com.thinkxecai.rag.mode.RunLimits;
 import com.thinkxecai.rag.retrieval.RetrievalStrategyRegistry;
 import com.thinkxecai.service.EvalRunFacadeService;
+import com.thinkxecai.evaluation.conversation.UserKeywords;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,13 +71,16 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
     private final AgentConverter agentConverter;
     private final RagModeRegistry modeRegistry;
     private final EvalScoringMapper scoringMapper;
+    /** The file of the simulated user's keywords (ADR 100 §7); blank when none is set. */
+    private final String simulatedUserFile;
 
     public EvalRunFacadeServiceImpl(@Qualifier("evalRunExecutor") Executor executor, BackgroundWork work,
                                     EvalRunner runner, RetrievalStrategyRegistry strategyRegistry,
                                     EvalRunMapper runMapper, EvalDatasetMapper datasetMapper,
                                     EvalCaseMapper caseMapper, AgentMapper agentMapper,
                                     AgentConverter agentConverter, RagModeRegistry modeRegistry,
-                                    EvalScoringMapper scoringMapper) {
+                                    EvalScoringMapper scoringMapper,
+                                    @Value("${thinkxecai.evaluation.simulated-user:}") String simulatedUserFile) {
         this.executor = executor;
         this.work = work;
         this.runner = runner;
@@ -86,6 +92,7 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         this.agentConverter = agentConverter;
         this.modeRegistry = modeRegistry;
         this.scoringMapper = scoringMapper;
+        this.simulatedUserFile = simulatedUserFile == null ? "" : simulatedUserFile.strip();
     }
 
     @Override
@@ -123,6 +130,9 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
                     if (cases.isEmpty()) {
                         throw new BizException(400, "No case of the dataset matches the filters.");
                     }
+                    // Only a case that holds facts back meets the simulated user, so only such a case needs its file.
+                    UserKeywords keywords = agentRun && cases.stream().anyMatch(c -> c.getConversation() != null)
+                            ? userKeywords() : null;
                     for (EvalRunEntity stale : runMapper.listRunning()) {
                         runMapper.fail(stale.getId(), INTERRUPTED);
                     }
@@ -140,7 +150,7 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
                             .build();
                     runMapper.insertRunning(run);
                     chosen.set(new EvalRunner.Plan(run.getId(), dataset.getId(), kbIds, cases,
-                            request.agentId(), strategies, kValues, repeats));
+                            request.agentId(), strategies, kValues, repeats, keywords));
                     return run.getId();
                 });
         // Read before the worker starts: an accepted run answers RUNNING, however fast the worker finishes.
@@ -226,6 +236,21 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
      * The agent to record, once it is one an agent run may use: in any mode, over exactly the dataset's knowledge bases,
      * without optional tools.
      */
+    /** The simulated user's keywords, read when a run starts so that a fixed file needs no restart (ADR 100 §7). */
+    private UserKeywords userKeywords() {
+        String setting = "THINKXECAI_SIMULATED_USER";
+        if (simulatedUserFile.isEmpty()) {
+            throw new BizException(400, "A chosen case holds facts back, and " + setting
+                    + " names no file of the simulated user's keywords.");
+        }
+        try {
+            return UserKeywords.read(Path.of(simulatedUserFile));
+        } catch (IllegalArgumentException e) {
+            throw new BizException(400, "A chosen case holds facts back, and the file " + setting
+                    + " names cannot be used: " + e.getMessage() + ".");
+        }
+    }
+
     private EvalRunAgentVO agent(UUID agentId, List<UUID> kbIds) {
         AgentDTO agent = agentConverter.toDTO(agentMapper.selectById(agentId));
         if (agent == null) {

@@ -7,7 +7,9 @@ spring:
     hikari:
       maximum-pool-size: 5
       minimum-idle: 1
-# A scoring setting a developer's .env may set: tests pin it so they run the same everywhere.
+# Evaluation settings a developer's .env may set: tests pin them so they run the same everywhere. The simulated
+# user's keywords are the project's own, made up for the fixture.
 thinkxecai:
   evaluation:
     support-corpus: ""
+    simulated-user: src/test/resources/simulated-user.json

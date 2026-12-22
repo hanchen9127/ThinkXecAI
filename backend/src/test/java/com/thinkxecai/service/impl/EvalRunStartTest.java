@@ -126,7 +126,7 @@ class EvalRunStartTest {
         return new EvalRunFacadeServiceImpl(executor, work, mock(EvalRunner.class),
                 new RetrievalStrategyRegistry(List.of(naive)), runMapper, datasetMapper, caseMapper,
                 mock(AgentMapper.class), mock(AgentConverter.class), mock(RagModeRegistry.class),
-                mock(EvalScoringMapper.class));
+                mock(EvalScoringMapper.class), "");
     }
 
     private static StartEvalRunRequest request() {

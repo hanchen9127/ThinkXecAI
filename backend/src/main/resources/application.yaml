@@ -154,6 +154,11 @@ thinkxecai:
     # leaves the flag unmeasured; a name that is no corpus of a run's dataset refuses its scoring. Private but not
     # secret: never committed with a value.
     support-corpus: ${THINKXECAI_SUPPORT_CORPUS:}
+    # The file of the simulated user's keywords and fallback reply (ADR 100 §7), JSON as
+    # {"categories": {"<category>": ["<keyword>"]}, "fallback": "<reply>"}. Empty or unusable refuses an agent run
+    # that chooses a case holding facts back, naming THINKXECAI_SIMULATED_USER. Read when a run starts. Private but
+    # not secret: never committed with a value.
+    simulated-user: ${THINKXECAI_SIMULATED_USER:}
   # The data tools (ADR 094 §4): how long each plan keeps its runtime logs, as plan=<days>d pairs such as
   # basic=7d,pro=30d. Empty makes every runtime lookup fail, naming THINKXECAI_DATA_TOOLS_RETENTION; a malformed value
   # stops startup. Private but not secret: never committed with a value.

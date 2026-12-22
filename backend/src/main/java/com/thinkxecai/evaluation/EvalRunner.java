@@ -7,7 +7,9 @@ import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.mapper.EvalDatasetMapper;
 import com.thinkxecai.mapper.EvalResultMapper;
 import com.thinkxecai.mapper.EvalRunMapper;
+import com.thinkxecai.evaluation.conversation.UserKeywords;
 import com.thinkxecai.model.entity.EvalCaseEntity;
+import jakarta.annotation.Nullable;
 import com.thinkxecai.model.entity.EvalResultEntity;
 import com.thinkxecai.model.vo.KbChunkCountVO;
 import com.thinkxecai.rag.embedding.EmbeddingIdentity;
@@ -66,9 +68,11 @@ public class EvalRunner {
      * @param strategies registered strategy names, in the request's order; the agent's mode's name for an agent run
      * @param kValues    distinct, ascending
      * @param repeats    how many times each case is asked (ADR 100); 1 for a retrieval run
+     * @param userKeywords what the simulated user listens for (ADR 100 §4); null when no chosen case holds facts back
      */
     public record Plan(UUID runId, UUID datasetId, List<UUID> kbIds, List<EvalCaseEntity> cases,
-                       UUID agentId, List<String> strategies, List<Integer> kValues, int repeats) {
+                       UUID agentId, List<String> strategies, List<Integer> kValues, int repeats,
+                       @Nullable UserKeywords userKeywords) {
     }
 
     public EvalRunner(RetrievalStrategyRegistry strategies, RankingScorer scorer,

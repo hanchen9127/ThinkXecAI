@@ -408,8 +408,11 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   metadata filter, and scores every k from that one ranking. It creates no chat and no retrieval-log entry.
 - **What an agent run does.** It rebuilds the keyword index and takes the cases in the same way. Each case is asked
   as many times as the run's `repeats`, each case's repeats in order, each time in a chat session of its own, as its
-  question; of a case with several turns that is the first message, and nothing answers when the agent asks the
-  user. The agent works as in a chat of its mode, with Agentic's limits on model and tool calls, at the case's own
+  question. In a case that holds facts back, each time an Agentic agent asks the user (`ask_user`), the simulated
+  user (`THINKXECAI_SIMULATED_USER`) answers: every fact not given yet whose category has a keyword in the question,
+  else its fallback reply, posted as the next user message, and the agent runs again. When the case's clarification
+  turns are spent and it asks again, the case ends `ASKED_USER` without an answer. A case that gives every fact is
+  asked once, and nothing answers it. The agent works as in a chat of its mode, with Agentic's limits on model and tool calls, at the case's own
   moment (`asOf`), or at the run's start for a case without one. A Naive or Hybrid agent's first reply is the case's
   answer. The sections its knowledge tools, or a fixed pipeline's retrieval, returned, each once and in the order
   first returned, are scored at each k as a ranking is. The record ids
@@ -492,12 +495,13 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   reported none), `toolResultChars`, `sections` and `records` (each `{ recall, precision }` over all of them, or null
   when not measured), `returnedRecords` (`{ id, expected }`, in the order first returned), `expectedRecords`, and
   `sessionId`, the session to read its trace from (null once it is gone), and `turns`, how many replies the
-  simulated user gave (0 for a case asked once). A failed case is listed as not measured,
+  simulated user gave (0 for a case asked once). The counts and what was returned are over all its turns, with the
+  largest prompt of one model call. A failed case is listed as not measured,
   with nothing ranked, and is never a miss.
 
 | `code` | When                                                                                         |
 |--------|----------------------------------------------------------------------------------------------|
-| `400`  | A field is missing or out of range, a strategy is not registered or repeated, a k value is repeated, the dataset has no knowledge bases, or no case matches the filters; `agentId` with `strategies` or `kValues`, or neither kind given in full; `repeats` without `agentId`; an agent whose knowledge bases are not exactly the dataset's, or that has optional tools; per-case results without `strategy` or `k`, or with one the run did not use |
+| `400`  | A field is missing or out of range, a strategy is not registered or repeated, a k value is repeated, the dataset has no knowledge bases, or no case matches the filters; `agentId` with `strategies` or `kValues`, or neither kind given in full; `repeats` without `agentId`; an agent run that chooses a case holding facts back while `THINKXECAI_SIMULATED_USER` names no usable file; an agent whose knowledge bases are not exactly the dataset's, or that has optional tools; per-case results without `strategy` or `k`, or with one the run did not use |
 | `404`  | An unknown dataset, agent, or run                                                            |
 | `409`  | A run, a scoring or an import is running; the report or per-case results of a run that is running or failed |
 

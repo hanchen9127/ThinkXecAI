@@ -32,6 +32,8 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
@@ -641,6 +643,35 @@ class EvalRunServiceTest extends ServiceTestSupport {
         service.stopRun(UUID.fromString(started.getId()));
         gate.countDown();
         awaitFinished(started);
+    }
+
+    // Scenarios: The file is not set; Only cases that give every fact
+    @Test
+    void aRunOfACaseThatHoldsFactsBackNeedsTheSimulatedUsersFile() {
+        UUID agent = agent("AGENTIC", kbA, kbB);
+        jdbcTemplate.update("UPDATE eval_case SET conversation = '{\"max_clarification_turns\": 2}'::jsonb "
+                + "WHERE dataset_id = ? AND external_id = 'Q-4'", dataset);
+        Object target = AopTestUtils.getTargetObject(service);
+        Object file = ReflectionTestUtils.getField(target, "simulatedUserFile");
+        try {
+            ReflectionTestUtils.setField(target, "simulatedUserFile", "");
+            assertRefused(agenticRequest(agent), 400,
+                    "A chosen case holds facts back, and THINKXECAI_SIMULATED_USER names no file");
+            ReflectionTestUtils.setField(target, "simulatedUserFile", "src/test/resources/no-such-file.json");
+            assertRefused(agenticRequest(agent), 400, "A chosen case holds facts back, and the file "
+                    + "THINKXECAI_SIMULATED_USER names cannot be used: the file cannot be read as JSON.");
+            // A retrieval run never meets the simulated user.
+            awaitFinished(service.startRun(request(List.of(3))));
+
+            ReflectionTestUtils.setField(target, "simulatedUserFile", "");
+            when(chatClientRegistry.get(anyString())).thenThrow(new IllegalArgumentException("no such model"));
+            EvalRunVO started = service.startRun(agenticRequest(agent).toBuilder()
+                    .questionTypes(List.of(QuestionType.SIMPLE_RETRIEVAL)).repeats(1).build());
+            assertThat(started.getCasesTotal()).isEqualTo(1);
+            awaitFinished(started);
+        } finally {
+            ReflectionTestUtils.setField(target, "simulatedUserFile", file);
+        }
     }
 
     // Scenarios: Repeats out of range (the range itself: EvalRunControllerTest); Repeats in a retrieval run

@@ -3,6 +3,7 @@ package com.thinkxecai.agent;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.datatool.TestPacks;
 import com.thinkxecai.evaluation.EvalRunner;
+import com.thinkxecai.evaluation.conversation.UserKeywords;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.mapper.EvalCaseMapper;
 import com.thinkxecai.model.entity.ChunkEntity;
@@ -47,6 +48,9 @@ import static org.mockito.Mockito.when;
 class AgenticEvaluationTest extends ServiceTestSupport {
 
     private static final BooleanSupplier NO_STOP = () -> false;
+    /** The project's own keywords, made up for these cases. */
+    private static final UserKeywords KEYWORDS = new UserKeywords(Map.of(
+            "environment", List.of("environment"), "account", List.of("account")), "Nothing more to add.");
 
     @Autowired
     private EvalRunner runner;
@@ -192,6 +196,72 @@ class AgenticEvaluationTest extends ServiceTestSupport {
                 WHERE r.run_id = ? AND r.strategy = 'hybrid' AND r.repeat = 1 ORDER BY n""", String.class, run))
                 .isEqualTo(logged);
         assertThat(row.get("section_metrics").toString()).startsWith("{\"recall\": 1.0, \"precision\": 0.66");
+    }
+
+    // Scenario: A question answered and then an answer
+    @Test
+    void theSimulatedUsersReplyIsPostedAndTheAgentRunsAgainUntilItAnswers() {
+        insertHeldBackCase("Q-1", 2);
+        model.thenCall("", ask("c1", "Which environment is it?")).thenReply("The answer");
+
+        execute(NO_STOP);
+
+        Map<String, Object> row = caseRow("Q-1");
+        assertThat(row).containsEntry("outcome", "ANSWERED").containsEntry("turns", 1).containsEntry("model_calls", 2);
+        List<Map<String, Object>> messages = messages((UUID) row.get("session_id"));
+        assertThat(messages).extracting(message -> message.get("role"))
+                .containsExactly("user", "assistant", "tool", "assistant", "user", "assistant");
+        assertThat(messages).extracting(message -> message.get("content"))
+                .containsSubsequence("Question Q-1", "Which environment is it?", "in the sandbox", "The answer");
+        // The reply goes the normal path: its case conditions are read from it as a chat's message's are.
+        assertThat(model.extractions).hasSize(2);
+        assertThat(model.extractions.get(1).getContents()).contains("in the sandbox");
+        assertThat(model.extractions.get(0).getContents()).doesNotContain("in the sandbox");
+    }
+
+    // Scenario: A limit of two
+    @Test
+    void anAgentThatAsksOnceMoreThanTheCaseAllowsEndsItWithoutAnAnswer() {
+        insertHeldBackCase("Q-1", 2);
+        model.thenCall("", ask("c1", "Which environment?")).thenCall("", ask("c2", "Which account?"))
+                .thenCall("", ask("c3", "Anything else?"));
+
+        execute(NO_STOP);
+
+        Map<String, Object> row = caseRow("Q-1");
+        assertThat(row).containsEntry("outcome", "ASKED_USER").containsEntry("turns", 2).containsEntry("model_calls", 3);
+        assertThat(messages((UUID) row.get("session_id"))).filteredOn(message -> "user".equals(message.get("role")))
+                .extracting(message -> message.get("content"))
+                .containsExactly("Question Q-1", "in the sandbox", "account acct_9");
+        assertThat(model.prompts).hasSize(3);
+    }
+
+    // Scenario: Two turns summed
+    @Test
+    void aCasesCountsAreSummedOverItsTurns() {
+        insertHeldBackCase("Q-1", 1);
+        model.thenCall("", lookup("c1", "r1"), lookup("c2", "r2")).thenCall("", ask("c3", "Which environment?"))
+                .thenCall("", lookup("c4", "r3"), ask("c5", "Which account?"));
+
+        execute(NO_STOP);
+
+        assertThat(caseRow("Q-1")).containsEntry("turns", 1).containsEntry("model_calls", 3)
+                .containsEntry("tool_calls", 5).containsEntry("outcome", "ASKED_USER");
+    }
+
+    @Test
+    void aStopBetweenTurnsKeepsNothingOfTheCase() {
+        insertHeldBackCase("Q-1", 2);
+        model.thenCall("", ask("c1", "Which environment?"));
+
+        // The stop comes once the question is saved, after the first turn's run.
+        execute(() -> countRows("chat_message", "content = ?", "Which environment?") > 0);
+
+        assertThat(countRows("eval_agent_case", "run_id = ?", run)).isZero();
+        assertThat(countRows("chat_session", "eval_run_id = ?", run)).isZero();
+        // Nothing more is posted or read once the stop is seen.
+        assertThat(model.prompts).hasSize(1);
+        assertThat(model.extractions).hasSize(1);
     }
 
     // Scenarios: A case that asks the user; A provider without usage; No knowledge tool was called
@@ -362,7 +432,7 @@ class AgenticEvaluationTest extends ServiceTestSupport {
 
     private void execute(int repeats, String strategy, BooleanSupplier stopRequested) {
         runner.run(new EvalRunner.Plan(run, dataset, List.of(kb), caseMapper.listForRun(dataset, null, null, null), agent,
-                List.of(strategy), List.of(3, 5, 10), repeats), stopRequested);
+                List.of(strategy), List.of(3, 5, 10), repeats, KEYWORDS), stopRequested);
     }
 
     private Map<String, Object> runRow() {
@@ -388,11 +458,27 @@ class AgenticEvaluationTest extends ServiceTestSupport {
     }
 
     private void insertCase(String externalId, String asOf, String evidence) {
+        insertCase(externalId, asOf, evidence, null);
+    }
+
+    /** A case whose script holds an environment fact and an account fact back, with {@code turns} replies. */
+    private void insertHeldBackCase(String externalId, int turns) {
+        insertCase(externalId, null, evidence(List.of(first)), """
+                {"mode": "progressive_disclosure", "max_clarification_turns": %d, "available_user_facts": [
+                  {"fact_id": "f_env", "category": "environment", "user_value": "in the sandbox"},
+                  {"fact_id": "f_acct", "category": "account", "user_value": "account acct_9"}]}""".formatted(turns));
+    }
+
+    private void insertCase(String externalId, String asOf, String evidence, String conversation) {
         jdbcTemplate.update("""
                 INSERT INTO eval_case (dataset_id, external_id, question, question_type, difficulty, split, as_of,
-                                       expected_evidence, alignment_status, source)
-                VALUES (?, ?, ?, 'MULTI_SOURCE', 1, 'DEV', ?::timestamptz, ?::jsonb, 'ALIGNED', 'MANUAL')""",
-                dataset, externalId, "Question " + externalId, asOf, evidence);
+                                       expected_evidence, conversation, alignment_status, source)
+                VALUES (?, ?, ?, 'MULTI_SOURCE', 1, 'DEV', ?::timestamptz, ?::jsonb, ?::jsonb, 'ALIGNED', 'MANUAL')""",
+                dataset, externalId, "Question " + externalId, asOf, evidence, conversation);
+    }
+
+    private static AssistantMessage.ToolCall ask(String id, String question) {
+        return call(id, AskUserTool.NAME, "{\"missingFields\": [\"environment\"], \"question\": \"" + question + "\"}");
     }
 
     private static String evidence(List<UUID> chunks, String... records) {
