@@ -81,4 +81,75 @@
         WHERE id = #{id} AND status IN ('FAILED', 'STOPPED')
     </update>
 
+    <select id="listByRun" resultType="com.thinkxecai.model.entity.EvalScoringEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_scoring
+        WHERE run_id = #{runId}
+        ORDER BY started_at DESC, id DESC
+    </select>
+
+    <select id="selectSessionId" resultType="java.util.UUID">
+        SELECT session_id FROM eval_agent_case WHERE run_id = #{runId} AND case_id = #{caseId}
+    </select>
+
+    <sql id="scoredCase">
+        SELECT s.scoring_id, s.case_id, s.answered, s.claims, s.faithfulness, s.relevancy, s.tools_used, s.steps,
+               s.calls_wasted, s.only_support_cases, c.external_id, c.question_type
+        FROM eval_answer_score s
+        JOIN eval_case c ON c.id = s.case_id
+    </sql>
+
+    <select id="listScoredCases" resultType="com.thinkxecai.model.entity.EvalScoredCaseEntity">
+        <include refid="scoredCase"/>
+        WHERE s.scoring_id = #{scoringId}
+        ORDER BY c.external_id
+    </select>
+
+    <select id="selectScoredCase" resultType="com.thinkxecai.model.entity.EvalScoredCaseEntity">
+        <include refid="scoredCase"/>
+        WHERE s.scoring_id = #{scoringId} AND s.case_id = #{caseId}
+    </select>
+
+    <sql id="verdictColumns">
+        v.id, v.scoring_id, v.case_id, v.kind, v.position, v.judge_verdict, v.judge_reason, v.overlap, v.verdict,
+        v.reason, v.decided_by
+    </sql>
+
+    <select id="listVerdicts" resultType="com.thinkxecai.model.entity.EvalVerdictEntity">
+        SELECT <include refid="verdictColumns"/>
+        FROM eval_verdict v
+        WHERE v.scoring_id = #{scoringId}
+        <if test="caseId != null">AND v.case_id = #{caseId}</if>
+        ORDER BY v.case_id, array_position(ARRAY['REQUIRED', 'FORBIDDEN', 'FAITHFULNESS', 'RELEVANCY'], v.kind), v.position
+    </select>
+
+    <select id="listWaiting" resultType="com.thinkxecai.model.entity.EvalVerdictEntity">
+        SELECT <include refid="verdictColumns"/>
+        FROM eval_verdict v
+        JOIN eval_case c ON c.id = v.case_id
+        WHERE v.scoring_id = #{scoringId} AND v.verdict IS NULL
+        ORDER BY c.external_id, array_position(ARRAY['REQUIRED', 'FORBIDDEN', 'FAITHFULNESS', 'RELEVANCY'], v.kind), v.position
+    </select>
+
+    <select id="selectVerdict" resultType="com.thinkxecai.model.entity.EvalVerdictEntity">
+        SELECT <include refid="verdictColumns"/>
+        FROM eval_verdict v
+        WHERE v.scoring_id = #{scoringId} AND v.id = #{id}
+    </select>
+
+    <update id="settle">
+        UPDATE eval_verdict
+        SET verdict = #{verdict}::jsonb, reason = #{reason}, decided_by = #{decidedBy}
+        WHERE id = #{id} AND verdict IS NULL
+    </update>
+
+    <update id="settleScore">
+        UPDATE eval_answer_score
+        <choose>
+            <when test="kind == 'FAITHFULNESS'">SET faithfulness = #{count}::jsonb</when>
+            <otherwise>SET relevancy = #{count}::jsonb</otherwise>
+        </choose>
+        WHERE scoring_id = #{scoringId} AND case_id = #{caseId}
+    </update>
+
 </mapper>

@@ -102,6 +102,34 @@ public class AnswerScorer {
         scoringMapper.complete(plan.scoringId());
     }
 
+    /**
+     * What a scored case shows the second judge, read again from what the run stored.
+     *
+     * @param required    the case's required statements, by position
+     * @param forbidden   its forbidden statements, by position
+     * @param answer      the run's answer; null when it has none
+     * @param toolResults what its knowledge and data tool calls returned, oldest first
+     */
+    public record Shown(String question, List<String> required, List<String> forbidden, @Nullable String answer,
+                        List<String> toolResults) {
+    }
+
+    /** {@link Shown} for one case of the plan's run; null when the case or its session is gone. */
+    @Nullable
+    public Shown show(Plan plan, UUID caseId) {
+        EvalCaseEntity evalCase = caseMapper.selectById(caseId);
+        UUID session = scoringMapper.selectSessionId(plan.runId(), caseId);
+        if (evalCase == null || session == null) {
+            return null;
+        }
+        List<ChatMessageDTO> messages = messageMapper.listBySessionId(session).stream()
+                .map(messageConverter::toDTO).toList();
+        Trajectory.Expected expected = new Trajectory.Expected(List.of(), List.of(), plan.searchToolByKb(), null,
+                Trajectory.operations(plan.dataTools()));
+        return new Shown(evalCase.getQuestion(), texts(evalCase.getRequiredAssertions()),
+                texts(evalCase.getNegativeAssertions()), answer(messages), toolResults(expected, messages));
+    }
+
     private void score(Plan plan, Map<String, String> operations, EvalAgentCaseEntity agentCase,
                        @Nullable EvalCaseEntity evalCase) {
         if (evalCase == null) {

@@ -2,6 +2,7 @@ package com.thinkxecai.mapper;
 
 import com.thinkxecai.model.entity.EvalAgentCaseEntity;
 import com.thinkxecai.model.entity.EvalAnswerScoreEntity;
+import com.thinkxecai.model.entity.EvalScoredCaseEntity;
 import com.thinkxecai.model.entity.EvalScoringEntity;
 import com.thinkxecai.model.entity.EvalVerdictEntity;
 import org.apache.ibatis.annotations.Param;
@@ -51,5 +52,32 @@ public interface EvalScoringMapper {
 
     /** Makes a FAILED or STOPPED scoring RUNNING again, its reason cleared; 0 when it is neither. */
     int resume(@Param("id") UUID id);
+
+    /** A run's scorings, latest first. */
+    List<EvalScoringEntity> listByRun(@Param("runId") UUID runId);
+
+    /** The session of a run's case; null when the case or its session is gone. */
+    UUID selectSessionId(@Param("runId") UUID runId, @Param("caseId") UUID caseId);
+
+    /** A scoring's cases, by external id. */
+    List<EvalScoredCaseEntity> listScoredCases(@Param("scoringId") UUID scoringId);
+
+    EvalScoredCaseEntity selectScoredCase(@Param("scoringId") UUID scoringId, @Param("caseId") UUID caseId);
+
+    /** A scoring's verdicts, or one case's when {@code caseId} is given, by kind and position. */
+    List<EvalVerdictEntity> listVerdicts(@Param("scoringId") UUID scoringId, @Param("caseId") UUID caseId);
+
+    /** What waits in a scoring, by case external id, then kind and position. */
+    List<EvalVerdictEntity> listWaiting(@Param("scoringId") UUID scoringId);
+
+    EvalVerdictEntity selectVerdict(@Param("scoringId") UUID scoringId, @Param("id") UUID id);
+
+    /** Stores the second judge's verdict on an item that still waits; 0 once it is settled. */
+    int settle(@Param("id") UUID id, @Param("verdict") String verdict, @Param("reason") String reason,
+               @Param("decidedBy") String decidedBy);
+
+    /** Stores a settled faithfulness ({@code FAITHFULNESS}) or relevancy count on the case's score. */
+    int settleScore(@Param("scoringId") UUID scoringId, @Param("caseId") UUID caseId, @Param("kind") String kind,
+                    @Param("count") String count);
 
 }

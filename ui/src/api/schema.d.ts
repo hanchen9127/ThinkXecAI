@@ -395,7 +395,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["listEvalScorings"];
         put?: never;
         post: operations["startEvalScoring"];
         delete?: never;
@@ -414,6 +414,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["stopEvalRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/scorings/{scoringId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEvalScoring"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/scorings/{scoringId}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEvalScoringReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/scorings/{scoringId}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEvalScoringResults"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -446,6 +494,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["stopEvalScoring"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/scorings/{scoringId}/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEvalScoringWaiting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/scorings/{scoringId}/waiting/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["settleEvalScoringItem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -715,6 +795,18 @@ export interface components {
             data: components["schemas"]["EvalRunVO"];
             message: string;
         };
+        ApiResponseEvalScoredCaseVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalScoredCaseVO"];
+            message: string;
+        };
+        ApiResponseEvalScoringReportVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalScoringReportVO"];
+            message: string;
+        };
         ApiResponseEvalScoringVO: {
             /** Format: int32 */
             code: number;
@@ -779,6 +871,24 @@ export interface components {
             /** Format: int32 */
             code: number;
             data: components["schemas"]["EvalRunVO"][];
+            message: string;
+        };
+        ApiResponseListEvalScoredCaseVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalScoredCaseVO"][];
+            message: string;
+        };
+        ApiResponseListEvalScoringVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalScoringVO"][];
+            message: string;
+        };
+        ApiResponseListEvalWaitingItemVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalWaitingItemVO"][];
             message: string;
         };
         ApiResponseListKnowledgeBaseVO: {
@@ -1130,6 +1240,27 @@ export interface components {
                 };
             } | null;
         };
+        EvalScoredCaseVO: {
+            answered: boolean;
+            callsWasted: components["schemas"]["ShareVO"];
+            caseId: string;
+            externalId: string;
+            faithfulness: components["schemas"]["ShareVO"] | null;
+            onlySupportCases: boolean | null;
+            passes: boolean | null;
+            /** @enum {string} */
+            questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
+            relevancy: components["schemas"]["ShareVO"] | null;
+            statements: components["schemas"]["StatementVO"][];
+            steps: components["schemas"]["ShareVO"] | null;
+            toolsUsed: components["schemas"]["ShareVO"];
+            waits: boolean;
+        };
+        EvalScoringReportVO: {
+            byQuestionType: components["schemas"]["QuestionTypeFiguresVO"][];
+            overall: components["schemas"]["FiguresVO"];
+            scoringId: string;
+        };
         EvalScoringVO: {
             /** Format: int32 */
             casesDone: number;
@@ -1153,12 +1284,51 @@ export interface components {
             status: "RUNNING" | "COMPLETED" | "FAILED" | "STOPPED";
             supportCorpusSet: boolean;
         };
+        EvalWaitingItemVO: {
+            answer: string;
+            claims: string[] | null;
+            id: string;
+            kind: string;
+            question: string;
+            statement: string | null;
+            toolResults: string[] | null;
+        };
         EvidenceVO: {
             chunk: components["schemas"]["ChunkRefVO"] | null;
             docId: string;
             evidenceId: string;
             reason: string | null;
             section: string;
+        };
+        FiguresVO: {
+            /** Format: int32 */
+            answered: number;
+            /** Format: double */
+            callsWasted: number | null;
+            /** Format: int32 */
+            cases: number;
+            /** Format: double */
+            faithfulness: number | null;
+            /** Format: int32 */
+            judged: number;
+            /** Format: int32 */
+            noAnswer: number;
+            /** Format: double */
+            onlySupportCases: number | null;
+            /** Format: double */
+            passRate: number | null;
+            /** Format: double */
+            passRateAllCases: number | null;
+            /** Format: int32 */
+            passed: number;
+            /** Format: double */
+            relevancy: number | null;
+            /** Format: double */
+            steps: number | null;
+            /** Format: double */
+            toolsUsed: number | null;
+            /** Format: int32 */
+            waiting: number;
         };
         KReportVO: {
             byQuestionType: components["schemas"]["QuestionTypeMeansVO"][];
@@ -1212,6 +1382,11 @@ export interface components {
             keywordRank: number | null;
             /** Format: double */
             rerankScore: number | null;
+        };
+        QuestionTypeFiguresVO: {
+            figures: components["schemas"]["FiguresVO"];
+            /** @enum {string} */
+            questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
         };
         QuestionTypeMeansVO: {
             /** Format: int32 */
@@ -1298,6 +1473,23 @@ export interface components {
             /** Format: double */
             recall?: number;
         };
+        SettleVerdictRequest: {
+            /** Format: int32 */
+            counted?: number;
+            holds?: boolean;
+            judge: string;
+            reason: string;
+            /** Format: int32 */
+            total?: number;
+        };
+        ShareVO: {
+            /** Format: int32 */
+            counted: number;
+            /** Format: double */
+            share: number | null;
+            /** Format: int32 */
+            total: number;
+        };
         StartEvalRunRequest: {
             /** Format: uuid */
             agentId?: string;
@@ -1308,6 +1500,14 @@ export interface components {
             questionTypes?: ("SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE")[];
             splits?: ("DEV" | "TEST")[];
             strategies?: string[];
+        };
+        StatementVO: {
+            decidedBy: string | null;
+            holds: boolean | null;
+            kind: string;
+            /** Format: int32 */
+            position: number;
+            reason: string | null;
         };
         StrategyReportVO: {
             byK: components["schemas"]["KReportVO"][];
@@ -2142,6 +2342,28 @@ export interface operations {
             };
         };
     };
+    listEvalScorings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListEvalScoringVO"];
+                };
+            };
+        };
+    };
     startEvalScoring: {
         parameters: {
             query?: never;
@@ -2186,6 +2408,72 @@ export interface operations {
             };
         };
     };
+    getEvalScoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scoringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalScoringVO"];
+                };
+            };
+        };
+    };
+    getEvalScoringReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scoringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalScoringReportVO"];
+                };
+            };
+        };
+    };
+    listEvalScoringResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scoringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListEvalScoredCaseVO"];
+                };
+            };
+        };
+    };
     resumeEvalScoring: {
         parameters: {
             query?: never;
@@ -2226,6 +2514,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseEvalScoringVO"];
+                };
+            };
+        };
+    };
+    listEvalScoringWaiting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scoringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListEvalWaitingItemVO"];
+                };
+            };
+        };
+    };
+    settleEvalScoringItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scoringId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettleVerdictRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalScoredCaseVO"];
                 };
             };
         };

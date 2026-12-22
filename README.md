@@ -46,8 +46,9 @@ progress ([status](#project-status)).
   tokens, and the sections and records the agent's tools found (ADR 097).
   The Evaluation section of the UI imports a release and shows its alignment report, lists each dataset's
   cases with their evidence, starts and stops runs, and shows a run's report with each case's ranking and
-  only the misses on request (ADR 080), and for an Agentic run the read-only trace of each case. Scoring answers and
-  agent trajectories is planned.
+  only the misses on request (ADR 080), and for an Agentic run the read-only trace of each case. A scoring judges an
+  Agentic run's stored answers with a model that did not write them, checks the agent's tool use by rule, and
+  leaves what it could not settle to a second judge (ADR 099); it is read through the API for now.
 - **Observability.** Every retrieval is stored with the sections the model saw and how each was ranked,
   and every model reply stores the prompt, completion, and total tokens its provider reported. The chat shows
   how each section reached its place (its rank in each search, its fused and re-rank scores) and its
@@ -151,6 +152,7 @@ endpoint, and the SSE events, are in [backend/API.md](backend/API.md).
 | Benchmark import | `GET /benchmark/import`<br>`POST /benchmark/import`<br>`GET /benchmark/import/{importId}` |
 | Evaluation datasets | `GET /eval/datasets`<br>`GET /eval/datasets/{datasetId}`<br>`GET /eval/datasets/{datasetId}/cases`<br>`GET /eval/cases/{caseId}`<br>`GET /eval/strategies` |
 | Evaluation runs | `GET /eval/runs?datasetId=`<br>`POST /eval/runs`<br>`GET /eval/runs/{runId}`<br>`POST /eval/runs/{runId}/stop`<br>`GET /eval/runs/{runId}/report`<br>`GET /eval/runs/{runId}/results` |
+| Answer scorings | `GET /eval/runs/{runId}/scorings`<br>`POST /eval/runs/{runId}/scorings`<br>`GET /eval/scorings/{scoringId}`<br>`POST /eval/scorings/{scoringId}/stop`<br>`POST /eval/scorings/{scoringId}/resume`<br>`GET /eval/scorings/{scoringId}/report`<br>`GET /eval/scorings/{scoringId}/results`<br>`GET /eval/scorings/{scoringId}/waiting`<br>`POST /eval/scorings/{scoringId}/waiting/{itemId}` |
 | Live updates    | `GET /sse/connect/{chatSessionId}` (outside `/api`) |
 
 ## Project Status

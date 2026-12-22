@@ -6,11 +6,17 @@ import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.evaluation.scoring.JudgePrompts;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.model.RetrievalLogEntry;
+import com.thinkxecai.model.request.SettleVerdictRequest;
 import com.thinkxecai.model.request.StartEvalRunRequest;
 import com.thinkxecai.mapper.EvalScoringMapper;
 import com.thinkxecai.model.vo.EvalRunVO;
+import com.thinkxecai.model.vo.EvalScoredCaseVO;
+import com.thinkxecai.model.vo.EvalScoredCaseVO.ShareVO;
+import com.thinkxecai.model.vo.EvalScoredCaseVO.StatementVO;
+import com.thinkxecai.model.vo.EvalScoringReportVO.FiguresVO;
 import com.thinkxecai.model.vo.EvalScoringVO;
 import com.thinkxecai.model.vo.EvalScoringVO.Status;
+import com.thinkxecai.model.vo.EvalWaitingItemVO;
 import com.thinkxecai.rag.retrieval.MetadataFilter;
 import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import com.thinkxecai.rag.tool.KnowledgeTools;
@@ -43,6 +49,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
@@ -282,6 +289,10 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(failed.getCasesDone()).isEqualTo(1);
         assertThat(judge.judged).containsExactly("Question Q-1");
         UUID scoring = UUID.fromString(failed.getId());
+        assertThatThrownBy(() -> service.getReport(scoring)).as("no report until it is completed")
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409));
+        assertThatThrownBy(() -> service.listResults(scoring))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409));
         assertThat(countRows("eval_verdict", "scoring_id = ? AND verdict IS NULL", scoring)).isZero();
 
         judge.outageFor = null;
@@ -295,6 +306,152 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(countRows("eval_answer_score", "scoring_id = ?", scoring)).isEqualTo(4);
         assertThatThrownBy(() -> service.resumeScoring(scoring))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409));
+    }
+
+    // Scenario: Two scorings of one run; Requirement: A completed scoring has a report and per-case results
+    @Test
+    void aRunsScoringsAreListedLatestFirstEachWithItsOwnJudgeTokensAndResults() {
+        UUID first = UUID.fromString(awaitFinished(service.startScoring(run)).getId());
+        UUID second = jdbcTemplate.queryForObject("""
+                INSERT INTO eval_scoring (run_id, judge_model, prompt_version, status, cases_total, cases_done,
+                                          judge_calls, judge_tokens, started_at, finished_at)
+                VALUES (?, 'gemini-3.8-flash', 1, 'COMPLETED', 1, 1, 3, 1200, now() + interval '1 minute',
+                        now() + interval '2 minutes') RETURNING id""", UUID.class, run);
+        jdbcTemplate.update("""
+                INSERT INTO eval_answer_score (scoring_id, case_id, answered, tools_used, steps, calls_wasted)
+                VALUES (?, ?, false, '{"counted": 0, "total": 2}', '{"completed": 0, "total": 2, "concludes": false}',
+                        '{"counted": 0, "total": 1}')""", second, cases.get("Q-3"));
+
+        assertThat(service.listScorings(run)).extracting(EvalScoringVO::getJudgeModel, EvalScoringVO::getJudgeTokens)
+                .containsExactly(tuple("gemini-3.8-flash", 1200L),
+                        tuple("qwen3.8-flash", null));
+        assertThat(service.getScoring(second).getJudgeCalls()).isEqualTo(3);
+        assertThat(service.listResults(second)).extracting(EvalScoredCaseVO::externalId).containsExactly("Q-3");
+        assertThat(jdbcTemplate.queryForObject("SELECT sum(model_calls) FROM eval_agent_case WHERE run_id = ?",
+                Long.class, run)).as("the run's own calls are its own").isEqualTo(10);
+        assertThatThrownBy(() -> service.listScorings(UUID.randomUUID()))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(404));
+
+        List<EvalScoredCaseVO> results = service.listResults(first);
+        assertThat(results).extracting(EvalScoredCaseVO::externalId).containsExactly("Q-1", "Q-2", "Q-3", "Q-4");
+        EvalScoredCaseVO answered = results.get(0);
+        assertThat(answered.passes()).isTrue();
+        assertThat(answered.waits()).isFalse();
+        assertThat(answered.statements()).containsExactly(
+                new StatementVO("REQUIRED", 0, true, "as stated", "qwen3.8-flash"),
+                new StatementVO("REQUIRED", 1, true, "as stated", "qwen3.8-flash"),
+                new StatementVO("FORBIDDEN", 0, false, "as stated", "qwen3.8-flash"));
+        assertThat(answered.faithfulness()).isEqualTo(new ShareVO(1, 1, 1.0));
+        assertThat(answered.toolsUsed()).isEqualTo(new ShareVO(1, 2, 0.5));
+        assertThat(answered.steps()).isEqualTo(new ShareVO(1, 2, 0.5));
+        assertThat(answered.callsWasted()).isEqualTo(new ShareVO(0, 1, 0.0));
+        EvalScoredCaseVO asked = results.get(2);
+        assertThat(asked.answered()).isFalse();
+        assertThat(asked.passes()).isNull();
+        assertThat(asked.statements()).isEmpty();
+        assertThat(asked.faithfulness()).isNull();
+
+        FiguresVO overall = service.getReport(first).overall();
+        assertThat(overall).isEqualTo(new FiguresVO(4, 3, 1, 3, 3, 0, 1.0, 0.75, 1.0, 1.0, 0.5, 0.5, 0.0, null));
+        assertThat(service.getReport(first).byQuestionType()).singleElement()
+                .satisfies(type -> assertThat(type.figures()).isEqualTo(overall));
+    }
+
+    // Scenarios: A disagreement is settled; The list does not sway the second judge; A settled item is final
+    @Test
+    void theSecondJudgeSettlesADisagreementOnceWithoutSeeingAnEarlierVerdict() throws Exception {
+        jdbcTemplate.update("UPDATE chat_message SET content = 'Nothing to report.' WHERE session_id = ? "
+                + "AND role = 'assistant' AND content LIKE 'The refund%'", sessions.get("Q-2"));
+        UUID scoring = UUID.fromString(awaitFinished(service.startScoring(run)).getId());
+        FiguresVO before = service.getReport(scoring).overall();
+        assertThat(before.judged()).isEqualTo(2);
+        assertThat(before.waiting()).isEqualTo(1);
+        assertThat(before.passRate()).isEqualTo(1.0);
+        assertThat(before.passRateAllCases()).isEqualTo(0.5);
+
+        List<EvalWaitingItemVO> waiting = service.listWaiting(scoring);
+
+        assertThat(waiting).extracting(EvalWaitingItemVO::kind, EvalWaitingItemVO::statement).containsExactly(
+                tuple("REQUIRED", "The refund was declined"),
+                tuple("REQUIRED", "The card had expired"));
+        EvalWaitingItemVO item = waiting.get(0);
+        assertThat(item.question()).isEqualTo("Question Q-2");
+        assertThat(item.answer()).isEqualTo("Nothing to report.");
+        assertThat(item.claims()).isNull();
+        assertThat(item.toolResults()).isNull();
+        String listed = JSON.writeValueAsString(waiting);
+        assertThat(JSON.readTree(listed).get(0).properties()).extracting(Map.Entry::getKey)
+                .containsExactly("id", "kind", "question", "answer", "statement", "claims", "toolResults");
+        assertThat(listed).doesNotContain("as stated").doesNotContain("qwen");
+
+        UUID itemId = UUID.fromString(item.id());
+        EvalScoredCaseVO settled = service.settle(scoring, itemId, verdict(false, null, null));
+
+        assertThat(settled.externalId()).isEqualTo("Q-2");
+        assertThat(settled.passes()).isFalse();
+        assertThat(settled.waits()).as("the other statement still waits").isTrue();
+        assertThat(settled.statements().get(0)).isEqualTo(new StatementVO("REQUIRED", 0, false, "not in the answer",
+                "second judge"));
+        assertThat(service.listWaiting(scoring)).hasSize(1);
+        FiguresVO after = service.getReport(scoring).overall();
+        assertThat(after.judged()).isEqualTo(3);
+        assertThat(after.passed()).isEqualTo(2);
+        assertThat(after.waiting()).isZero();
+        assertThat(after.passRate()).isEqualTo(0.6667);
+
+        assertThatThrownBy(() -> service.settle(scoring, itemId, verdict(true, null, null)))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409));
+        assertThat(service.listResults(scoring).get(1).statements().get(0).holds()).as("the first verdict stays")
+                .isFalse();
+        assertThat(scoringMapper.settle(itemId, "{\"holds\": true}", "again", "another")).isZero();
+        UUID other = UUID.fromString(waiting.get(1).id());
+        assertThatThrownBy(() -> service.settle(scoring, other, verdict(null, 1, 1)))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400));
+        assertThatThrownBy(() -> service.settle(scoring, other, verdict(true, 1, 1)))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400));
+        assertThatThrownBy(() -> service.settle(scoring, UUID.randomUUID(), verdict(true, null, null)))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(404));
+        assertThat(service.listWaiting(scoring)).hasSize(1);
+    }
+
+    // Scenario: A faithfulness score is settled
+    @Test
+    void aWaitingFaithfulnessIsSettledAsCountsOfTheJudgesClaims() {
+        UUID scoring = UUID.fromString(awaitFinished(service.startScoring(run)).getId());
+        jdbcTemplate.update("""
+                UPDATE eval_answer_score
+                SET claims = '[{"text": "A", "relevant": true, "supported": null},
+                               {"text": "B", "relevant": true, "supported": null},
+                               {"text": "C", "relevant": true, "supported": null},
+                               {"text": "D", "relevant": true, "supported": null}]',
+                    faithfulness = NULL, relevancy = '{"counted": 4, "total": 4}'
+                WHERE scoring_id = ? AND case_id = ?""", scoring, cases.get("Q-1"));
+        jdbcTemplate.update("INSERT INTO eval_verdict (scoring_id, case_id, kind, position) "
+                + "VALUES (?, ?, 'FAITHFULNESS', 0)", scoring, cases.get("Q-1"));
+        assertThat(service.getReport(scoring).overall().faithfulness()).as("Q-1 waits: in no mean").isEqualTo(1.0);
+
+        EvalWaitingItemVO item = service.listWaiting(scoring).get(0);
+
+        assertThat(item.kind()).isEqualTo("FAITHFULNESS");
+        assertThat(item.statement()).isNull();
+        assertThat(item.claims()).containsExactly("A", "B", "C", "D");
+        assertThat(item.toolResults()).containsExactly("Section text about refunds.");
+        UUID itemId = UUID.fromString(item.id());
+        for (SettleVerdictRequest unfit : List.of(verdict(null, 5, 4), verdict(null, 3, 3), verdict(true, null, null),
+                verdict(null, 3, null), verdict(true, 3, 4))) {
+            assertThatThrownBy(() -> service.settle(scoring, itemId, unfit))
+                    .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400));
+        }
+        assertThat(service.listWaiting(scoring)).hasSize(1);
+
+        EvalScoredCaseVO settled = service.settle(scoring, itemId, verdict(null, 3, 4));
+
+        assertThat(settled.faithfulness()).isEqualTo(new ShareVO(3, 4, 0.75));
+        assertThat(settled.waits()).isFalse();
+        assertThat(service.listWaiting(scoring)).isEmpty();
+        assertThat(service.getReport(scoring).overall().faithfulness()).as("(0.75 + 1 + 1) / 3").isEqualTo(0.9167);
+        assertThat(jdbcTemplate.queryForObject("SELECT verdict::text || ' ' || decided_by FROM eval_verdict "
+                + "WHERE id = ?", String.class, itemId)).isEqualTo("{\"total\": 4, \"counted\": 3} second judge");
     }
 
     // Requirement: A scoring that ends early can go on (a stop)
@@ -459,6 +616,16 @@ class EvalScoringServiceTest extends ServiceTestSupport {
                 INSERT INTO eval_agent_case (run_id, case_id, session_id, outcome, reason, model_calls, tool_calls,
                                              tool_result_chars, records_returned, records_relevant)
                 VALUES (?, ?, ?, ?, ?, 2, 1, 27, '[]', '[]')""", run, evalCase, session, outcome, reason);
+    }
+
+    private static SettleVerdictRequest verdict(Boolean holds, Integer counted, Integer total) {
+        SettleVerdictRequest request = new SettleVerdictRequest();
+        request.setHolds(holds);
+        request.setCounted(counted);
+        request.setTotal(total);
+        request.setReason(" not in the answer ");
+        request.setJudge("second judge");
+        return request;
     }
 
     private UUID message(UUID session, String role, String content, String metadata) {

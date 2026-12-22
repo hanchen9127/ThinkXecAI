@@ -1,7 +1,12 @@
 package com.thinkxecai.service;
 
+import com.thinkxecai.model.request.SettleVerdictRequest;
+import com.thinkxecai.model.vo.EvalScoredCaseVO;
+import com.thinkxecai.model.vo.EvalScoringReportVO;
 import com.thinkxecai.model.vo.EvalScoringVO;
+import com.thinkxecai.model.vo.EvalWaitingItemVO;
 
+import java.util.List;
 import java.util.UUID;
 
 /** Scores a completed Agentic run's stored answers in the background (ADR 099). */
@@ -27,5 +32,32 @@ public interface EvalScoringFacadeService {
      * no longer its own, or while a run, a scoring or an import runs.
      */
     EvalScoringVO resumeScoring(UUID scoringId);
+
+    /** A run's scorings, latest first. 404 for an unknown run. */
+    List<EvalScoringVO> listScorings(UUID runId);
+
+    /** One scoring. 404 for an unknown id. */
+    EvalScoringVO getScoring(UUID scoringId);
+
+    /**
+     * A completed scoring's figures, over all cases and by question type, read from its verdicts as settled so far.
+     * 404 for an unknown id; 409 until it is completed.
+     */
+    EvalScoringReportVO getReport(UUID scoringId);
+
+    /** A completed scoring's cases, by external id. 404 for an unknown id; 409 until it is completed. */
+    List<EvalScoredCaseVO> listResults(UUID scoringId);
+
+    /**
+     * What waits for the second judge, by case: what each item needs, without an earlier verdict or why it waits. 404
+     * for an unknown id.
+     */
+    List<EvalWaitingItemVO> listWaiting(UUID scoringId);
+
+    /**
+     * Stores the second judge's verdict on a waiting item, final, and returns its case as it reads now. 404 for an
+     * unknown scoring or item; 409 for an item already settled; 400 for a verdict that does not fit the item.
+     */
+    EvalScoredCaseVO settle(UUID scoringId, UUID itemId, SettleVerdictRequest request);
 
 }
