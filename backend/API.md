@@ -385,7 +385,7 @@ A run measures how well the evidence of a dataset's cases is found. There are tw
 - A **retrieval run** (`kind` `RETRIEVAL`, ADR 079) scores retrieval strategies, without calling a chat model.
   `POST` takes `{ datasetId, strategies, kValues, questionTypes?, splits?, difficulties? }`: one or more distinct
   registered strategies (today `hybrid` and `naive`) and one or more distinct k values from 1 to 20.
-- An **Agentic run** (`kind` `AGENTIC`, ADR 097) asks each case of an agent and scores what its tools returned. It
+- An **agent run** (`kind` `AGENT`, ADR 097, ADR 100) asks each case of an agent and scores what its tools returned. It
   calls the agent's model several times per case. `POST` takes `{ datasetId, agentId, questionTypes?, splits?,
   difficulties? }`, without `strategies` and `kValues`: the run's strategy is `agentic` and its k values are 3, 5
   and 10. The agent must be in `AGENTIC` mode, with exactly the dataset's knowledge bases and no optional tools
@@ -423,8 +423,9 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
 - **A run.** `id`, `kind`, `datasetId`, the dataset's `releaseId` and `manifestSha256` when it started (null for a
   dataset not imported), `strategies`, `strategySettings` (each strategy's settings when the run was accepted, by
   strategy name: `candidates` and `rerankCandidates` for `hybrid`, and for `agentic`, whose searches are Hybrid's;
-  none for `naive`; null for a run from before they were recorded), `agent` (Agentic runs only, else null: the agent
-  when the run was accepted, as `id`, `name`, `model`, `toolPacks`, `maxModelCalls`, `maxToolCalls`), `kValues` (ascending), `filters` (`questionTypes`, `splits`,
+  none for `naive`; null for a run from before they were recorded), `agent` (agent runs only, else null: the agent
+  when the run was accepted, as `id`, `name`, `model`, `toolPacks`, `maxModelCalls`, `maxToolCalls`), `repeats` (how
+  many times each case is asked; 1 for a retrieval run and for a run stored before repeats), `kValues` (ascending), `filters` (`questionTypes`, `splits`,
   `difficulties`, each null when not given), `embeddingIdentity` (`provider`, `model`, `digest`,
   `dimensions`, `input`: the identity the run searched with), `knowledgeBases` (`kbId`, `kbName`, `chunks`
   when it started), `status`, `reason` (why it failed, else null), `casesTotal` (the cases chosen),

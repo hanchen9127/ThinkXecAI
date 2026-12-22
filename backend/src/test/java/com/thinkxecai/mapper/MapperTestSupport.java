@@ -84,7 +84,7 @@ public abstract class MapperTestSupport {
                                  RETURNING id),
                      run AS (INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters,
                                                    status, cases_total, finished_at)
-                             SELECT id, 'AGENTIC', ?, '{}', '["agentic"]', '[3, 5, 10]', '{}', 'COMPLETED', 1, now()
+                             SELECT id, 'AGENT', ?, '{}', '["agentic"]', '[3, 5, 10]', '{}', 'COMPLETED', 1, now()
                              FROM dataset RETURNING id)
                 INSERT INTO chat_session (agent_id, title, eval_run_id) SELECT ?, ?, id FROM run RETURNING id""",
                 UUID.class, agentId, agentId, title);

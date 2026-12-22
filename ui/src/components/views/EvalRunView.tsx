@@ -278,7 +278,7 @@ function RunResults({ run }: { run: EvalRun }) {
         ) : !byK ? (
           <p className="m-0 text-muted">Loading the report…</p>
         ) : (
-          <RunReport report={byK} agentic={run.kind === 'AGENTIC'} />
+          <RunReport report={byK} agentic={run.kind === 'AGENT'} />
         )}
       </section>
 

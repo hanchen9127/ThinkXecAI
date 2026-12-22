@@ -23,6 +23,9 @@ public class EvalVerdictEntity {
     private UUID id;
     private UUID scoringId;
     private UUID caseId;
+    /** Which repeat of the case, from 1 (V21, ADR 100); stored rows are 1. */
+    @Builder.Default
+    private Integer repeat = 1;
     private String kind;
     private Integer position;
     private Boolean judgeVerdict;

@@ -80,6 +80,7 @@ export const completedRun: EvalRun = {
   manifestSha256: '3f9a0c21e',
   kind: 'RETRIEVAL',
   agent: null,
+  repeats: 1,
   strategies: ['naive'],
   strategySettings: { naive: {} },
   kValues: [3, 5, 10],

@@ -28,7 +28,7 @@ const plain = agent('a3', 'Plain agent', 'HYBRID')
 
 const agenticRun: EvalRun = {
   ...completedRun,
-  kind: 'AGENTIC',
+  kind: 'AGENT',
   agent: {
     id: 'a1',
     name: 'Support agent',

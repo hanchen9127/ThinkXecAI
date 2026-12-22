@@ -1229,11 +1229,13 @@ export interface components {
             id: string;
             kValues: number[];
             /** @enum {string} */
-            kind: "RETRIEVAL" | "AGENTIC";
+            kind: "RETRIEVAL" | "AGENT";
             knowledgeBases: components["schemas"]["KbChunkCountVO"][] | null;
             manifestSha256: string | null;
             reason: string | null;
             releaseId: string | null;
+            /** Format: int32 */
+            repeats: number;
             /** Format: date-time */
             startedAt: string;
             /** @enum {string} */

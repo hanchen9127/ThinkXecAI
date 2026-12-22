@@ -20,6 +20,9 @@ public class EvalAgentCaseEntity {
 
     private UUID runId;
     private UUID caseId;
+    /** Which repeat of the case, from 1 (V21, ADR 100); stored rows are 1. */
+    @Builder.Default
+    private Integer repeat = 1;
     private UUID sessionId;
     private String outcome;
     private String reason;
@@ -32,5 +35,8 @@ public class EvalAgentCaseEntity {
     private String recordsRelevant;
     private String recordMetrics;
     private String sectionMetrics;
+    /** How many replies the simulated user gave (V21, ADR 100); 0 for a case asked once. */
+    @Builder.Default
+    private Integer turns = 0;
 
 }

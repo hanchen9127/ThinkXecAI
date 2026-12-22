@@ -199,11 +199,11 @@ class OpenApiExportTest {
         // dataset's release, and a finished run's fields can be null. "kValues", as the request names it.
         JsonNode run = schema("EvalRunVO");
         assertThat(names(run.get("required"))).containsExactlyInAnyOrder("id", "datasetId", "releaseId",
-                "manifestSha256", "kind", "agent", "strategies", "strategySettings", "kValues", "filters",
+                "manifestSha256", "kind", "agent", "repeats", "strategies", "strategySettings", "kValues", "filters",
                 "embeddingIdentity", "knowledgeBases", "status", "reason", "casesTotal", "casesDone", "startedAt", "finishedAt");
         assertThat(names(run.at("/properties/status/enum"))).containsExactly("RUNNING", "COMPLETED", "FAILED", "STOPPED");
         // An Agentic run's agent (ADR 097): null for a retrieval run, complete when given.
-        assertThat(names(run.at("/properties/kind/enum"))).containsExactly("RETRIEVAL", "AGENTIC");
+        assertThat(names(run.at("/properties/kind/enum"))).containsExactly("RETRIEVAL", "AGENT");
         assertThat(run.at("/properties/agent/oneOf/0/$ref").asText()).isEqualTo("#/components/schemas/EvalRunAgentVO");
         assertThat(names(schema("EvalRunAgentVO").get("required"))).containsExactlyInAnyOrder("id", "name", "model",
                 "toolPacks", "maxModelCalls", "maxToolCalls");

@@ -25,8 +25,8 @@ public class EvalRunVO {
     /** RUNNING until the run ends as COMPLETED, FAILED, or STOPPED. */
     public enum Status { RUNNING, COMPLETED, FAILED, STOPPED }
 
-    /** RETRIEVAL scores retrieval strategies; AGENTIC asks each case of an Agentic agent. */
-    public enum Kind { RETRIEVAL, AGENTIC }
+    /** RETRIEVAL scores retrieval strategies; AGENT asks each case of an agent, of any mode (ADR 100). */
+    public enum Kind { RETRIEVAL, AGENT }
 
     private String id;
     private String datasetId;
@@ -36,9 +36,11 @@ public class EvalRunVO {
     @Nullable
     private String manifestSha256;
     private Kind kind;
-    /** AGENTIC only: the agent as it was when the run was accepted. */
+    /** AGENT only: the agent as it was when the run was accepted. */
     @Nullable
     private EvalRunAgentVO agent;
+    /** How many times each case is asked, 1 to 5; always 1 for a retrieval run. */
+    private int repeats;
     private List<String> strategies;
     /**
      * Each strategy's settings when the run was accepted, by strategy name, empty for a strategy without any; null

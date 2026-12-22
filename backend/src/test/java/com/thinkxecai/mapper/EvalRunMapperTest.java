@@ -40,9 +40,10 @@ class EvalRunMapperTest extends MapperTestSupport {
         assertThat(read.getDatasetId()).isEqualTo(dataset);
         assertThat(read.getReleaseId()).isEqualTo("release-a");
         assertThat(read.getManifestSha256()).isEqualTo("sha-release-a");
-        assertThat(read.getKind()).isEqualTo("AGENTIC");
+        assertThat(read.getKind()).isEqualTo("AGENT");
         assertThat(read.getAgentId()).isEqualTo(AGENT);
         assertThat(read.getAgent()).isEqualTo("{\"name\": \"Support\"}");
+        assertThat(read.getRepeats()).isEqualTo(3);
         assertThat(read.getStrategies()).isEqualTo("[\"naive\"]");
         assertThat(read.getStrategySettings()).isEqualTo("{\"naive\": {\"depth\": 7}}");
         assertThat(read.getKValues()).isEqualTo("[3, 5]");
@@ -161,7 +162,7 @@ class EvalRunMapperTest extends MapperTestSupport {
     private EvalRunEntity running() {
         EvalRunEntity entity = EvalRunEntity.builder()
                 .datasetId(dataset).releaseId("release-a").manifestSha256("sha-release-a")
-                .kind("AGENTIC").agentId(AGENT).agent("{\"name\": \"Support\"}")
+                .kind("AGENT").agentId(AGENT).agent("{\"name\": \"Support\"}").repeats(3)
                 .strategies("[\"naive\"]").strategySettings("{\"naive\": {\"depth\": 7}}")
                 .kValues("[3, 5]").filters(FILTERS).casesTotal(2)
                 .build();

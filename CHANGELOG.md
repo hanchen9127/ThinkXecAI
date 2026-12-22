@@ -65,6 +65,9 @@ decisions are ADR 068–099 in
   Agentic runs (`eval_agent_case`, ADR 097). Stored runs become retrieval runs, and stored chats stay chats.
 - `V20` adds answer scorings (`eval_scoring`, `eval_answer_score`, `eval_verdict`, ADR 099); stored runs are kept,
   unscored.
+- `V21` makes every agent run kind `AGENT`, adds a run's `repeats` and each case's repeat and turns, and lets a
+  scored answer have no trajectory (ADR 100). Stored Agentic runs become agent runs of one repeat, their cases and
+  scorings repeat 1 with 0 turns.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and

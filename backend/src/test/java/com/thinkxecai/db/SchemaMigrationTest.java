@@ -276,7 +276,7 @@ class SchemaMigrationTest {
                 INSERT INTO eval_run (dataset_id, strategies, k_values, filters, status, cases_total, finished_at)
                 VALUES (?, '["naive"]', '[3]', '{}', 'COMPLETED', 1, now()) RETURNING id""", UUID.class, dataset);
 
-        flyway().migrate();
+        Flyway.configure().configuration(flyway().getConfiguration()).target("19").load().migrate();
 
         assertThat(throwawayJdbc.queryForMap("SELECT kind, agent_id, agent FROM eval_run WHERE id = ?", earlier))
                 .containsEntry("kind", "RETRIEVAL").containsEntry("agent_id", null).containsEntry("agent", null);
@@ -336,7 +336,7 @@ class SchemaMigrationTest {
                 + "tool_result_chars, records_returned, records_relevant) VALUES (?, ?, 'ANSWERED', 1, 0, 0, '[]', '[]')",
                 run, evalCase);
 
-        flyway().migrate();
+        Flyway.configure().configuration(flyway().getConfiguration()).target("20").load().migrate();
 
         assertThat(throwawayJdbc.queryForObject("SELECT status FROM eval_run WHERE id = ?", String.class, run))
                 .isEqualTo("COMPLETED");
@@ -396,6 +396,96 @@ class SchemaMigrationTest {
         for (String table : List.of("eval_scoring", "eval_answer_score", "eval_verdict")) {
             assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM " + table, Long.class)).as(table).isZero();
         }
+    }
+
+    // Scenario: A run from Phase 18 (agent runs, ADR 100)
+    @Test
+    void storedAgenticRunsBecomeAgentRunsOfOneRepeatAndRepeatsAreKeyed() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("20").load().migrate();
+        UUID agent = insertAgent();
+        UUID dataset = throwawayJdbc.queryForObject(
+                "INSERT INTO eval_dataset (name, source) VALUES ('kept', 'MANUAL') RETURNING id", UUID.class);
+        UUID retrieval = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_run (dataset_id, strategies, k_values, filters, status, cases_total, finished_at)
+                VALUES (?, '["naive"]', '[3]', '{}', 'COMPLETED', 1, now()) RETURNING id""", UUID.class, dataset);
+        UUID run = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status,
+                                      cases_total, finished_at)
+                VALUES (?, 'AGENTIC', ?, '{}', '["agentic"]', '[3]', '{}', 'COMPLETED', 1, now()) RETURNING id""",
+                UUID.class, dataset, agent);
+        UUID evalCase = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_case (dataset_id, external_id, question, question_type, difficulty, split,
+                                       alignment_status, source)
+                VALUES (?, 'Q-1', 'q', 'MULTI_HOP', 1, 'DEV', 'ALIGNED', 'MANUAL') RETURNING id""", UUID.class, dataset);
+        throwawayJdbc.update("INSERT INTO eval_result (run_id, case_id, strategy, retrieved, relevant) "
+                + "VALUES (?, ?, 'agentic', '[]', '[]')", run, evalCase);
+        throwawayJdbc.update("INSERT INTO eval_agent_case (run_id, case_id, outcome, model_calls, tool_calls, "
+                + "tool_result_chars, records_returned, records_relevant) VALUES (?, ?, 'ANSWERED', 1, 0, 0, '[]', '[]')",
+                run, evalCase);
+        UUID scoring = throwawayJdbc.queryForObject("INSERT INTO eval_scoring (run_id, status, cases_total, "
+                + "finished_at) VALUES (?, 'COMPLETED', 1, now()) RETURNING id", UUID.class, run);
+        throwawayJdbc.update("INSERT INTO eval_answer_score (scoring_id, case_id, answered, tools_used, steps, "
+                + "calls_wasted) VALUES (?, ?, true, '{}', '{}', '{}')", scoring, evalCase);
+        throwawayJdbc.update("INSERT INTO eval_verdict (scoring_id, case_id, kind, position) "
+                + "VALUES (?, ?, 'FORBIDDEN', 0)", scoring, evalCase);
+
+        flyway().migrate();
+
+        assertThat(throwawayJdbc.queryForMap("SELECT kind, repeats FROM eval_run WHERE id = ?", run))
+                .containsEntry("kind", "AGENT").containsEntry("repeats", 1);
+        assertThat(throwawayJdbc.queryForMap("SELECT kind, repeats FROM eval_run WHERE id = ?", retrieval))
+                .containsEntry("kind", "RETRIEVAL").containsEntry("repeats", 1);
+        assertThat(throwawayJdbc.queryForMap("SELECT repeat, turns FROM eval_agent_case WHERE run_id = ?", run))
+                .containsEntry("repeat", 1).containsEntry("turns", 0);
+        assertThat(throwawayJdbc.queryForObject("SELECT repeat FROM eval_result WHERE run_id = ?", Integer.class, run))
+                .isEqualTo(1);
+        for (String table : List.of("eval_answer_score", "eval_verdict")) {
+            assertThat(throwawayJdbc.queryForObject("SELECT repeat FROM " + table + " WHERE scoring_id = ?",
+                    Integer.class, scoring)).as(table).isEqualTo(1);
+        }
+
+        String insertRun = "INSERT INTO eval_run (dataset_id, kind, agent_id, agent, repeats, strategies, k_values, "
+                + "filters, status, cases_total) VALUES (?, ?, ?, ?::jsonb, ?, '[]', '[]', '{}', 'RUNNING', 1)";
+        Object[][] refusedRuns = {
+                {"AGENTIC", agent, "{}", 1},                                   // the old kind
+                {"AGENT", null, null, 1},                                      // an agent run without its agent
+                {"RETRIEVAL", null, null, 2},                                  // repeats on a retrieval run
+                {"AGENT", agent, "{}", 0},
+                {"AGENT", agent, "{}", 6}};
+        for (Object[] refused : refusedRuns) {
+            assertThatThrownBy(() -> throwawayJdbc.update(insertRun, dataset, refused[0], refused[1], refused[2],
+                    refused[3])).as(refused[0] + " " + refused[3]).isInstanceOf(DataIntegrityViolationException.class);
+        }
+
+        // Each repeat is its own row; the same repeat twice is refused.
+        String insertCase = "INSERT INTO eval_agent_case (run_id, case_id, repeat, turns, outcome, model_calls, "
+                + "tool_calls, tool_result_chars, records_returned, records_relevant) "
+                + "VALUES (?, ?, ?, ?, 'ANSWERED', 1, 0, 0, '[]', '[]')";
+        throwawayJdbc.update(insertCase, run, evalCase, 2, 3);
+        for (Object[] refused : new Object[][] {{1, 0}, {6, 0}, {3, -1}}) {
+            assertThatThrownBy(() -> throwawayJdbc.update(insertCase, run, evalCase, refused[0], refused[1]))
+                    .as(refused[0] + " " + refused[1]).isInstanceOf(DataIntegrityViolationException.class);
+        }
+        throwawayJdbc.update("INSERT INTO eval_result (run_id, case_id, strategy, repeat, retrieved, relevant) "
+                + "VALUES (?, ?, 'agentic', 2, '[]', '[]')", run, evalCase);
+
+        // A Naive or Hybrid answer has no trajectory, but never part of one.
+        String insertScore = "INSERT INTO eval_answer_score (scoring_id, case_id, repeat, answered, tools_used, "
+                + "steps, calls_wasted) VALUES (?, ?, ?, true, ?::jsonb, ?::jsonb, ?::jsonb)";
+        throwawayJdbc.update(insertScore, scoring, evalCase, 2, null, null, null);
+        assertThatThrownBy(() -> throwawayJdbc.update(insertScore, scoring, evalCase, 3, "{}", null, null))
+                .as("part of a trajectory").isInstanceOf(DataIntegrityViolationException.class);
+        String insertVerdict = "INSERT INTO eval_verdict (scoring_id, case_id, repeat, kind, position) "
+                + "VALUES (?, ?, ?, 'FORBIDDEN', 0)";
+        throwawayJdbc.update(insertVerdict, scoring, evalCase, 2);
+        assertThatThrownBy(() -> throwawayJdbc.update(insertVerdict, scoring, evalCase, 2))
+                .as("the same statement twice").isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> throwawayJdbc.update(insertVerdict, scoring, evalCase, 3))
+                .as("a verdict without its score").isInstanceOf(DataIntegrityViolationException.class);
+
+        // A repeat's verdicts go with its score.
+        throwawayJdbc.update("DELETE FROM eval_answer_score WHERE scoring_id = ? AND repeat = 2", scoring);
+        assertThat(throwawayJdbc.queryForList("SELECT repeat FROM eval_verdict", Integer.class)).containsExactly(1);
     }
 
     // Scenario: Upgrading a database with chats (retrieval-log)
@@ -601,7 +691,7 @@ class SchemaMigrationTest {
         flyway().migrate();
 
         assertThat(throwawayJdbc.queryForObject(
-                "SELECT (to_jsonb(r) - '{strategy_settings,kind,agent_id,agent}'::text[])::text FROM eval_run r", String.class)).isEqualTo(before);
+                "SELECT (to_jsonb(r) - '{strategy_settings,kind,agent_id,agent,repeats}'::text[])::text FROM eval_run r", String.class)).isEqualTo(before);
         assertThat(throwawayJdbc.queryForObject("SELECT strategy_settings FROM eval_run", String.class)).isNull();
     }
 

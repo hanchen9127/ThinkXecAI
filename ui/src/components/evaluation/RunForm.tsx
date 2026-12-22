@@ -13,7 +13,7 @@ import { toggleValue } from './evaluation'
 const K_VALUES = Array.from({ length: 20 }, (_, i) => i + 1)
 const FIRST_K = [3, 5, 10]
 
-type Kind = 'RETRIEVAL' | 'AGENTIC'
+type Kind = 'RETRIEVAL' | 'AGENT'
 const KINDS: { kind: Kind; label: string; description: string }[] = [
   {
     kind: 'RETRIEVAL',
@@ -21,7 +21,7 @@ const KINDS: { kind: Kind; label: string; description: string }[] = [
     description: 'Searches for each question and scores the ranking. Calls no chat model.',
   },
   {
-    kind: 'AGENTIC',
+    kind: 'AGENT',
     label: 'Agentic',
     description: 'Asks an agent each question and scores what it retrieved. Calls its model.',
   },
@@ -62,7 +62,7 @@ export default function RunForm({
   const [starting, setStarting] = useState(false)
   const [refusal, setRefusal] = useState<string>()
 
-  const agentic = kind === 'AGENTIC'
+  const agentic = kind === 'AGENT'
   const agent = agenticAgents.find((a) => a.id === chosenAgent) ?? agenticAgents[0]
   const picked = chosenStrategies ?? strategies
   const complete = agentic ? agent !== undefined : picked.length > 0 && kValues.length > 0

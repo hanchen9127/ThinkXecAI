@@ -595,7 +595,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
         EvalRunAgentVO asStarted = new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "deepseek-chat",
                 List.of("payment_platform"), maxModelCalls, maxToolCalls);
         assertThat(started.getStatus()).isEqualTo(Status.RUNNING);
-        assertThat(started.getKind()).isEqualTo(EvalRunVO.Kind.AGENTIC);
+        assertThat(started.getKind()).isEqualTo(EvalRunVO.Kind.AGENT);
         assertThat(started.getStrategies()).containsExactly("agentic");
         assertThat(started.getKValues()).containsExactly(3, 5, 10);
         assertThat(started.getStrategySettings()).isEqualTo(Map.of("agentic",
@@ -696,7 +696,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
         UUID agent = agent("AGENTIC", kbA, kbB);
         jdbcTemplate.update("""
                 INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status, cases_total)
-                VALUES (?, 'AGENTIC', ?, '{}', '["agentic"]', '[3]', '{}', 'RUNNING', 1)""", dataset, agent);
+                VALUES (?, 'AGENT', ?, '{}', '["agentic"]', '[3]', '{}', 'RUNNING', 1)""", dataset, agent);
 
         agents.deleteAgent(agent);
 

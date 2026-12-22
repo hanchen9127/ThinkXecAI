@@ -232,7 +232,7 @@ class EvalReportServiceTest extends ServiceTestSupport {
         return jdbcTemplate.queryForObject("""
                 INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status, cases_total,
                                       finished_at)
-                VALUES (?, 'AGENTIC', gen_random_uuid(), '{}', '["agentic"]', '[3]', '{}', 'COMPLETED', 4, now())
+                VALUES (?, 'AGENT', gen_random_uuid(), '{}', '["agentic"]', '[3]', '{}', 'COMPLETED', 4, now())
                 RETURNING id""", UUID.class, dataset);
     }
 

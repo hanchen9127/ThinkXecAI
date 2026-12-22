@@ -3,15 +3,15 @@
 <mapper namespace="com.thinkxecai.mapper.EvalRunMapper">
 
     <sql id="columns">
-        id, dataset_id, release_id, manifest_sha256, kind, agent_id, agent, strategies, strategy_settings, k_values,
+        id, dataset_id, release_id, manifest_sha256, kind, agent_id, agent, repeats, strategies, strategy_settings, k_values,
         filters, embedding_identity, kb_chunk_counts, status, reason, cases_total, cases_done, started_at, finished_at
     </sql>
 
     <!-- JSONB parameters arrive as text and are cast with ::jsonb. -->
     <insert id="insertRunning" useGeneratedKeys="true" keyProperty="id,startedAt" keyColumn="id,started_at">
-        INSERT INTO eval_run (dataset_id, release_id, manifest_sha256, kind, agent_id, agent, strategies,
+        INSERT INTO eval_run (dataset_id, release_id, manifest_sha256, kind, agent_id, agent, repeats, strategies,
                               strategy_settings, k_values, filters, status, cases_total)
-        VALUES (#{datasetId}, #{releaseId}, #{manifestSha256}, #{kind}, #{agentId}, #{agent}::jsonb,
+        VALUES (#{datasetId}, #{releaseId}, #{manifestSha256}, #{kind}, #{agentId}, #{agent}::jsonb, #{repeats},
                 #{strategies}::jsonb, #{strategySettings}::jsonb, #{kValues}::jsonb, #{filters}::jsonb, 'RUNNING', #{casesTotal})
     </insert>
 

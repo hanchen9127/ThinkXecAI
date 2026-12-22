@@ -113,7 +113,7 @@ class EvalResultServiceTest extends ServiceTestSupport {
     @Test
     void anAgenticRunsCasesSayHowTheyWentAndAFailedOneIsListed() {
         UUID session = insertChatSession(insertAgent("Support"), "Q-1");
-        jdbcTemplate.update("UPDATE eval_run SET kind = 'AGENTIC', agent_id = gen_random_uuid(), agent = '{}' "
+        jdbcTemplate.update("UPDATE eval_run SET kind = 'AGENT', agent_id = gen_random_uuid(), agent = '{}' "
                 + "WHERE id = ?", run);
         jdbcTemplate.update("DELETE FROM eval_result WHERE run_id = ? AND case_id = "
                 + "(SELECT id FROM eval_case WHERE dataset_id = ? AND external_id = 'Q-2')", run, dataset);

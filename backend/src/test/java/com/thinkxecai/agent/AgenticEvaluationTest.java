@@ -98,7 +98,7 @@ class AgenticEvaluationTest extends ServiceTestSupport {
                 "INSERT INTO eval_dataset (name, source) VALUES ('agentic', 'MANUAL') RETURNING id", UUID.class);
         run = jdbcTemplate.queryForObject("""
                 INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status, cases_total)
-                VALUES (?, 'AGENTIC', ?, '{}', '["agentic"]', '[3, 5, 10]', '{}', 'RUNNING', 3) RETURNING id""",
+                VALUES (?, 'AGENT', ?, '{}', '["agentic"]', '[3, 5, 10]', '{}', 'RUNNING', 3) RETURNING id""",
                 UUID.class, dataset, agent);
     }
 
