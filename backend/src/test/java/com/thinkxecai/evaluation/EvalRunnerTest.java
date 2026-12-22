@@ -75,10 +75,10 @@ class EvalRunnerTest {
         EvalCaseEntity evalCase = EvalCaseEntity.builder().id(UUID.randomUUID()).externalId("Q-1").question("q")
                 .expectedEvidence("{\"documents\": [], \"records\": []}").build();
         new EvalRunner(new RetrievalStrategyRegistry(List.of(naive)), new RankingScorer(List.of()),
-                mock(AgenticCaseRunner.class), new RunClockFactory(""), identity, runMapper, resultMapper,
+                mock(AgentCaseRunner.class), new RunClockFactory(""), identity, runMapper, resultMapper,
                 mock(EvalDatasetMapper.class), chunkMapper, transactions)
                 .run(new EvalRunner.Plan(RUN, UUID.randomUUID(), List.of(UUID.randomUUID()), List.of(evalCase), null,
-                        List.of("naive"), List.of(3)), () -> false);
+                        List.of("naive"), List.of(3), 1), () -> false);
     }
 
     private void assertFailedBeforeTheFirstCase(String reason) {

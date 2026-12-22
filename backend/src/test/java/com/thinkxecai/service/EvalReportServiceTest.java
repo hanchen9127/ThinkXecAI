@@ -12,6 +12,7 @@ import com.thinkxecai.model.vo.EvalRunReportVO.MeansVO;
 import com.thinkxecai.model.vo.EvalRunReportVO.OutcomeCountVO;
 import com.thinkxecai.model.vo.EvalRunReportVO.QuestionTypeMeansVO;
 import com.thinkxecai.model.vo.EvalRunReportVO.SetMeansVO;
+import com.thinkxecai.model.vo.EvalRunReportVO.SetSpreadVO;
 import com.thinkxecai.model.vo.EvalRunVO.Status;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,12 +60,12 @@ class EvalReportServiceTest extends ServiceTestSupport {
             assertThat(strategy.strategy()).isEqualTo("naive");
             assertThat(strategy.byK()).extracting(KReportVO::k).containsExactly(1, 3);
             KReportVO atOne = strategy.byK().get(0);
-            assertThat(atOne.overall()).isEqualTo(new MeansVO(2, 1, means(0.5, 0.5, 0.5, 0.5)));
+            assertThat(atOne.overall()).isEqualTo(new MeansVO(2, 1, means(0.5, 0.5, 0.5, 0.5), null));
             assertThat(atOne.byQuestionType()).containsExactly(
-                    new QuestionTypeMeansVO(QuestionType.SIMPLE_RETRIEVAL, 1, 0, means(0, 0, 0, 0)),
-                    new QuestionTypeMeansVO(QuestionType.MULTI_HOP, 1, 1, means(1, 1, 1, 1)));
+                    new QuestionTypeMeansVO(QuestionType.SIMPLE_RETRIEVAL, 1, 0, means(0, 0, 0, 0), null),
+                    new QuestionTypeMeansVO(QuestionType.MULTI_HOP, 1, 1, means(1, 1, 1, 1), null));
             KReportVO atThree = strategy.byK().get(1);
-            assertThat(atThree.overall()).isEqualTo(new MeansVO(2, 1, means(0.75, 0.375, 0.75, 0.75)));
+            assertThat(atThree.overall()).isEqualTo(new MeansVO(2, 1, means(0.75, 0.375, 0.75, 0.75), null));
         });
         assertThat(report.strategies().get(0).byK().get(0).overall().metrics().keySet())
                 .containsExactly("recall", "precision", "mrr", "ndcg");
@@ -79,7 +80,7 @@ class EvalReportServiceTest extends ServiceTestSupport {
         KReportVO atOne = service.getReport(run).strategies().get(0).byK().get(0);
 
         assertThat(atOne.byQuestionType().get(1)).isEqualTo(new QuestionTypeMeansVO(QuestionType.TEMPORAL_VERSIONED,
-                0, 1, null));
+                0, 1, null, null));
     }
 
     @Test
@@ -155,14 +156,72 @@ class EvalReportServiceTest extends ServiceTestSupport {
         AgenticReportVO agentic = service.getReport(run).agentic();
 
         assertThat(agentic.overall()).isEqualTo(new AgenticFiguresVO(4, 1, outcomes(2, 1), 1.6667, 1.3333, 1500.5,
-                2000.0, 167.0, new SetMeansVO(2, 0.3333, 0.6667), new SetMeansVO(3, 0.3333, 0.0833)));
+                2000.0, 167.0, new SetMeansVO(2, 0.3333, 0.6667), new SetMeansVO(3, 0.3333, 0.0833), null));
         assertThat(agentic.byQuestionType()).containsExactly(
                 new AgenticQuestionTypeVO(QuestionType.SIMPLE_RETRIEVAL, new AgenticFiguresVO(1, 0, outcomes(1, 0), 2.0,
-                        0.0, 2001.0, 2500.0, 0.0, new SetMeansVO(1, 0.1667, 0.3333), new SetMeansVO(1, 0.0, 0.0))),
+                        0.0, 2001.0, 2500.0, 0.0, new SetMeansVO(1, 0.1667, 0.3333), new SetMeansVO(1, 0.0, 0.0), null)),
                 new AgenticQuestionTypeVO(QuestionType.MULTI_HOP, new AgenticFiguresVO(2, 0, outcomes(1, 1), 1.5, 2.0,
-                        1000.0, 1500.0, 250.5, new SetMeansVO(1, 0.5, 1.0), new SetMeansVO(2, 0.5, 0.125))),
+                        1000.0, 1500.0, 250.5, new SetMeansVO(1, 0.5, 1.0), new SetMeansVO(2, 0.5, 0.125), null)),
                 new AgenticQuestionTypeVO(QuestionType.TEMPORAL_VERSIONED, new AgenticFiguresVO(1, 1, outcomes(0, 0),
-                        null, null, null, null, null, new SetMeansVO(0, null, null), new SetMeansVO(0, null, null))));
+                        null, null, null, null, null, new SetMeansVO(0, null, null), new SetMeansVO(0, null, null), null)));
+    }
+
+    // Scenario: Two repeats by hand (agent runs, ADR 100)
+    @Test
+    void anAgentRunsMeansAreOverItsRepeatsWithTheirSpread() {
+        UUID run = agenticRun();
+        UUID first = insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL);
+        UUID second = insertCase("Q-2", QuestionType.SIMPLE_RETRIEVAL);
+        // Repeat 1: recall 0.2 and 0.6, a mean of 0.4; repeat 2: 0.6 and 0.6, a mean of 0.6.
+        result(run, first, 1, "agentic", metrics(3, 0.2, 0, 0, 0));
+        result(run, second, 1, "agentic", metrics(3, 0.6, 0, 0, 0));
+        result(run, first, 2, "agentic", metrics(3, 0.6, 0, 0, 0));
+        result(run, second, 2, "agentic", metrics(3, 0.6, 0, 0, 0));
+
+        MeansVO overall = service.getReport(run).strategies().get(0).byK().get(0).overall();
+
+        assertThat(overall.measured()).isEqualTo(4);
+        assertThat(overall.metrics()).containsEntry("recall", 0.5);
+        assertThat(overall.sd()).containsEntry("recall", 0.1414).containsEntry("precision", 0.0);
+    }
+
+    // Scenario: One repeat (agent runs, ADR 100)
+    @Test
+    void oneRepeatHasMeansAndNoSpread() {
+        UUID run = agenticRun();
+        result(run, insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL), 1, "agentic", metrics(3, 0.2, 0, 0, 0));
+        agentCase(run, insertCase("Q-2", QuestionType.SIMPLE_RETRIEVAL), 1, "ANSWERED", 2, 1, 10, 20, 5, null, null);
+
+        EvalRunReportVO report = service.getReport(run);
+
+        assertThat(report.strategies().get(0).byK().get(0).overall().sd()).isNull();
+        assertThat(report.agentic().overall().modelCalls()).isEqualTo(2.0);
+        assertThat(report.agentic().overall().sd()).isNull();
+    }
+
+    // Failed cases are counted per repeat and left out of that repeat's means.
+    @Test
+    void anAgentRunsFiguresAreTheMeansOfItsRepeatsAndCountEveryRepeat() {
+        UUID run = agenticRun();
+        UUID first = insertCase("Q-1", QuestionType.SIMPLE_RETRIEVAL);
+        UUID second = insertCase("Q-2", QuestionType.SIMPLE_RETRIEVAL);
+        // Repeat 1: 2 and 4 model calls, a mean of 3; repeat 2: 6 and a failed case, a mean of 6.
+        agentCase(run, first, 1, "ANSWERED", 2, 0, null, null, 0, "1.0, 1.0", null);
+        agentCase(run, second, 1, "ANSWERED", 4, 2, null, null, 0, "0.0, 0.0", null);
+        agentCase(run, first, 2, "ASKED_USER", 6, 1, null, null, 0, "0.5, 0.5", null);
+        agentCase(run, second, 2, "FAILED", 9, 9, null, null, 0, null, null);
+
+        AgenticFiguresVO overall = service.getReport(run).agentic().overall();
+
+        assertThat(overall.cases()).isEqualTo(4);
+        assertThat(overall.failed()).isEqualTo(1);
+        assertThat(overall.outcomes()).isEqualTo(outcomes(2, 1));
+        assertThat(overall.modelCalls()).isEqualTo(4.5);
+        assertThat(overall.sd().modelCalls()).isEqualTo(2.1213);
+        assertThat(overall.sections()).isEqualTo(new SetMeansVO(3, 0.5, 0.5));
+        assertThat(overall.sd().sections().recall()).isEqualTo(0.0);
+        assertThat(overall.sd().totalTokens()).isNull();
+        assertThat(overall.sd().records()).isEqualTo(new SetSpreadVO(null, null));
     }
 
     @Test
@@ -239,11 +298,16 @@ class EvalReportServiceTest extends ServiceTestSupport {
     /** Sections and records as "recall, precision"; null when not measured. */
     private void agentCase(UUID run, UUID kase, String outcome, int modelCalls, int toolCalls, Integer maxPrompt,
                            Integer tokens, int characters, String sections, String records) {
+        agentCase(run, kase, 1, outcome, modelCalls, toolCalls, maxPrompt, tokens, characters, sections, records);
+    }
+
+    private void agentCase(UUID run, UUID kase, int repeat, String outcome, int modelCalls, int toolCalls,
+                           Integer maxPrompt, Integer tokens, int characters, String sections, String records) {
         jdbcTemplate.update("""
-                INSERT INTO eval_agent_case (run_id, case_id, outcome, reason, model_calls, tool_calls, max_prompt_tokens,
-                                             total_tokens, tool_result_chars, records_returned, records_relevant,
-                                             section_metrics, record_metrics)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '[]', ?::jsonb, ?::jsonb)""", run, kase, outcome,
+                INSERT INTO eval_agent_case (run_id, case_id, repeat, outcome, reason, model_calls, tool_calls,
+                                             max_prompt_tokens, total_tokens, tool_result_chars, records_returned,
+                                             records_relevant, section_metrics, record_metrics)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '[]', ?::jsonb, ?::jsonb)""", run, kase, repeat, outcome,
                 "FAILED".equals(outcome) ? "down" : null, modelCalls, toolCalls, maxPrompt, tokens, characters,
                 scores(sections), scores(records));
     }
@@ -269,9 +333,13 @@ class EvalReportServiceTest extends ServiceTestSupport {
     }
 
     private void result(UUID run, UUID kase, String strategy, String metrics) {
+        result(run, kase, 1, strategy, metrics);
+    }
+
+    private void result(UUID run, UUID kase, int repeat, String strategy, String metrics) {
         jdbcTemplate.update("""
-                INSERT INTO eval_result (run_id, case_id, strategy, retrieved, relevant, metrics)
-                VALUES (?, ?, ?, '[]', '[]', ?::jsonb)""", run, kase, strategy, metrics);
+                INSERT INTO eval_result (run_id, case_id, repeat, strategy, retrieved, relevant, metrics)
+                VALUES (?, ?, ?, ?, '[]', '[]', ?::jsonb)""", run, kase, repeat, strategy, metrics);
     }
 
     /** Stored metrics: groups of k, recall, precision, mrr, ndcg. */

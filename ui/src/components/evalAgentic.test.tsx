@@ -32,6 +32,7 @@ const agenticRun: EvalRun = {
   agent: {
     id: 'a1',
     name: 'Support agent',
+    ragMode: 'AGENTIC',
     model: 'deepseek-chat',
     toolPacks: ['orders'],
     maxModelCalls: 12,
@@ -65,6 +66,7 @@ const report: EvalRunReport = {
           measured: 2,
           notMeasured: 0,
           metrics: { recall: 0.5, precision: 0.25, mrr: 0.4, ndcg: 0.45 },
+          sd: null,
         },
         byQuestionType: [],
       })),
@@ -82,6 +84,7 @@ const report: EvalRunReport = {
       toolResultChars: 812,
       sections: { measured: 2, recall: 0.75, precision: 0.2 },
       records: { measured: 1, recall: 0.5, precision: 1 },
+      sd: null,
     },
     byQuestionType: [
       {
@@ -97,6 +100,7 @@ const report: EvalRunReport = {
           toolResultChars: 812,
           sections: { measured: 2, recall: 0.75, precision: 0.2 },
           records: { measured: 1, recall: 0.5, precision: 1 },
+          sd: null,
         },
       },
       {
@@ -112,6 +116,7 @@ const report: EvalRunReport = {
           toolResultChars: null,
           sections: { measured: 0, recall: null, precision: null },
           records: { measured: 0, recall: null, precision: null },
+          sd: null,
         },
       },
     ],
@@ -120,6 +125,7 @@ const report: EvalRunReport = {
 
 const answered: EvalCaseResult = {
   caseId: 'c1',
+  repeat: 1,
   externalId: 'q-0001',
   question: 'Where is my order?',
   questionType: 'SIMPLE_RETRIEVAL',
@@ -151,6 +157,7 @@ const answered: EvalCaseResult = {
     ],
     expectedRecords: ['order:1', 'order:3'],
     sessionId: 's7',
+    turns: 0,
   },
 }
 const failedCase: EvalCaseResult = {
@@ -174,6 +181,7 @@ const failedCase: EvalCaseResult = {
     returnedRecords: [],
     expectedRecords: [],
     sessionId: null,
+    turns: 0,
   },
 }
 
@@ -385,6 +393,24 @@ describe("an Agentic run's page", () => {
     expect(fact('Model calls a case')).toHaveTextContent('at most 12')
     expect(fact('Tool calls a case')).toHaveTextContent('at most 20')
     expect(screen.getByText(/^Release/)).toHaveTextContent('at k 3, 5, 10; filters: none.')
+  })
+
+  // A fixed pipeline has no limits on calls (ADR 100)
+  it("says a Hybrid agent's run makes one model call and no tool calls", async () => {
+    const hybrid = {
+      ...agenticRun.agent!,
+      ragMode: 'HYBRID',
+      toolPacks: [],
+      maxModelCalls: null,
+      maxToolCalls: null,
+    }
+    backend({ 'GET /eval/runs/r1': { ...agenticRun, agent: hybrid } })
+    await openRun()
+
+    const fact = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling
+    expect(fact('Model calls a case')).toHaveTextContent('One')
+    expect(fact('Tool calls a case')).toHaveTextContent('None')
+    expect(fact('Tool packs')).toHaveTextContent('None')
   })
 
   // Scenario: A run with a failed case

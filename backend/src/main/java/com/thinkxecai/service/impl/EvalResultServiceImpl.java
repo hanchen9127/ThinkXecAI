@@ -113,8 +113,8 @@ public class EvalResultServiceImpl implements EvalResultService {
                 relevant.add(new RelevantSectionVO(names.get(id), index < 0 ? null : index + 1));
             }
             EvalCaseResultRowEntity row = result.row();
-            cases.add(new CaseResultVO(row.getCaseId().toString(), row.getExternalId(), row.getQuestion(),
-                    QuestionType.valueOf(row.getQuestionType()), row.getDifficulty(), CaseSplit.valueOf(row.getSplit()),
+            cases.add(new CaseResultVO(row.getCaseId().toString(), row.getRepeat(), row.getExternalId(),
+                    row.getQuestion(), QuestionType.valueOf(row.getQuestionType()), row.getDifficulty(), CaseSplit.valueOf(row.getSplit()),
                     result.atK() != null, ordered(result.atK()), relevant, ranked,
                     agentic(agentCaseById.get(new CaseRepeat(row.getCaseId(), row.getRepeat())))));
         }
@@ -196,6 +196,6 @@ public class EvalResultServiceImpl implements EvalResultService {
                 read(row.getSectionMetrics(), new TypeReference<>() { }),
                 read(row.getRecordMetrics(), new TypeReference<>() { }),
                 returned.stream().map(id -> new ReturnedRecordVO(id, expected.contains(id))).toList(), expected,
-                row.getSessionId() == null ? null : row.getSessionId().toString());
+                row.getSessionId() == null ? null : row.getSessionId().toString(), row.getTurns());
     }
 }

@@ -19,7 +19,8 @@ import java.util.UUID;
 /**
  * What an agent's run of one case returned and used, read from its session alone (ADR 097).
  *
- * @param sections        the sections its knowledge tools returned, in the order first returned, each once
+ * @param sections        the sections its knowledge tools or its fixed retrieval returned, in the order first
+ *                        returned, each once
  * @param records         the evidence ids its data tools returned, in the order first returned, each once
  * @param modelCalls      the model's replies; the extraction call (ADR 096) is not one, as for the run's limits
  * @param toolCalls       the tool calls those replies asked for
@@ -40,10 +41,9 @@ record AgenticCaseScore(List<UUID> sections, List<String> records, int modelCall
         Set<String> records = new LinkedHashSet<>();
         for (RetrievalLogEntry entry : log) {
             switch (entry.kind()) {
-                case KNOWLEDGE_TOOL -> entry.chunks().stream().map(RetrievedChunk::chunkId).forEach(sections::add);
+                case KNOWLEDGE_TOOL, RETRIEVAL ->
+                        entry.chunks().stream().map(RetrievedChunk::chunkId).forEach(sections::add);
                 case DATA_TOOL -> records.addAll(entry.recordIds());
-                case RETRIEVAL -> {
-                }
             }
         }
         int modelCalls = 0;

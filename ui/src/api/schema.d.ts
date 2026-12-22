@@ -700,6 +700,8 @@ export interface components {
             toolResultChars: number;
             /** Format: int32 */
             totalTokens: number | null;
+            /** Format: int32 */
+            turns: number;
         };
         AgenticFiguresVO: {
             /** Format: int32 */
@@ -712,6 +714,7 @@ export interface components {
             modelCalls: number | null;
             outcomes: components["schemas"]["OutcomeCountVO"][];
             records: components["schemas"]["SetMeansVO"];
+            sd: components["schemas"]["AgenticSpreadVO"] | null;
             sections: components["schemas"]["SetMeansVO"];
             /** Format: double */
             toolCalls: number | null;
@@ -728,6 +731,20 @@ export interface components {
         AgenticReportVO: {
             byQuestionType: components["schemas"]["AgenticQuestionTypeVO"][];
             overall: components["schemas"]["AgenticFiguresVO"];
+        };
+        AgenticSpreadVO: {
+            /** Format: double */
+            maxPromptTokens: number | null;
+            /** Format: double */
+            modelCalls: number | null;
+            records: components["schemas"]["SetSpreadVO"];
+            sections: components["schemas"]["SetSpreadVO"];
+            /** Format: double */
+            toolCalls: number | null;
+            /** Format: double */
+            toolResultChars: number | null;
+            /** Format: double */
+            totalTokens: number | null;
         };
         ApiResponseAgentVO: {
             /** Format: int32 */
@@ -993,6 +1010,8 @@ export interface components {
             questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
             ranked: components["schemas"]["RankedSectionVO"][];
             relevant: components["schemas"]["RelevantSectionVO"][];
+            /** Format: int32 */
+            repeat: number;
             /** @enum {string} */
             split: "DEV" | "TEST";
         };
@@ -1196,11 +1215,12 @@ export interface components {
         EvalRunAgentVO: {
             id: string;
             /** Format: int32 */
-            maxModelCalls: number;
+            maxModelCalls: number | null;
             /** Format: int32 */
-            maxToolCalls: number;
+            maxToolCalls: number | null;
             model: string;
             name: string;
+            ragMode: string;
             toolPacks: string[];
         };
         EvalRunFiltersVO: {
@@ -1361,6 +1381,9 @@ export interface components {
             } | null;
             /** Format: int32 */
             notMeasured: number;
+            sd: {
+                [key: string]: number;
+            } | null;
         };
         MetadataFilterVO: {
             apiVersion: string | null;
@@ -1400,6 +1423,9 @@ export interface components {
             notMeasured: number;
             /** @enum {string} */
             questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
+            sd: {
+                [key: string]: number;
+            } | null;
         };
         RagModeVO: {
             description: string;
@@ -1475,6 +1501,12 @@ export interface components {
             /** Format: double */
             recall?: number;
         };
+        SetSpreadVO: {
+            /** Format: double */
+            precision: number | null;
+            /** Format: double */
+            recall: number | null;
+        };
         SettleVerdictRequest: {
             claims?: components["schemas"]["Claim"][];
             forbidden?: components["schemas"]["Verdict"][];
@@ -1499,6 +1531,8 @@ export interface components {
             difficulties?: number[];
             kValues?: number[];
             questionTypes?: ("SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE")[];
+            /** Format: int32 */
+            repeats?: number;
             splits?: ("DEV" | "TEST")[];
             strategies?: string[];
         };

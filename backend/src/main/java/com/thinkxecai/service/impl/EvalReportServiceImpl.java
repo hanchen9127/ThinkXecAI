@@ -23,7 +23,9 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 
@@ -75,7 +77,7 @@ public class EvalReportServiceImpl implements EvalReportService {
                     if (!ofType.isEmpty()) {
                         MeansVO means = means(ofType, k, names);
                         byType.add(new QuestionTypeMeansVO(type, means.measured(), means.notMeasured(),
-                                means.metrics()));
+                                means.metrics(), means.sd()));
                     }
                 }
                 byK.add(new KReportVO(k, means(ofStrategy, k, names), byType));
@@ -87,8 +89,42 @@ public class EvalReportServiceImpl implements EvalReportService {
                 agentic ? AgenticReport.of(agentCaseMapper.listByRunId(runId)) : null);
     }
 
-    /** The means at {@code k} over the measured results, in their stored order; rounded once, here. */
+    /**
+     * The means at {@code k} over the measured results, in their stored order: each repeat's means, then their mean
+     * and spread over the repeats (ADR 100); rounded once, at the end. A retrieval run has one repeat, so no spread.
+     */
     private static MeansVO means(List<Scored> results, int k, List<String> names) {
+        Map<Integer, List<Scored>> byRepeat = new TreeMap<>();
+        results.forEach(result -> byRepeat.computeIfAbsent(result.repeat(), repeat -> new ArrayList<>()).add(result));
+        int measured = 0;
+        Map<String, List<Double>> repeatMeans = new LinkedHashMap<>();
+        names.forEach(name -> repeatMeans.put(name, new ArrayList<>()));
+        for (List<Scored> repeat : byRepeat.values()) {
+            Sums sums = sums(repeat, k, names);
+            measured += sums.measured();
+            for (String name : names) {
+                repeatMeans.get(name).add(sums.measured() == 0 ? null : sums.byName().get(name) / sums.measured());
+            }
+        }
+        if (measured == 0) {
+            return new MeansVO(0, results.size(), null, null);
+        }
+        Map<String, Double> metrics = new LinkedHashMap<>();
+        Map<String, Double> sd = new LinkedHashMap<>();
+        for (String name : names) {
+            Spread spread = Spread.of(repeatMeans.get(name));
+            metrics.put(name, spread.mean());
+            sd.put(name, spread.sd());
+        }
+        boolean spread = sd.values().stream().anyMatch(Objects::nonNull);
+        return new MeansVO(measured, results.size() - measured, metrics, spread ? sd : null);
+    }
+
+    /** One repeat's sums at {@code k} by metric name, over its {@code measured} results. */
+    private record Sums(int measured, Map<String, Double> byName) {
+    }
+
+    private static Sums sums(List<Scored> results, int k, List<String> names) {
         int measured = 0;
         Map<String, Double> sums = new LinkedHashMap<>();
         for (Scored result : results) {
@@ -107,14 +143,7 @@ public class EvalReportServiceImpl implements EvalReportService {
                 sums.merge(name, value, Double::sum);
             }
         }
-        if (measured == 0) {
-            return new MeansVO(0, results.size(), null);
-        }
-        Map<String, Double> metrics = new LinkedHashMap<>();
-        for (String name : names) {
-            metrics.put(name, rounded(sums.get(name) / measured));
-        }
-        return new MeansVO(measured, results.size() - measured, metrics);
+        return new Sums(measured, sums);
     }
 
     static double rounded(double value) {
@@ -139,12 +168,12 @@ public class EvalReportServiceImpl implements EvalReportService {
     }
 
     /** One stored result, its metrics read: {@code {"<k>": {"<metric>": value}}}, null when not measured. */
-    private record Scored(String externalId, String strategy, String questionType,
+    private record Scored(String externalId, int repeat, String strategy, String questionType,
                           Map<String, Map<String, Double>> metrics) {
 
         static Scored of(EvalCaseResultEntity result) {
-            return new Scored(result.getExternalId(), result.getStrategy(), result.getQuestionType(),
-                    read(result.getMetrics(), new TypeReference<>() { }));
+            return new Scored(result.getExternalId(), result.getRepeat(), result.getStrategy(),
+                    result.getQuestionType(), read(result.getMetrics(), new TypeReference<>() { }));
         }
     }
 

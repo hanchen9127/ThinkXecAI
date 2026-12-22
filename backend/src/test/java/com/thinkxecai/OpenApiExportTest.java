@@ -205,8 +205,11 @@ class OpenApiExportTest {
         // An Agentic run's agent (ADR 097): null for a retrieval run, complete when given.
         assertThat(names(run.at("/properties/kind/enum"))).containsExactly("RETRIEVAL", "AGENT");
         assertThat(run.at("/properties/agent/oneOf/0/$ref").asText()).isEqualTo("#/components/schemas/EvalRunAgentVO");
-        assertThat(names(schema("EvalRunAgentVO").get("required"))).containsExactlyInAnyOrder("id", "name", "model",
-                "toolPacks", "maxModelCalls", "maxToolCalls");
+        assertThat(names(schema("EvalRunAgentVO").get("required"))).containsExactlyInAnyOrder("id", "name", "ragMode",
+                "model", "toolPacks", "maxModelCalls", "maxToolCalls");
+        // A fixed pipeline has no limits on model and tool calls (ADR 100).
+        assertThat(names(schema("EvalRunAgentVO").at("/properties/maxModelCalls/type"))).containsExactly("integer",
+                "null");
         assertThat(names(schema("ChatSessionVO").at("/properties/evalRunId/type"))).containsExactly("string", "null");
         assertThat(names(run.at("/properties/kValues/type"))).containsExactly("array");
         assertThat(names(run.at("/properties/reason/type"))).containsExactly("string", "null");
@@ -226,13 +229,15 @@ class OpenApiExportTest {
                 .isEqualTo("#/components/schemas/AgenticReportVO");
         assertThat(names(schema("AgenticFiguresVO").get("required"))).containsExactlyInAnyOrder("cases", "failed",
                 "outcomes", "modelCalls", "toolCalls", "maxPromptTokens", "totalTokens", "toolResultChars", "sections",
-                "records");
+                "records", "sd");
+        // The spread over an agent run's repeats (ADR 100): null for a retrieval run or one repeat.
+        assertThat(names(schema("MeansVO").get("required"))).containsExactlyInAnyOrder("measured", "notMeasured",
+                "metrics", "sd");
+        assertThat(names(schema("MeansVO").at("/properties/sd/type"))).containsExactly("object", "null");
         assertThat(names(schema("AgenticFiguresVO").at("/properties/totalTokens/type"))).containsExactly("number", "null");
         assertThat(names(schema("SetMeansVO").at("/properties/recall/type"))).containsExactly("number", "null");
         assertThat(names(schema("OutcomeCountVO").at("/properties/outcome/enum"))).containsExactly("ANSWERED",
                 "TERMINATED", "ASKED_USER", "MAX_STEPS", "MODEL_CALLS", "FAILED");
-        assertThat(names(schema("MeansVO").get("required"))).containsExactlyInAnyOrder("measured", "notMeasured",
-                "metrics");
         assertThat(names(schema("MeansVO").at("/properties/metrics/type"))).containsExactly("object", "null");
         assertThat(names(schema("MeansVO").at("/properties/metrics/additionalProperties/type")))
                 .containsExactly("number");
@@ -267,15 +272,15 @@ class OpenApiExportTest {
         // Per-case results (ADR 080): metrics by name, null when the case was not measured; a relevant section's
         // rank is null when it is not in the top k.
         JsonNode caseResult = schema("CaseResultVO");
-        assertThat(names(caseResult.get("required"))).containsExactlyInAnyOrder("caseId", "externalId", "question",
-                "questionType", "difficulty", "split", "measured", "metrics", "relevant", "ranked",
+        assertThat(names(caseResult.get("required"))).containsExactlyInAnyOrder("caseId", "repeat", "externalId",
+                "question", "questionType", "difficulty", "split", "measured", "metrics", "relevant", "ranked",
                 "agentic");
         assertThat(caseResult.at("/properties/agentic/oneOf/0/$ref").asText())
                 .isEqualTo("#/components/schemas/AgenticCaseVO");
         JsonNode agenticCase = schema("AgenticCaseVO");
         assertThat(names(agenticCase.get("required"))).containsExactlyInAnyOrder("outcome", "reason", "modelCalls",
                 "toolCalls", "maxPromptTokens", "totalTokens", "toolResultChars", "sections", "records",
-                "returnedRecords", "expectedRecords", "sessionId");
+                "returnedRecords", "expectedRecords", "sessionId", "turns");
         assertThat(agenticCase.at("/properties/records/oneOf/0/$ref").asText())
                 .isEqualTo("#/components/schemas/SetScores");
         assertThat(names(agenticCase.at("/properties/sessionId/type"))).containsExactly("string", "null");

@@ -18,6 +18,7 @@ import com.thinkxecai.model.entity.ChatMessageEntity;
 import com.thinkxecai.model.entity.ChatSessionEntity;
 import com.thinkxecai.model.entity.EvalAgentCaseEntity;
 import com.thinkxecai.model.entity.EvalCaseEntity;
+import com.thinkxecai.model.entity.EvalResultEntity;
 import com.thinkxecai.service.RetrievalLogService;
 import jakarta.annotation.Nullable;
 import org.springframework.stereotype.Component;
@@ -30,12 +31,13 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 /**
- * Asks one case of an Agentic evaluation run (ADR 097): its question once, the first message only of a case with
- * several turns, in a chat session of its own that belongs to the run, through the same path as a chat's run. What the
- * session then holds is scored and stored with the run's count, in one transaction.
+ * Asks one repeat of one case of an agent evaluation run (ADR 097, ADR 100): its question once, in a chat session of
+ * its own that belongs to the run, through the same path as a chat's run of the agent's mode. What the session then
+ * holds is scored and stored with the run's count, in one transaction: the sections its knowledge tools or its fixed
+ * retrieval returned, and the records its data tools returned.
  */
 @Component
-class AgenticCaseRunner {
+class AgentCaseRunner {
 
     private final AgentRunner agentRunner;
     private final AgentMapper agentMapper;
@@ -53,7 +55,7 @@ class AgenticCaseRunner {
     private record Asked(UUID sessionId, UUID messageId) {
     }
 
-    AgenticCaseRunner(AgentRunner agentRunner, AgentMapper agentMapper, ChatSessionMapper sessionMapper,
+    AgentCaseRunner(AgentRunner agentRunner, AgentMapper agentMapper, ChatSessionMapper sessionMapper,
                       ChatMessageMapper messageMapper, ChatMessageConverter messageConverter,
                       RetrievalLogService retrievalLog, RankingScorer scorer, EvalResultMapper resultMapper,
                       EvalAgentCaseMapper agentCaseMapper, EvalRunMapper runMapper,
@@ -76,10 +78,12 @@ class AgenticCaseRunner {
      * ({@code FAILED} with its reason); anything else that fails, such as the agent having been deleted, is thrown and
      * is the evaluation run's failure.
      *
+     * @param repeat   which repeat of the case, from 1
      * @param runStart the clock of a case without a moment of its own
      * @return false when a stop ended the case: nothing of it is kept
      */
-    boolean run(EvalRunner.Plan plan, EvalCaseEntity evalCase, RunClock runStart, BooleanSupplier stopRequested) {
+    boolean run(EvalRunner.Plan plan, EvalCaseEntity evalCase, int repeat, RunClock runStart,
+                BooleanSupplier stopRequested) {
         Asked asked = transaction.execute(status -> ask(plan, evalCase));
         RunClock clock = evalCase.getAsOf() == null ? runStart
                 : RunClock.fixed(evalCase.getAsOf().toInstant(), runStart.zone());
@@ -91,7 +95,7 @@ class AgenticCaseRunner {
             sessionMapper.deleteById(asked.sessionId());
             return false;
         }
-        store(plan, evalCase, asked.sessionId(), ending);
+        store(plan, evalCase, repeat, asked.sessionId(), ending);
         return true;
     }
 
@@ -109,7 +113,8 @@ class AgenticCaseRunner {
         return new Asked(session.getId(), question.getId());
     }
 
-    private void store(EvalRunner.Plan plan, EvalCaseEntity evalCase, UUID sessionId, AgentRunner.Ending ending) {
+    private void store(EvalRunner.Plan plan, EvalCaseEntity evalCase, int repeat, UUID sessionId,
+                       AgentRunner.Ending ending) {
         List<ChatMessageDTO> messages = messageMapper.listBySessionId(sessionId).stream()
                 .map(messageConverter::toDTO).toList();
         AgenticCaseScore score = AgenticCaseScore.of(messages, retrievalLog.listBySession(sessionId), ending.notice());
@@ -117,7 +122,7 @@ class AgenticCaseRunner {
         boolean failed = failure != null;
         Set<String> expectedRecords = CaseEvidence.records(evalCase);
         EvalAgentCaseEntity row = EvalAgentCaseEntity.builder()
-                .runId(plan.runId()).caseId(evalCase.getId()).sessionId(sessionId)
+                .runId(plan.runId()).caseId(evalCase.getId()).repeat(repeat).sessionId(sessionId)
                 .outcome(failed ? AgentCaseOutcome.FAILED.name() : ending.outcome().name())
                 .reason(failure)
                 .modelCalls(score.modelCalls()).toolCalls(score.toolCalls())
@@ -131,7 +136,9 @@ class AgenticCaseRunner {
         transaction.executeWithoutResult(status -> {
             agentCaseMapper.insert(row);
             if (!failed) {
-                resultMapper.insert(scorer.result(plan, evalCase, plan.strategies().get(0), score.sections()));
+                EvalResultEntity result = scorer.result(plan, evalCase, plan.strategies().get(0), score.sections());
+                result.setRepeat(repeat);
+                resultMapper.insert(result);
             }
             runMapper.countCaseDone(plan.runId());
         });

@@ -201,8 +201,9 @@ function AgentFacts({ agent }: { agent: NonNullable<EvalRun['agent']> }) {
     ['Agent', agent.name],
     ['Model', agent.model],
     ['Tool packs', agent.toolPacks.join(', ') || 'None'],
-    ['Model calls a case', `at most ${agent.maxModelCalls}`],
-    ['Tool calls a case', `at most ${agent.maxToolCalls}`],
+    // A fixed pipeline (Naive, Hybrid) answers with one model call and calls no tools.
+    ['Model calls a case', agent.maxModelCalls === null ? 'One' : `at most ${agent.maxModelCalls}`],
+    ['Tool calls a case', agent.maxToolCalls === null ? 'None' : `at most ${agent.maxToolCalls}`],
   ]
   return (
     <dl className="m-0 grid grid-cols-5 gap-3 border-t border-line pt-3">

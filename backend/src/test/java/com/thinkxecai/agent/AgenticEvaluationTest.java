@@ -141,6 +141,59 @@ class AgenticEvaluationTest extends ServiceTestSupport {
                 .containsEntry("ks", "3,5,10");
     }
 
+    // Scenarios: Three repeats of two cases; The run clock is the case's moment (in every repeat) (ADR 100)
+    @Test
+    void eachRepeatOfACaseIsAskedInASessionOfItsOwnAtTheCasesMoment() {
+        insertCase("Q-1", "2026-01-15T10:00:00Z", evidence(List.of(first)));
+        insertCase("Q-2", null, evidence(List.of(first)));
+        for (int repeat = 1; repeat <= 3; repeat++) {
+            model.thenCall("", lookup("c" + repeat, "r1")).thenReply("Answer " + repeat);
+        }
+        model.thenReply("Two").thenReply("Two").thenReply("Two");
+        jdbcTemplate.update("UPDATE eval_run SET repeats = 3, cases_total = 6 WHERE id = ?", run);
+
+        execute(3, "agentic", NO_STOP);
+
+        assertThat(runRow()).containsEntry("status", "COMPLETED").containsEntry("cases_done", 6);
+        assertThat(countRows("chat_session", "eval_run_id = ?", run)).isEqualTo(6);
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT c.external_id || ' ' || a.repeat FROM eval_agent_case a JOIN eval_case c ON c.id = a.case_id
+                WHERE a.run_id = ? ORDER BY c.external_id, a.repeat""", String.class, run))
+                .containsExactly("Q-1 1", "Q-1 2", "Q-1 3", "Q-2 1", "Q-2 2", "Q-2 3");
+        assertThat(jdbcTemplate.queryForList("SELECT repeat FROM eval_result WHERE run_id = ? ORDER BY repeat",
+                Integer.class, run)).containsExactly(1, 1, 2, 2, 3, 3);
+        for (int repeat = 1; repeat <= 3; repeat++) {
+            List<Map<String, Object>> messages = messages((UUID) caseRow("Q-1", repeat).get("session_id"));
+            assertThat(instantIn((String) messages.get(2).get("content"))).as("repeat " + repeat)
+                    .isEqualTo(Instant.parse("2026-01-15T10:00:00Z"));
+            assertThat(messages.get(3)).containsEntry("content", "Answer " + repeat);
+        }
+    }
+
+    // Scenario: A Hybrid case (its first reply is the answer; its ranking is its retrieval) (ADR 100)
+    @Test
+    void aHybridCaseIsItsFirstReplyAndItsRankingIsWhatItsRetrievalReturned() {
+        jdbcTemplate.update("UPDATE agent SET rag_mode = 'HYBRID', allowed_tool_packs = '[]'::jsonb WHERE id = ?", agent);
+        insertCase("Q-1", null, evidence(List.of(first, third)));
+        model.thenReply("Hybrid's answer");
+
+        execute(1, "hybrid", NO_STOP);
+
+        Map<String, Object> row = caseRow("Q-1", 1);
+        assertThat(row).containsEntry("outcome", "ANSWERED").containsEntry("model_calls", 1)
+                .containsEntry("tool_calls", 0).containsEntry("reason", null);
+        UUID session = (UUID) row.get("session_id");
+        List<String> logged = jdbcTemplate.queryForList("""
+                SELECT c->>'chunkId' FROM retrieval_log l, jsonb_array_elements(l.chunks) WITH ORDINALITY AS e(c, n)
+                WHERE l.session_id = ? AND l.kind = 'RETRIEVAL' ORDER BY n""", String.class, session);
+        assertThat(logged).hasSize(3);
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT e.id FROM eval_result r, jsonb_array_elements_text(r.retrieved) WITH ORDINALITY AS e(id, n)
+                WHERE r.run_id = ? AND r.strategy = 'hybrid' AND r.repeat = 1 ORDER BY n""", String.class, run))
+                .isEqualTo(logged);
+        assertThat(row.get("section_metrics").toString()).startsWith("{\"recall\": 1.0, \"precision\": 0.66");
+    }
+
     // Scenarios: A case that asks the user; A provider without usage; No knowledge tool was called
     @Test
     void aCaseThatAsksTheUserIsStoredAndNobodyAnswers() {
@@ -151,7 +204,7 @@ class AgenticEvaluationTest extends ServiceTestSupport {
         execute(NO_STOP);
 
         Map<String, Object> row = caseRow("Q-1");
-        assertThat(row).containsEntry("outcome", "ASKED_USER").containsEntry("model_calls", 1)
+        assertThat(row).containsEntry("outcome", "ASKED_USER").containsEntry("model_calls", 1).containsEntry("turns", 0)
                 .containsEntry("tool_calls", 1).containsEntry("total_tokens", null)
                 .containsEntry("max_prompt_tokens", null).containsEntry("record_metrics", null)
                 .containsEntry("section_metrics", "{\"recall\": 0.0, \"precision\": 0.0}");
@@ -304,8 +357,12 @@ class AgenticEvaluationTest extends ServiceTestSupport {
     }
 
     private void execute(BooleanSupplier stopRequested) {
+        execute(1, "agentic", stopRequested);
+    }
+
+    private void execute(int repeats, String strategy, BooleanSupplier stopRequested) {
         runner.run(new EvalRunner.Plan(run, dataset, List.of(kb), caseMapper.listForRun(dataset, null, null, null), agent,
-                List.of("agentic"), List.of(3, 5, 10)), stopRequested);
+                List.of(strategy), List.of(3, 5, 10), repeats), stopRequested);
     }
 
     private Map<String, Object> runRow() {
@@ -313,12 +370,16 @@ class AgenticEvaluationTest extends ServiceTestSupport {
     }
 
     private Map<String, Object> caseRow(String externalId) {
+        return caseRow(externalId, 1);
+    }
+
+    private Map<String, Object> caseRow(String externalId, int repeat) {
         return jdbcTemplate.queryForMap("""
                 SELECT a.session_id, a.outcome, a.reason, a.model_calls, a.tool_calls, a.max_prompt_tokens, a.total_tokens,
                        a.tool_result_chars, a.records_returned::text AS returned, a.records_relevant::text AS relevant,
-                       a.record_metrics::text AS record_metrics, a.section_metrics::text AS section_metrics
+                       a.record_metrics::text AS record_metrics, a.section_metrics::text AS section_metrics, a.turns
                 FROM eval_agent_case a JOIN eval_case c ON c.id = a.case_id
-                WHERE a.run_id = ? AND c.external_id = ?""", run, externalId);
+                WHERE a.run_id = ? AND c.external_id = ? AND a.repeat = ?""", run, externalId, repeat);
     }
 
     private List<Map<String, Object>> messages(UUID session) {

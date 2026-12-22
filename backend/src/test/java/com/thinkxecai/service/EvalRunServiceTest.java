@@ -583,16 +583,16 @@ class EvalRunServiceTest extends ServiceTestSupport {
         }
     }
 
-    // Scenarios: An Agentic run starts in the background; An Agentic run names its agent
+    // Scenarios: An Agentic run starts in the background; An Agentic run names its agent (ADR 097, ADR 100)
     @Test
     void anAgenticRunIsAcceptedAndKeepsItsAgentAsItWas() {
         UUID agent = agent("AGENTIC", kbB, kbA);
 
         when(chatClientRegistry.get(anyString())).thenThrow(new IllegalArgumentException("no such model"));
 
-        EvalRunVO started = service.startRun(agenticRequest(agent));
+        EvalRunVO started = service.startRun(agenticRequest(agent).toBuilder().repeats(1).build());
 
-        EvalRunAgentVO asStarted = new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "deepseek-chat",
+        EvalRunAgentVO asStarted = new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "AGENTIC", "deepseek-chat",
                 List.of("payment_platform"), maxModelCalls, maxToolCalls);
         assertThat(started.getStatus()).isEqualTo(Status.RUNNING);
         assertThat(started.getKind()).isEqualTo(EvalRunVO.Kind.AGENT);
@@ -601,6 +601,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
         assertThat(started.getStrategySettings()).isEqualTo(Map.of("agentic",
                 Map.of("candidates", candidates, "rerankCandidates", rerankCandidates)));
         assertThat(started.getAgent()).isEqualTo(asStarted);
+        assertThat(started.getRepeats()).isEqualTo(1);
         assertThat(started.getCasesTotal()).isEqualTo(4);
         assertThat(awaitFinished(started)).satisfies(done -> {
             assertThat(done.getStatus()).isEqualTo(Status.COMPLETED);
@@ -614,14 +615,47 @@ class EvalRunServiceTest extends ServiceTestSupport {
         assertThat(service.getRun(UUID.fromString(started.getId())).getAgent()).isEqualTo(asStarted);
     }
 
-    // Scenarios: An agent in another mode is refused; An agent over other knowledge bases is refused
+    // Scenario: An agent run starts in the background (a Hybrid agent, its repeats left to the default)
+    @Test
+    void aHybridAgentRunIsAcceptedWithThreeRepeatsOfEachCase() {
+        UUID agent = agent("HYBRID", kbA, kbB);
+        gate = new CountDownLatch(1);
+        when(chatClientRegistry.get(anyString())).thenAnswer(invocation -> {
+            gate.await(30, TimeUnit.SECONDS);
+            throw new IllegalArgumentException("no such model");
+        });
+
+        EvalRunVO started = service.startRun(agenticRequest(agent));
+
+        assertThat(started.getStatus()).isEqualTo(Status.RUNNING);
+        assertThat(started.getKind()).isEqualTo(EvalRunVO.Kind.AGENT);
+        assertThat(started.getStrategies()).containsExactly("hybrid");
+        assertThat(started.getKValues()).containsExactly(3, 5, 10);
+        assertThat(started.getRepeats()).isEqualTo(3);
+        assertThat(started.getStrategySettings()).isEqualTo(Map.of("hybrid",
+                Map.of("candidates", candidates, "rerankCandidates", rerankCandidates)));
+        // A fixed pipeline is offered no data tool packs and has no limits on calls.
+        assertThat(started.getAgent()).isEqualTo(new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "HYBRID",
+                "deepseek-chat", List.of(), null, null));
+        assertThat(started.getCasesTotal()).isEqualTo(12);
+        service.stopRun(UUID.fromString(started.getId()));
+        gate.countDown();
+        awaitFinished(started);
+    }
+
+    // Scenarios: Repeats out of range (the range itself: EvalRunControllerTest); Repeats in a retrieval run
+    @Test
+    void repeatsAreOnlyForAnAgentRun() {
+        assertRefused(request(List.of(3)).toBuilder().repeats(2).build(), 400, "repeats:");
+    }
+
+    // Scenario: An agent over other knowledge bases is refused
     @Test
     void anAgentThatDoesNotFitTheDatasetIsRefused() {
         UUID other = insertKnowledgeBase(PREFIX + "other");
         UUID unknown = UUID.randomUUID();
 
         assertRefused(agenticRequest(unknown), 404, "Agent not found: " + unknown);
-        assertRefused(agenticRequest(agent("HYBRID", kbA, kbB)), 400, "agentId: the agent is in HYBRID mode");
         for (UUID[] kbs : new UUID[][] {{}, {kbA}, {kbA, kbB, other}, {kbA, other}}) {
             assertRefused(agenticRequest(agent("AGENTIC", kbs)), 400,
                     "agentId: the agent's knowledge bases must be exactly the dataset's");

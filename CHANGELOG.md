@@ -271,6 +271,11 @@ decisions are ADR 068–099 in
 - An Agentic run's report and per-case results have an `agentic` part, null for retrieval runs: how the cases ended,
   the mean model calls, tool calls, tokens and characters of tool results, and recall and precision over every
   section and every record the tools returned.
+- An agent run takes an agent in any mode (ADR 100): its strategy is the mode's name, and `repeats`, 1 to 5 and 3 by
+  default, asks each case that many times, each repeat in a session of its own. A Naive or Hybrid case's ranking is
+  what its retrieval returned, and its first reply is its answer. The report gives each figure's mean over the
+  repeats, and beside it an `sd` with their sample standard deviations; per-case results give each case's `repeat`
+  and `turns`, and the run's agent its `ragMode`.
 - The Agentic results on the test split are recorded in
   [docs/evaluation/agentic-vs-hybrid.md](docs/evaluation/agentic-vs-hybrid.md): evidence, outcomes and cost. Its first 10
   sections hold 0.403 of a question's evidence on average, against Hybrid's 0.530; everything it retrieved in a case,
@@ -408,7 +413,7 @@ decisions are ADR 068–099 in
 
 ### Quality
 
-- 1707 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1718 backend tests and 528 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
