@@ -369,4 +369,6 @@ Uploaded files are stored under `data/documents/` relative to the backend's work
   is tried at most 3 times, 2 and then 6 seconds apart (`spring.ai.retry.*`). DeepSeek and Qwen also get
   10 seconds to connect (`thinkxecai.chat.connect-timeout`) and the 120 seconds per attempt. For Gemini,
   whose client has no separate connect timeout, the 120 seconds cover the whole call, and a call that hangs
-  ends 8 seconds later (the remaining waits between attempts).
+  ends 8 seconds later (the remaining waits between attempts). DeepSeek is asked with thinking disabled
+  (`"thinking": {"type": "disabled"}`, ADR 100), as `deepseek-chat` answered; with thinking off it ignores
+  top-p, so only the temperature reaches it.

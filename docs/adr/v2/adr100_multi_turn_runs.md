@@ -69,6 +69,9 @@ Owner, 2026-12-22.
     `deepseek-flash`, but it is an alias DeepSeek may point at another model, so a rerun could ask a different one.
     `V22` moves stored agents to the new name; a run's stored agent keeps the name it was asked under, so the
     Phase 18 runs still say `deepseek-chat`. The dev check of this change is answered by `deepseek-flash`.
+    `deepseek-flash` thinks unless told not to, and `deepseek-chat` did not (a test call: 7 of 9 output tokens were
+    reasoning), so every DeepSeek request is sent with thinking disabled (owner, 2026-12-23): the agent answers as
+    before, and no reasoning tokens are billed at the output rate. With thinking off, DeepSeek ignores top-p.
 
 ## Trade-offs
 

@@ -375,7 +375,8 @@ decisions are ADR 068–099 in
 
 - The DeepSeek chat model is `deepseek-flash`, the name DeepSeek lists, instead of `deepseek-chat`, an alias it
   may point at another model (ADR 100). Agents take and show the new name; `V22` moves stored agents to it, and a
-  run's stored agent keeps the name it was asked under. `deepseek-chat` is refused with `400`.
+  run's stored agent keeps the name it was asked under. `deepseek-chat` is refused with `400`. Every DeepSeek
+  request is sent with thinking disabled, as `deepseek-chat` answered; DeepSeek then ignores the agent's top-p.
 - Temperature must be at least 0 and below 2, and top-p above 0 and at most 1 (ADR 076): Qwen refuses a
   temperature of 2 and DeepSeek a top-p of 0. Other values are refused with `400`. The form's sliders run
   0–1.9 and 0.05–1, and the form and profile no longer say the values are unused.
@@ -426,7 +427,7 @@ decisions are ADR 068–099 in
 
 ### Quality
 
-- 1727 backend tests and 540 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1728 backend tests and 540 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

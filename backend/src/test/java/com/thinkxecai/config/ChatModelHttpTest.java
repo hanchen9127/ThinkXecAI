@@ -271,6 +271,18 @@ class ChatModelHttpTest {
         assertThat(JSON.readTree(requests.get(2).body()).get("model").asText()).isEqualTo("qwen3.8-flash");
     }
 
+    // Scenario: DeepSeek answers without thinking (ADR 100)
+    @Test
+    void deepSeekIsAskedWithoutThinkingAndQwenIsNotToldAnything() throws IOException {
+        chatClientRegistry.get("deepseek-flash").prompt("hi").call().content();
+        chatClientRegistry.get("qwen3.8-flash").prompt("hi").call().content();
+
+        JsonNode deepSeek = JSON.readTree(requests.get(0).body());
+        assertThat(deepSeek.at("/thinking/type").asText()).isEqualTo("disabled");
+        assertThat(deepSeek.at("/messages/0/content").asText()).isEqualTo("hi");
+        assertThat(JSON.readTree(requests.get(1).body()).has("thinking")).isFalse();
+    }
+
     @Test
     void registeredClientsHandToolCallsBackWithoutRunningTheTool() {
         AtomicInteger toolRuns = new AtomicInteger();
