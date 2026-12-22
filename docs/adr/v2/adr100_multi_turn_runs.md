@@ -86,3 +86,33 @@ Owner, 2026-12-22.
 - The trajectory compares Agentic runs only.
 - The Phase 18 figures were answered under the alias `deepseek-chat`, at a time it may have meant another model, so
   they are not strictly comparable with runs on `deepseek-flash`.
+
+## Measured, 2026-12-23
+
+The 60 dev cases were asked of a Naive, a Hybrid and an Agentic agent with the same model (`deepseek-flash`, thinking
+off), the same knowledge bases, temperature and system prompt. Each run was scored by rule, then judged outside the
+application.
+
+- **Simulated user.** Played against the benchmark's own implementation on the dev cases' recorded questions: 5,760
+  replies (80 questions, 36 cases, one at a time and in sequence), all identical.
+- **A setting was wrong.** The first Agentic run failed 33 of its 60 cases: the private data-tool retention setting
+  named plans the records do not hold, so every lookup by plan broke. The setting was corrected and Agentic rerun, with
+  no case failed. Earlier Agentic runs used the same setting, so their record lookups by plan may have broken too.
+- **Cost.** About ¥4.4 of DeepSeek for the four runs, the failed one included. Per case, Naive used 1.8 model calls and
+  about 4,000 tokens, Hybrid 1.6 and about 3,800, Agentic 11.0 calls, 19.5 tool calls and about 125,000 tokens.
+- **Judging.** 22 judges and 3 second judges, with no judgement refused. Word overlap and the judge disagreed on about a
+  third of the required statements in every mode: 38 of 106 for Naive, 39 of 106 for Hybrid, 33 of 92 for Agentic; the
+  second judge held 9, 14 and 24 of them.
+
+| Mode | Answered | Passed | Pass rate (all 60) | Faithfulness | Relevancy | Tools used | Steps | Wasted calls |
+|---|---|---|---|---|---|---|---|---|
+| Naive | 60 | 18 | 0.300 (0.300) | 0.855 | 0.803 | – | – | – |
+| Hybrid | 60 | 22 | 0.367 (0.367) | 0.883 | 0.854 | – | – | – |
+| Agentic | 50 | 38 | 0.760 (0.633) | 0.961 | 0.886 | 0.994 | 0.989 | 0.208 |
+
+- **Reading it.** Agentic answers the multi-hop, temporal and multi-source types far more often (0.60 to 0.79 against
+  at most 0.21 for the others); on simple retrieval Hybrid does at least as well (0.93 against 0.88). Agentic's 10 cases without
+  an answer ended asking the user. No mode made a forbidden statement, and no Agentic answer rested only
+  on support cases. A Naive or Hybrid case that ended with the terminate tool counts as answered.
+- **Caveats.** 60 cases, one answer each, so differences of a few cases are noise. The judges are not yet checked
+  against hand labels.
