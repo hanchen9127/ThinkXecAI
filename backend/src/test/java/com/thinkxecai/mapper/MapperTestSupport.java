@@ -45,7 +45,7 @@ public abstract class MapperTestSupport {
     /** A Naive agent, so a run needs no re-ranker. */
     protected UUID insertAgent(String name) {
         return jdbcTemplate.queryForObject(
-                "INSERT INTO agent (name, model, rag_mode) VALUES (?, 'deepseek-chat', 'NAIVE') RETURNING id",
+                "INSERT INTO agent (name, model, rag_mode) VALUES (?, 'deepseek-flash', 'NAIVE') RETURNING id",
                 UUID.class, name);
     }
 

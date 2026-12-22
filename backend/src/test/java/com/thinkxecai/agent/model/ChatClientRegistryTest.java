@@ -23,12 +23,12 @@ class ChatClientRegistryTest {
     private final ChatClient gemini = mock(ChatClient.class);
     private final ChatClient qwen = mock(ChatClient.class);
     private final Map<String, ChatClient> clients =
-            Map.of("deepseek-chat", deepSeek, "gemini-3.8-flash", gemini, "qwen3.8-flash", qwen);
+            Map.of("deepseek-flash", deepSeek, "gemini-3.8-flash", gemini, "qwen3.8-flash", qwen);
     private final ChatClientRegistry registry = new ChatClientRegistry(clients, GEMINI_KEY);
 
     @Test
     void eachModelNameResolvesToItsClient() {
-        assertThat(registry.get("deepseek-chat")).isSameAs(deepSeek);
+        assertThat(registry.get("deepseek-flash")).isSameAs(deepSeek);
         assertThat(registry.get("gemini-3.8-flash")).isSameAs(gemini);
         assertThat(registry.get("qwen3.8-flash")).isSameAs(qwen);
     }
@@ -41,7 +41,7 @@ class ChatClientRegistryTest {
         assertThatThrownBy(() -> withoutGemini.get("gemini-3.8-flash"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Chat model gemini-3.8-flash is not configured: its API key is not set");
-        assertThat(withoutGemini.get("deepseek-chat")).isSameAs(deepSeek);
+        assertThat(withoutGemini.get("deepseek-flash")).isSameAs(deepSeek);
         assertThat(withoutGemini.get("qwen3.8-flash")).isSameAs(qwen);
     }
 
@@ -49,13 +49,13 @@ class ChatClientRegistryTest {
     void anUnknownNameFailsNamingTheRegisteredOnes() {
         assertThatThrownBy(() -> registry.get("gpt-5.4-mini"))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Unknown chat model: gpt-5.4-mini (registered: deepseek-chat, gemini-3.8-flash, qwen3.8-flash)");
+                .hasMessage("Unknown chat model: gpt-5.4-mini (registered: deepseek-flash, gemini-3.8-flash, qwen3.8-flash)");
     }
 
     @Test
     void namesAreMatchedExactly() {
         assertThatThrownBy(() -> registry.get("DeepSeek-Chat")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> registry.get(" deepseek-chat")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> registry.get(" deepseek-flash")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -67,7 +67,7 @@ class ChatClientRegistryTest {
 
     @Test
     void aMissingClientFailsAtStartup() {
-        assertThatThrownBy(() -> new ChatClientRegistry(Map.of("deepseek-chat", deepSeek, "gemini-3.8-flash", gemini),
+        assertThatThrownBy(() -> new ChatClientRegistry(Map.of("deepseek-flash", deepSeek, "gemini-3.8-flash", gemini),
                 GEMINI_KEY))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("missing: [qwen3.8-flash]");
@@ -75,7 +75,7 @@ class ChatClientRegistryTest {
 
     @Test
     void anUnexpectedClientFailsAtStartup() {
-        Map<String, ChatClient> withExtra = Map.of("deepseek-chat", deepSeek, "gemini-3.8-flash", gemini,
+        Map<String, ChatClient> withExtra = Map.of("deepseek-flash", deepSeek, "gemini-3.8-flash", gemini,
                 "qwen3.8-flash", qwen, "gpt-5.4-mini", mock(ChatClient.class));
 
         assertThatThrownBy(() -> new ChatClientRegistry(withExtra, GEMINI_KEY))

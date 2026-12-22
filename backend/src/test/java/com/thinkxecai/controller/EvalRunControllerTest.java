@@ -186,7 +186,7 @@ class EvalRunControllerTest {
     void anAgenticRunIsStartedWithAnAgentAlone() throws Exception {
         when(service.startRun(any())).thenReturn(EvalRunVO.builder()
                 .id(ID).datasetId(DATASET).kind(EvalRunVO.Kind.AGENT)
-                .agent(new EvalRunAgentVO(ID, "Support", "AGENTIC", "deepseek-chat", List.of("records"), 12, 30))
+                .agent(new EvalRunAgentVO(ID, "Support", "AGENTIC", "deepseek-flash", List.of("records"), 12, 30))
                 .strategies(List.of("agentic")).kValues(List.of(3, 5, 10))
                 .status(EvalRunVO.Status.RUNNING).build());
 
@@ -196,7 +196,7 @@ class EvalRunControllerTest {
                 .andExpect(jsonPath("$.data.kind").value("AGENT"))
                 .andExpect(jsonPath("$.data.agent.name").value("Support"))
                 .andExpect(jsonPath("$.data.agent.ragMode").value("AGENTIC"))
-                .andExpect(jsonPath("$.data.agent.model").value("deepseek-chat"))
+                .andExpect(jsonPath("$.data.agent.model").value("deepseek-flash"))
                 .andExpect(jsonPath("$.data.agent.toolPacks[0]").value("records"))
                 .andExpect(jsonPath("$.data.agent.maxModelCalls").value(12))
                 .andExpect(jsonPath("$.data.agent.maxToolCalls").value(30));

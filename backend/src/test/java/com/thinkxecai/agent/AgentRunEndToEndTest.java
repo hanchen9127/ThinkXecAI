@@ -68,7 +68,7 @@ class AgentRunEndToEndTest extends ServiceTestSupport {
 
     @BeforeEach
     void agentAndSession() {
-        when(chatClientRegistry.get("deepseek-chat")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         agent = insertAgent(MARKER);
         session = insertChatSession(agent, MARKER);
     }

@@ -26,7 +26,7 @@ class AgentFacadeServiceTest extends ServiceTestSupport {
 
         assertThat(created.getId()).isNotNull();
         assertThat(created.getName()).isEqualTo("Research");
-        assertThat(created.getModel()).isEqualTo("deepseek-chat");
+        assertThat(created.getModel()).isEqualTo("deepseek-flash");
         assertThat(created.getAllowedTools()).isEmpty();
         assertThat(created.getAllowedToolPacks()).isEmpty();
         assertThat(created.getAllowedKbs()).isEmpty();
@@ -95,7 +95,7 @@ class AgentFacadeServiceTest extends ServiceTestSupport {
     @Test
     void javaDefaultsMatchTheDatabaseColumnDefault() {
         UUID id = jdbcTemplate.queryForObject(
-                "INSERT INTO agent (name, model) VALUES ('raw', 'deepseek-chat') RETURNING id", UUID.class);
+                "INSERT INTO agent (name, model) VALUES ('raw', 'deepseek-flash') RETURNING id", UUID.class);
 
         AgentVO stored = service.listAgents().stream()
                 .filter(agent -> agent.getId().equals(id.toString()))
@@ -253,7 +253,7 @@ class AgentFacadeServiceTest extends ServiceTestSupport {
     private static CreateAgentRequest createRequest(String name) {
         CreateAgentRequest request = new CreateAgentRequest();
         request.setName(name);
-        request.setModel("deepseek-chat");
+        request.setModel("deepseek-flash");
         return request;
     }
 

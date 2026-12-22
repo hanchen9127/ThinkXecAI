@@ -61,7 +61,7 @@ class GeminiWithoutKeyTest extends ServiceTestSupport {
         assertThatThrownBy(() -> chatClientRegistry.get("gemini-3.8-flash"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("not configured");
-        assertThat(chatClientRegistry.get("deepseek-chat")).isNotNull();
+        assertThat(chatClientRegistry.get("deepseek-flash")).isNotNull();
         assertThat(chatClientRegistry.get("qwen3.8-flash")).isNotNull();
         assertThat(requests).isEmpty();
     }

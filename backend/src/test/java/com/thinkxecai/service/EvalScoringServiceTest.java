@@ -638,7 +638,7 @@ class EvalScoringServiceTest extends ServiceTestSupport {
     }
 
     private UUID insertRun(String status) {
-        String agentJson = "{\"id\": \"" + agent + "\", \"name\": \"a\", \"model\": \"deepseek-chat\", "
+        String agentJson = "{\"id\": \"" + agent + "\", \"name\": \"a\", \"model\": \"deepseek-flash\", "
                 + "\"toolPacks\": [\"payment_platform\"], \"maxModelCalls\": 12, \"maxToolCalls\": 30}";
         return jdbcTemplate.queryForObject("""
                 INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status,

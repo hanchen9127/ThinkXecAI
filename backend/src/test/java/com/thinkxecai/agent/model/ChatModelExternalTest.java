@@ -41,7 +41,7 @@ class ChatModelExternalTest {
     private ChatClientRegistry chatClientRegistry;
 
     @ParameterizedTest
-    @ValueSource(strings = {"deepseek-chat", "qwen3.8-flash"})
+    @ValueSource(strings = {"deepseek-flash", "qwen3.8-flash"})
     void eachModelAnswers(String model) {
         String answer = chatClientRegistry.get(model).prompt()
                 .user("Reply with exactly the word OK and nothing else.")
@@ -53,7 +53,7 @@ class ChatModelExternalTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"deepseek-chat", "qwen3.8-flash"})
+    @ValueSource(strings = {"deepseek-flash", "qwen3.8-flash"})
     void aToolCallCanBeAnsweredAndTheConversationContinues(String model) {
         ChatClient chatClient = chatClientRegistry.get(model);
         AtomicInteger toolRuns = new AtomicInteger();
@@ -86,7 +86,7 @@ class ChatModelExternalTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"deepseek-chat", "qwen3.8-flash"})
+    @ValueSource(strings = {"deepseek-flash", "qwen3.8-flash"})
     void aConversationWithToolCallsCanBeAnsweredWithoutTools(String model) {
         // ADR 045: after a terminate without text the runtime asks once more, offering no tools
         ChatClient chatClient = chatClientRegistry.get(model);

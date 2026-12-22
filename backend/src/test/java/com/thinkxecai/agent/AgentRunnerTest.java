@@ -52,7 +52,7 @@ import static org.mockito.Mockito.when;
  */
 class AgentRunnerTest extends ServiceTestSupport {
 
-    private static final String MODEL = "deepseek-chat";
+    private static final String MODEL = "deepseek-flash";
     private static final ObjectMapper JSON = new ObjectMapper();
     /** A run nobody stops. */
     private static final BooleanSupplier NOT_STOPPED = () -> false;

@@ -16,7 +16,7 @@ The backend stops at startup if any of these is missing.
 | Variable                      | Purpose                                                                    |
 |-------------------------------|----------------------------------------------------------------------------|
 | `THINKXECAI_DB_PASSWORD`      | PostgreSQL password                                                        |
-| `THINKXECAI_DEEPSEEK_API_KEY` | DeepSeek API key (`deepseek-chat`)                                         |
+| `THINKXECAI_DEEPSEEK_API_KEY` | DeepSeek API key (`deepseek-flash`)                                        |
 | `THINKXECAI_QWEN_API_KEY`     | Alibaba Cloud Model Studio API key (`qwen3.8-flash`), international site   |
 
 The Qwen key must come from Model Studio's international site (Singapore): the backend calls

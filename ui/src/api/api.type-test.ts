@@ -41,7 +41,7 @@ export type ApiTypeChecks = [
   Expect<Equal<Data<typeof listTools>, ToolVO[]>>,
   Expect<Equal<ToolType, 'FIXED' | 'OPTIONAL'>>,
   Expect<Equal<keyof ToolVO, 'name' | 'callName' | 'label' | 'description' | 'type'>>,
-  Expect<Equal<AgentModel, 'deepseek-chat' | 'gemini-3.8-flash' | 'qwen3.8-flash'>>,
+  Expect<Equal<AgentModel, 'deepseek-flash' | 'gemini-3.8-flash' | 'qwen3.8-flash'>>,
   // A model added to the backend fails here until the picker lists it.
   Expect<Equal<(typeof AGENT_MODELS)[number], AgentModel>>,
   Expect<Equal<Agent['id'], string>>,

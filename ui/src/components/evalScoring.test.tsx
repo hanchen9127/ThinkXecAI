@@ -24,7 +24,7 @@ const agentRun: EvalRun = {
     id: 'a1',
     name: 'Support agent',
     ragMode: 'AGENTIC',
-    model: 'deepseek-chat',
+    model: 'deepseek-flash',
     toolPacks: ['orders'],
     maxModelCalls: 12,
     maxToolCalls: 20,

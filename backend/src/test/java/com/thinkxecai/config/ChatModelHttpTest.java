@@ -223,7 +223,7 @@ class ChatModelHttpTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"deepseek-chat", "qwen3.8-flash"})
+    @ValueSource(strings = {"deepseek-flash", "qwen3.8-flash"})
     void anOpenAiCompatibleModelThatDoesNotAnswerTimesOutOnEveryAttempt(String model) {
         mode = Mode.SLOW;
 
@@ -234,7 +234,7 @@ class ChatModelHttpTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"deepseek-chat", "qwen3.8-flash"})
+    @ValueSource(strings = {"deepseek-flash", "qwen3.8-flash"})
     void anOpenAiCompatibleModelTriesServerErrorsThreeTimes(String model) {
         mode = Mode.SERVER_ERROR;
 
@@ -244,7 +244,7 @@ class ChatModelHttpTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"deepseek-chat", "qwen3.8-flash"})
+    @ValueSource(strings = {"deepseek-flash", "qwen3.8-flash"})
     void anOpenAiCompatibleModelDoesNotRetryClientErrors(String model) {
         mode = Mode.CLIENT_ERROR;
 
@@ -254,12 +254,12 @@ class ChatModelHttpTest {
     }
 
     private ChatModel openAiCompatible(String model) {
-        return "deepseek-chat".equals(model) ? deepSeekChatModel : qwenChatModel;
+        return "deepseek-flash".equals(model) ? deepSeekChatModel : qwenChatModel;
     }
 
     @Test
     void eachRegisteredClientCallsItsOwnModel() throws IOException {
-        String deepSeekAnswer = chatClientRegistry.get("deepseek-chat").prompt("hi").call().content();
+        String deepSeekAnswer = chatClientRegistry.get("deepseek-flash").prompt("hi").call().content();
         chatClientRegistry.get("gemini-3.8-flash").prompt("hi").call().content();
         String qwenAnswer = chatClientRegistry.get("qwen3.8-flash").prompt("hi").call().content();
 
@@ -267,7 +267,7 @@ class ChatModelHttpTest {
         assertThat(qwenAnswer).isEqualTo("Hello.");
         assertThat(requests).extracting(RecordedRequest::path)
                 .containsExactly("/chat/completions", "/v1beta/models/gemini-3.8-flash:generateContent", QWEN_PATH);
-        assertThat(JSON.readTree(requests.get(0).body()).get("model").asText()).isEqualTo("deepseek-chat");
+        assertThat(JSON.readTree(requests.get(0).body()).get("model").asText()).isEqualTo("deepseek-flash");
         assertThat(JSON.readTree(requests.get(2).body()).get("model").asText()).isEqualTo("qwen3.8-flash");
     }
 
@@ -276,7 +276,7 @@ class ChatModelHttpTest {
         AtomicInteger toolRuns = new AtomicInteger();
         ToolCallback getDate = recordingTool(toolRuns);
 
-        for (String model : List.of("deepseek-chat", "gemini-3.8-flash", "qwen3.8-flash")) {
+        for (String model : List.of("deepseek-flash", "gemini-3.8-flash", "qwen3.8-flash")) {
             ChatResponse response = chatClientRegistry.get(model).prompt("What is the date?")
                     .toolCallbacks(getDate)
                     .call()
@@ -304,7 +304,7 @@ class ChatModelHttpTest {
                 .build();
         List<TokenUsage> usages = new ArrayList<>();
 
-        for (String model : List.of("deepseek-chat", "gemini-3.8-flash", "qwen3.8-flash")) {
+        for (String model : List.of("deepseek-flash", "gemini-3.8-flash", "qwen3.8-flash")) {
             ChatResponse response = chatClientRegistry.get(model).prompt(new Prompt("What is the date?", options))
                     .call()
                     .chatResponse();
@@ -321,7 +321,7 @@ class ChatModelHttpTest {
                 .containsExactly("/chat/completions", "/v1beta/models/gemini-3.8-flash:generateContent", QWEN_PATH);
         for (int i : new int[] {0, 2}) {
             JsonNode body = JSON.readTree(requests.get(i).body());
-            assertThat(body.get("model").asText()).isEqualTo(i == 0 ? "deepseek-chat" : "qwen3.8-flash");
+            assertThat(body.get("model").asText()).isEqualTo(i == 0 ? "deepseek-flash" : "qwen3.8-flash");
             assertThat(body.get("temperature").asDouble()).isEqualTo(1.5);
             assertThat(body.get("top_p").asDouble()).isEqualTo(0.5);
             assertThat(body.get("tools").get(0).get("function").get("name").asText()).isEqualTo("getDate");
@@ -339,7 +339,7 @@ class ChatModelHttpTest {
     // Scenario: The answer-only call keeps the options (ADR 076)
     @Test
     void theAnswerOnlyOptionsReachEachProviderWithTheirSamplingAndNoTools() throws IOException {
-        for (String model : List.of("deepseek-chat", "gemini-3.8-flash", "qwen3.8-flash")) {
+        for (String model : List.of("deepseek-flash", "gemini-3.8-flash", "qwen3.8-flash")) {
             chatClientRegistry.get(model)
                     .prompt(new Prompt("What is the date?", AgentRuntimeFactory.answerOnlyOptions(0.3, 0.9)))
                     .call()
@@ -350,7 +350,7 @@ class ChatModelHttpTest {
                 .containsExactly("/chat/completions", "/v1beta/models/gemini-3.8-flash:generateContent", QWEN_PATH);
         for (int i : new int[] {0, 2}) {
             JsonNode body = JSON.readTree(requests.get(i).body());
-            assertThat(body.get("model").asText()).isEqualTo(i == 0 ? "deepseek-chat" : "qwen3.8-flash");
+            assertThat(body.get("model").asText()).isEqualTo(i == 0 ? "deepseek-flash" : "qwen3.8-flash");
             assertThat(body.get("temperature").asDouble()).isEqualTo(0.3);
             assertThat(body.get("top_p").asDouble()).isEqualTo(0.9);
             assertThat(body.has("tools")).isFalse();
@@ -367,7 +367,7 @@ class ChatModelHttpTest {
     void aResponseWithoutUsageGivesNoTokenUsageOnEveryProvider() {
         mode = Mode.NO_USAGE;
 
-        for (String model : List.of("deepseek-chat", "gemini-3.8-flash", "qwen3.8-flash")) {
+        for (String model : List.of("deepseek-flash", "gemini-3.8-flash", "qwen3.8-flash")) {
             ChatResponse response = chatClientRegistry.get(model).prompt("hi").call().chatResponse();
 
             assertThat(TokenUsage.from(response.getMetadata().getUsage())).as(model).isNull();
@@ -445,7 +445,7 @@ class ChatModelHttpTest {
 
     private static String deepSeekAnswer() {
         return """
-                {"id":"chat-1","object":"chat.completion","created":1760745600,"model":"deepseek-chat",
+                {"id":"chat-1","object":"chat.completion","created":1760745600,"model":"deepseek-flash",
                  "choices":[{"index":0,"message":{"role":"assistant","content":"Hello."},"finish_reason":"stop"}],
                  "usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7}}
                 """;
@@ -454,7 +454,7 @@ class ChatModelHttpTest {
     /** The OpenAI-style answer (DeepSeek, Qwen) when the request offers tools: a call to {@code getDate}. */
     private static String deepSeekToolCallAnswer() {
         return """
-                {"id":"chat-2","object":"chat.completion","created":1760745600,"model":"deepseek-chat",
+                {"id":"chat-2","object":"chat.completion","created":1760745600,"model":"deepseek-flash",
                  "choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","content":"",
                    "tool_calls":[{"id":"call_1","type":"function","function":{"name":"getDate","arguments":"{}"}}]}}],
                  "usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7}}

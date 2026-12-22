@@ -17,7 +17,7 @@ const agent = (id: string, name: string, allowedKbs: string[]) => ({
   id,
   name,
   description: null,
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   allowedTools: [],
   allowedToolPacks: [],
   allowedKbs,

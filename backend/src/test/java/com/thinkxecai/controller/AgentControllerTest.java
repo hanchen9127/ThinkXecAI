@@ -61,7 +61,7 @@ class AgentControllerTest {
                 .andExpect(jsonPath("$.data[0].name").value("Research"))
                 .andExpect(jsonPath("$.data[0].description").value("Research agent"))
                 .andExpect(jsonPath("$.data[0].systemPrompt").value("Be brief."))
-                .andExpect(jsonPath("$.data[0].model").value("deepseek-chat"))
+                .andExpect(jsonPath("$.data[0].model").value("deepseek-flash"))
                 .andExpect(jsonPath("$.data[0].ragMode").value("NAIVE"))
                 .andExpect(jsonPath("$.data[0].allowedTools[0]").value("dataBaseTool"))
                 .andExpect(jsonPath("$.data[0].allowedKbs[0]").value(KB.toString()))
@@ -77,7 +77,7 @@ class AgentControllerTest {
         when(service.createAgent(any())).thenReturn(vo("Research"));
 
         send(post("/api/agents"), """
-                {"name": "Research", "model": "deepseek-chat", "ragMode": "NAIVE", "allowedKbs": ["%s"],
+                {"name": "Research", "model": "deepseek-flash", "ragMode": "NAIVE", "allowedKbs": ["%s"],
                  "chatOptions": {"messageLength": 20}}""".formatted(KB))
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.id").value(ID.toString()))
@@ -91,7 +91,7 @@ class AgentControllerTest {
 
     @Test
     void createRequiresNameAndAKnownModel() throws Exception {
-        send(post("/api/agents"), "{\"model\": \"deepseek-chat\"}")
+        send(post("/api/agents"), "{\"model\": \"deepseek-flash\"}")
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("name: must not be blank"));
         send(post("/api/agents"), "{\"name\": \"Research\"}")
@@ -99,7 +99,7 @@ class AgentControllerTest {
                 .andExpect(jsonPath("$.message").value("model: must not be null"));
         send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"gpt-4o\"}")
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("model: must be deepseek-chat, gemini-3.8-flash, or qwen3.8-flash"));
+                .andExpect(jsonPath("$.message").value("model: must be deepseek-flash, gemini-3.8-flash, or qwen3.8-flash"));
 
         verifyNoInteractions(service);
     }
@@ -113,7 +113,7 @@ class AgentControllerTest {
             String expected = "chatOptions.messageLength: must be between 1 and 100; "
                     + "chatOptions.temperature: must be at least 0 and below 2; "
                     + "chatOptions.topP: must be above 0 and at most 1";
-            send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"chatOptions\": %s}".formatted(options))
+            send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-flash\", \"chatOptions\": %s}".formatted(options))
                     .andExpect(jsonPath("$.code").value(400))
                     .andExpect(jsonPath("$.message").value(expected));
             send(patch("/api/agents/" + ID), "{\"chatOptions\": %s}".formatted(options))
@@ -135,7 +135,7 @@ class AgentControllerTest {
         for (double[] values : cases) {
             String options = "{\"temperature\": %s, \"topP\": %s, \"messageLength\": %d}"
                     .formatted(values[0], values[1], (int) values[2]);
-            send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"chatOptions\": %s}".formatted(options))
+            send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-flash\", \"chatOptions\": %s}".formatted(options))
                     .andExpect(jsonPath("$.code").value(200));
             send(patch("/api/agents/" + ID), "{\"chatOptions\": %s}".formatted(options))
                     .andExpect(jsonPath("$.code").value(200));
@@ -154,7 +154,7 @@ class AgentControllerTest {
 
     @Test
     void allowedToolsMustNotContainNull() throws Exception {
-        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"allowedTools\": [\"emailTool\", null]}")
+        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-flash\", \"allowedTools\": [\"emailTool\", null]}")
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("allowedTools[1]: must not be null"));
         send(patch("/api/agents/" + ID), "{\"allowedTools\": [null]}")
@@ -171,14 +171,14 @@ class AgentControllerTest {
     @Test
     void ragModeAndToolNamesAreLimitedTo200Characters() throws Exception {
         String tooLong = "X".repeat(201);
-        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"ragMode\": \"%s\"}"
+        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-flash\", \"ragMode\": \"%s\"}"
                 .formatted(tooLong))
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("ragMode: size must be between 0 and 200"));
         send(patch("/api/agents/" + ID), "{\"ragMode\": \"%s\"}".formatted(tooLong))
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("ragMode: size must be between 0 and 200"));
-        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"allowedTools\": [\"%s\"]}"
+        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-flash\", \"allowedTools\": [\"%s\"]}"
                 .formatted(tooLong))
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("allowedTools[0]: size must be between 0 and 200"));
@@ -195,10 +195,10 @@ class AgentControllerTest {
 
     @Test
     void allowedKbsMustBeUuids() throws Exception {
-        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"allowedKbs\": [\"kb-1\"]}")
+        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-flash\", \"allowedKbs\": [\"kb-1\"]}")
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("allowedKbs[0]: invalid value"));
-        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"allowedKbs\": [null]}")
+        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-flash\", \"allowedKbs\": [null]}")
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("allowedKbs[0]: must not be null"));
 
@@ -208,7 +208,7 @@ class AgentControllerTest {
     @Test
     void tooManyListEntriesAreRejectedBeforeDuplicatesAreDropped() throws Exception {
         String kbs = String.join(", ", Collections.nCopies(51, "\"" + ID + "\""));
-        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"allowedKbs\": [%s]}".formatted(kbs))
+        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-flash\", \"allowedKbs\": [%s]}".formatted(kbs))
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("allowedKbs: size must be between 0 and 50"));
         String tools = String.join(", ", Collections.nCopies(51, "\"emailTool\""));
@@ -217,7 +217,7 @@ class AgentControllerTest {
                 .andExpect(jsonPath("$.message").value("allowedTools: size must be between 0 and 50"));
         // Scenario: Fifty-one packs are too many
         String packs = String.join(", ", Collections.nCopies(51, "\"payment_platform\""));
-        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-chat\", \"allowedToolPacks\": [%s]}".formatted(packs))
+        send(post("/api/agents"), "{\"name\": \"Research\", \"model\": \"deepseek-flash\", \"allowedToolPacks\": [%s]}".formatted(packs))
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("allowedToolPacks: size must be between 0 and 50"));
         send(patch("/api/agents/" + ID), "{\"allowedToolPacks\": [null]}")
@@ -247,7 +247,7 @@ class AgentControllerTest {
                 .andExpect(jsonPath("$.message").value("name: must not be blank"));
         send(patch("/api/agents/" + ID), "{\"model\": \"gpt-4o\"}")
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("model: must be deepseek-chat, gemini-3.8-flash, or qwen3.8-flash"));
+                .andExpect(jsonPath("$.message").value("model: must be deepseek-flash, gemini-3.8-flash, or qwen3.8-flash"));
 
         verifyNoInteractions(service);
     }
@@ -272,7 +272,7 @@ class AgentControllerTest {
                 .name(name)
                 .description(name + " agent")
                 .systemPrompt("Be brief.")
-                .model("deepseek-chat")
+                .model("deepseek-flash")
                 .ragMode("NAIVE")
                 .allowedTools(List.of("dataBaseTool"))
                 .allowedKbs(List.of(KB.toString()))

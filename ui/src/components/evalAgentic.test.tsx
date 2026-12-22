@@ -12,7 +12,7 @@ const agent = (id: string, name: string, ragMode: string, more: object = {}) => 
   id,
   name,
   description: null,
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   ragMode,
   allowedTools: [],
   allowedToolPacks: [],
@@ -34,7 +34,7 @@ const agenticRun: EvalRun = {
     id: 'a1',
     name: 'Support agent',
     ragMode: 'AGENTIC',
-    model: 'deepseek-chat',
+    model: 'deepseek-flash',
     toolPacks: ['orders'],
     maxModelCalls: 12,
     maxToolCalls: 20,
@@ -273,14 +273,14 @@ describe('starting an agent run', () => {
     ).toEqual(['Plain agent', 'Support agent', 'Second agent'])
     await waitFor(() =>
       expect(select).toHaveAccessibleDescription(
-        'Hybrid mode; deepseek-chat; tool packs: none; knowledge bases: handbook',
+        'Hybrid mode; deepseek-flash; tool packs: none; knowledge bases: handbook',
       ),
     )
     expect(within(form()).queryByRole('checkbox', { name: 'naive' })).toBeNull()
 
     await userEvent.selectOptions(select, 'Support agent')
     expect(select).toHaveAccessibleDescription(
-      'Agentic mode; deepseek-chat; tool packs: orders; knowledge bases: handbook',
+      'Agentic mode; deepseek-flash; tool packs: orders; knowledge bases: handbook',
     )
     await userEvent.selectOptions(select, 'Second agent')
     expect(select).toHaveAccessibleDescription(
@@ -403,7 +403,7 @@ describe("an Agentic run's page", () => {
     const fact = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling
     await waitFor(() => expect(fact('Mode')).toHaveTextContent('Agentic'))
     expect(fact('Agent')).toHaveTextContent('Support agent')
-    expect(fact('Model')).toHaveTextContent('deepseek-chat')
+    expect(fact('Model')).toHaveTextContent('deepseek-flash')
     expect(fact('Tool packs')).toHaveTextContent('orders')
     expect(fact('Model calls a case')).toHaveTextContent('at most 12')
     expect(fact('Tool calls a case')).toHaveTextContent('at most 20')

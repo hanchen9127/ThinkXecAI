@@ -84,7 +84,7 @@ class AgenticEvaluationTest extends ServiceTestSupport {
 
     @BeforeEach
     void aRunOfAnAgenticAgent() {
-        when(chatClientRegistry.get("deepseek-chat")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         when(embeddingModel.embed(anyString())).thenReturn(unitVector(0f));
         when(reranker.rerank(anyString(), any(), anyInt())).thenAnswer(call ->
                 ((List<RetrievedChunk>) call.getArgument(1)).stream().limit(call.<Integer>getArgument(2)).toList());

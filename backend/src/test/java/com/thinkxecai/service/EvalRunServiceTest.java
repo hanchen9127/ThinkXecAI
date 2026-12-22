@@ -594,7 +594,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
 
         EvalRunVO started = service.startRun(agenticRequest(agent));
 
-        EvalRunAgentVO asStarted = new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "AGENTIC", "deepseek-chat",
+        EvalRunAgentVO asStarted = new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "AGENTIC", "deepseek-flash",
                 List.of("payment_platform"), maxModelCalls, maxToolCalls);
         assertThat(started.getStatus()).isEqualTo(Status.RUNNING);
         assertThat(started.getKind()).isEqualTo(EvalRunVO.Kind.AGENT);
@@ -636,7 +636,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
                 Map.of("candidates", candidates, "rerankCandidates", rerankCandidates)));
         // A fixed pipeline is offered no data tool packs and has no limits on calls.
         assertThat(started.getAgent()).isEqualTo(new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "HYBRID",
-                "deepseek-chat", List.of(), null, null));
+                "deepseek-flash", List.of(), null, null));
         assertThat(started.getCasesTotal()).isEqualTo(4);
         service.stopRun(UUID.fromString(started.getId()));
         gate.countDown();
@@ -777,7 +777,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
     private UUID agent(String mode, UUID... kbs) {
         return jdbcTemplate.queryForObject("""
                 INSERT INTO agent (name, model, rag_mode, allowed_tool_packs, allowed_kbs)
-                VALUES ('evalrun-agent', 'deepseek-chat', ?, '["payment_platform"]', to_jsonb(?::text[]))
+                VALUES ('evalrun-agent', 'deepseek-flash', ?, '["payment_platform"]', to_jsonb(?::text[]))
                 RETURNING id""", UUID.class, mode,
                 "{" + String.join(",", Stream.of(kbs).map(UUID::toString).toList()) + "}");
     }

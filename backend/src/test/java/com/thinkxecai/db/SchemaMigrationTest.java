@@ -181,7 +181,7 @@ class SchemaMigrationTest {
 
         flyway().migrate();
 
-        throwawayJdbc.update("INSERT INTO agent (name, model) VALUES ('after', 'deepseek-chat')");
+        throwawayJdbc.update("INSERT INTO agent (name, model) VALUES ('after', 'deepseek-flash')");
         assertThat(throwawayJdbc.queryForList("SELECT rag_mode FROM agent ORDER BY name DESC", String.class))
                 .containsExactly("NAIVE", "HYBRID");
     }
@@ -669,6 +669,33 @@ class SchemaMigrationTest {
         assertThat(throwawayJdbc.queryForObject("SELECT strategy_settings FROM eval_run", String.class)).isNull();
     }
 
+    // Scenario: An agent stored on the old DeepSeek name (ADR 100)
+    @Test
+    void agentsOnDeepSeekChatMoveToDeepSeekFlashAndNothingElseChanges() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("21").load().migrate();
+        String at = "TIMESTAMP '2026-11-01 10:00:00'";
+        UUID deepSeek = insertAgentWithOptions("{\"temperature\": 0.3}", at);
+        UUID qwen = throwawayJdbc.queryForObject("INSERT INTO agent (name, model, created_at, updated_at) "
+                + "VALUES ('other', 'qwen3.8-flash', " + at + ", " + at + ") RETURNING id", UUID.class);
+        UUID dataset = throwawayJdbc.queryForObject(
+                "INSERT INTO eval_dataset (name, source) VALUES ('kept', 'MANUAL') RETURNING id", UUID.class);
+        UUID run = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status,
+                                      cases_total, finished_at)
+                VALUES (?, 'AGENT', ?, '{"model": "deepseek-chat"}', '["agentic"]', '[3]', '{}', 'COMPLETED', 1,
+                        now()) RETURNING id""", UUID.class, dataset, deepSeek);
+
+        flyway().migrate();
+
+        String row = "SELECT model || ' ' || updated_at::text FROM agent WHERE id = ?";
+        assertThat(throwawayJdbc.queryForObject(row, String.class, deepSeek))
+                .isEqualTo("deepseek-flash 2026-11-01 10:00:00");
+        assertThat(throwawayJdbc.queryForObject(row, String.class, qwen))
+                .isEqualTo("qwen3.8-flash 2026-11-01 10:00:00");
+        assertThat(throwawayJdbc.queryForObject("SELECT agent->>'model' FROM eval_run WHERE id = ?", String.class,
+                run)).as("the run's snapshot keeps the name it was asked under").isEqualTo("deepseek-chat");
+    }
+
     // Scenarios: An agent at the old edges; An agent within range (ADR 076)
     @Test
     void storedChatOptionsMoveIntoTheNarrowerRangesAndNothingElseChanges() {
@@ -701,7 +728,7 @@ class SchemaMigrationTest {
             Map<String, Object> row = throwawayJdbc.queryForMap(
                     "SELECT name, model, updated_at::text AS updated FROM agent WHERE id = ?", agent);
             assertThat(row).containsEntry("name", "kept")
-                    .containsEntry("model", "deepseek-chat")
+                    .containsEntry("model", "deepseek-flash")
                     .containsEntry("updated", "2026-11-01 10:00:00");
         }
     }

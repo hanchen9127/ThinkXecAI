@@ -178,7 +178,7 @@ public class ChatModelConfig {
         return chatModel;
     }
 
-    @Bean(ChatModelNames.DEEPSEEK_CHAT)
+    @Bean(ChatModelNames.DEEPSEEK_FLASH)
     public ChatClient deepSeekChatClient(DeepSeekChatModel deepSeekChatModel) {
         return chatClient(deepSeekChatModel);
     }

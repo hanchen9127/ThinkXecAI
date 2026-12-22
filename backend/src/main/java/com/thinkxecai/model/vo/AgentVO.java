@@ -24,7 +24,7 @@ public class AgentVO {
     private String description;
     @Nullable
     private String systemPrompt;
-    @Schema(allowableValues = {ChatModelNames.DEEPSEEK_CHAT, ChatModelNames.GEMINI_FLASH, ChatModelNames.QWEN_FLASH})
+    @Schema(allowableValues = {ChatModelNames.DEEPSEEK_FLASH, ChatModelNames.GEMINI_FLASH, ChatModelNames.QWEN_FLASH})
     private String model;
     /** A registered RAG mode name, listed by {@code GET /api/rag-modes} (ADR 071). */
     private String ragMode;

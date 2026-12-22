@@ -47,12 +47,12 @@ class AgentMapperTest extends MapperTestSupport {
         assertThat(json(found.getAllowedKbs())).isEqualTo(json(agent.getAllowedKbs()));
         assertThat(json(found.getChatOptions())).isEqualTo(json(agent.getChatOptions()));
         assertThat(found.getSystemPrompt()).isEqualTo("You are helpful.");
-        assertThat(found.getModel()).isEqualTo("deepseek-chat");
+        assertThat(found.getModel()).isEqualTo("deepseek-flash");
     }
 
     @Test
     void nullJsonbFieldsFallBackToColumnDefaults() {
-        AgentEntity agent = AgentEntity.builder().name("Bare").model("deepseek-chat").build();
+        AgentEntity agent = AgentEntity.builder().name("Bare").model("deepseek-flash").build();
 
         mapper.insert(agent);
 
@@ -174,7 +174,7 @@ class AgentMapperTest extends MapperTestSupport {
                 .name(name)
                 .description(name + " agent")
                 .systemPrompt("You are helpful.")
-                .model("deepseek-chat")
+                .model("deepseek-flash")
                 .allowedTools("[\"dataBaseTool\"]")
                 .allowedKbs("[]")
                 .chatOptions("{\"temperature\":0.7,\"topP\":1.0,\"messageLength\":10}")

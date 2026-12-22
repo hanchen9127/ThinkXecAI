@@ -38,10 +38,10 @@ describe('useAgents', () => {
 
     let created: unknown
     await act(async () => {
-      created = await result.current.create({ name: 'Trip planner', model: 'deepseek-chat' })
+      created = await result.current.create({ name: 'Trip planner', model: 'deepseek-flash' })
     })
 
-    expect(created).toEqual({ id: 'a2', name: 'Trip planner', model: 'deepseek-chat' })
+    expect(created).toEqual({ id: 'a2', name: 'Trip planner', model: 'deepseek-flash' })
     await waitFor(() => expect(result.current.agents).toHaveLength(2))
     expect(count(api.calls, 'GET', '/agents')).toBe(2)
   })
@@ -72,7 +72,7 @@ describe('useAgents', () => {
     const { result } = renderHook(() => useAgentsState())
     await waitFor(() => expect(result.current.loading).toBe(false))
 
-    const failure = result.current.create({ name: ' ', model: 'deepseek-chat' })
+    const failure = result.current.create({ name: ' ', model: 'deepseek-flash' })
 
     await expect(failure).rejects.toEqual(new ApiError(400, 'name: must not be blank'))
     expect(count(api.calls, 'GET', '/agents')).toBe(1)

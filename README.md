@@ -76,7 +76,7 @@ document formats other than Markdown, and a phone layout.
 | Layer     | Technology                                                                 |
 |-----------|-----------------------------------------------------------------------------|
 | Backend   | Java 21, Spring Boot 3.5.16, Spring AI 1.1.8, MyBatis, PostgreSQL JDBC      |
-| AI models | Spring AI `ChatClient` over DeepSeek (`deepseek-chat`), Qwen (`qwen3.8-flash`, through its OpenAI-compatible API), and Google Gemini (`gemini-3.8-flash`) |
+| AI models | Spring AI `ChatClient` over DeepSeek (`deepseek-flash`), Qwen (`qwen3.8-flash`, through its OpenAI-compatible API), and Google Gemini (`gemini-3.8-flash`) |
 | Database  | PostgreSQL 18 on ParadeDB (`paradedb/paradedb:0.27.2-pg18`) with the `vector` and `pg_search` (BM25) extensions; schema migrations with Flyway |
 | Embeddings| Local Ollama, model `bge-m3`, 1024-dim vectors                              |
 | Re-ranker | `bge-reranker-v2-m3` on Text Embeddings Inference 1.9.4, on an NVIDIA GPU (for Hybrid) |

@@ -26,7 +26,7 @@ class AgentConverterTest {
                 .name("Research Agent")
                 .description("Answers research questions")
                 .systemPrompt("You are a helpful research assistant.")
-                .model("deepseek-chat")
+                .model("deepseek-flash")
                 .ragMode("NAIVE")
                 .allowedTools(List.of("dataBaseTool"))
                 .allowedKbs(List.of(UUID.randomUUID().toString()))
@@ -51,7 +51,7 @@ class AgentConverterTest {
     @Test
     void absentJsonFieldsStayNullSoTheColumnDefaultsApply() {
         // a JSON null would be stored instead of the column default (ADR 009) and read back as null
-        AgentEntity entity = converter.toEntity(AgentDTO.builder().name("a").model("deepseek-chat").build());
+        AgentEntity entity = converter.toEntity(AgentDTO.builder().name("a").model("deepseek-flash").build());
 
         assertThat(entity.getAllowedTools()).isNull();
         assertThat(entity.getAllowedKbs()).isNull();
@@ -70,7 +70,7 @@ class AgentConverterTest {
     }
 
     private static AgentEntity entityWithChatOptions(String json) {
-        return AgentEntity.builder().name("a").model("deepseek-chat").allowedTools("[]").allowedKbs("[]").chatOptions(json).build();
+        return AgentEntity.builder().name("a").model("deepseek-flash").allowedTools("[]").allowedKbs("[]").chatOptions(json).build();
     }
 
     @Test

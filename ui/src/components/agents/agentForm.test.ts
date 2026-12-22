@@ -6,7 +6,7 @@ const agent: Agent = {
   id: 'a1',
   name: 'Store analyst',
   description: 'Answers questions about orders.',
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   ragMode: 'NAIVE',
   allowedTools: ['dataBaseTool'],
   allowedToolPacks: [],
@@ -20,7 +20,7 @@ const agent: Agent = {
 describe('emptyDraft', () => {
   it('starts with the first model and the backend defaults', () => {
     expect(emptyDraft()).toMatchObject({
-      model: 'deepseek-chat',
+      model: 'deepseek-flash',
       chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
     })
   })
@@ -42,7 +42,7 @@ describe('toCreateRequest', () => {
 
     expect(request).toEqual({
       name: 'Trip planner',
-      model: 'deepseek-chat',
+      model: 'deepseek-flash',
       description: undefined,
       systemPrompt: undefined,
       allowedTools: [],

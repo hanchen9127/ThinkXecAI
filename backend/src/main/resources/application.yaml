@@ -85,7 +85,7 @@ spring:
       api-key: ${THINKXECAI_DEEPSEEK_API_KEY:}
       chat:
         options:
-          model: deepseek-chat
+          model: deepseek-flash
     google:
       genai:
         # Gemini Developer API with an API key (not Vertex AI). The model must be set explicitly:

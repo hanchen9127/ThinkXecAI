@@ -9,7 +9,7 @@ const agent = (id: string, name: string) => ({
   id,
   name,
   description: null,
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   allowedTools: [],
   allowedToolPacks: [],
   allowedKbs: [],
@@ -288,7 +288,7 @@ describe('a chat', () => {
     renderApp('/chat/s1')
 
     const heading = await screen.findByRole('heading', { level: 1, name: 'Out-of-stock products' })
-    expect(heading.nextElementSibling).toHaveTextContent(/^Store analyst on deepseek-chat$/)
+    expect(heading.nextElementSibling).toHaveTextContent(/^Store analyst on deepseek-flash$/)
     const question = await screen.findByText(
       'Which phones are out of stock, and when do they come back?',
     )

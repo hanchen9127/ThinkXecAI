@@ -88,7 +88,7 @@ class NewStrategyRunTest extends ServiceTestSupport {
     @Test
     void aRunOfATestOnlyModeAttachesItsStrategysResults() {
         ScriptedChatModel model = new ScriptedChatModel().thenReply("Answer");
-        when(chatClientRegistry.get("deepseek-chat")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         UUID agent = agentWithAKnowledgeBase();
         jdbcTemplate.update("UPDATE agent SET rag_mode = 'TEST_FIXED' WHERE id = ?", agent);
         UUID session = insertChatSession(agent, "chat");
@@ -114,7 +114,7 @@ class NewStrategyRunTest extends ServiceTestSupport {
     @Test
     void aModeChangedThroughTheApiAppliesToTheNextRunInTheSameChat() {
         ScriptedChatModel model = new ScriptedChatModel().thenReply("First answer").thenReply("Second answer");
-        when(chatClientRegistry.get("deepseek-chat")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         // Naive embeds the question; its knowledge base is empty, so it finds nothing and says so.
         when(embeddingModel.embed(anyString())).thenReturn(unitVector());
         UUID agent = agentWithAKnowledgeBase();

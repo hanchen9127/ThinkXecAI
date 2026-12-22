@@ -73,7 +73,7 @@ class AgentRunExternalTest extends ServiceTestSupport {
      * retrieval is logged once, for the answered question, with the section and its dense rank (ADR 074).
      */
     @ParameterizedTest
-    @ValueSource(strings = {"deepseek-chat", "qwen3.8-flash"})
+    @ValueSource(strings = {"deepseek-flash", "qwen3.8-flash"})
     void aNaiveAgentAnswersFromTheAttachedSectionAfterAVersion1History(String model) {
         UUID agent = agentOn(model);
         UUID kb = insertKnowledgeBase("Ops notes");
@@ -118,7 +118,7 @@ class AgentRunExternalTest extends ServiceTestSupport {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"deepseek-chat", "qwen3.8-flash"})
+    @ValueSource(strings = {"deepseek-flash", "qwen3.8-flash"})
     void aMultiStepToolRunEndsWithAnAnswer(String model) {
         UUID agent = agentOn(model);
         UUID session = insertChatSession(agent, "external");
@@ -140,7 +140,7 @@ class AgentRunExternalTest extends ServiceTestSupport {
         UUID session = insertChatSession(agent, "external");
 
         runner.run(agent, session, say(session, "What is today's date? Use the getDate tool."), NOT_STOPPED);
-        useModel(agent, "deepseek-chat");
+        useModel(agent, "deepseek-flash");
         runner.run(agent, session, say(session, "Which city do I have? Use the getCity tool."), NOT_STOPPED);
         useModel(agent, "qwen3.8-flash");
         runner.run(agent, session, say(session, "What is the weather there on that date? Use the weather tool."), NOT_STOPPED);
@@ -185,7 +185,7 @@ class AgentRunExternalTest extends ServiceTestSupport {
      * and each saved reply carries its call's usage, with the total the sum of the two parts.
      */
     @ParameterizedTest
-    @CsvSource({"deepseek-chat, 0, 1", "deepseek-chat, 1.9, 0.05", "qwen3.8-flash, 0, 1", "qwen3.8-flash, 1.9, 0.05"})
+    @CsvSource({"deepseek-flash, 0, 1", "deepseek-flash, 1.9, 0.05", "qwen3.8-flash, 0, 1", "qwen3.8-flash, 1.9, 0.05"})
     void aRunAtEitherEndOfTheRangesAnswersAndStoresItsUsage(String model, double temperature, double topP) {
         UUID agent = agentOn(model);
         jdbcTemplate.update("UPDATE agent SET chat_options = jsonb_build_object('temperature', ?::float8, 'topP', "

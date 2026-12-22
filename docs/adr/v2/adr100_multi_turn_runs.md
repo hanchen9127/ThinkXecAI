@@ -64,6 +64,11 @@ Owner, 2026-12-22.
     deviation over them, were built first and then removed before release: each repeat costs one more answer from
     the agent's model and one more judgement, which v2's budget does not allow, not even on a small sample. A later
     version that measures consistency adds repeats back with a migration of its own.
+13. **The DeepSeek chat model is named `deepseek-flash`** (owner, 2026-12-23), in the app as well as in what is sent
+    to DeepSeek. DeepSeek now lists `deepseek-flash` and `deepseek-v4-pro`; `deepseek-chat` still answers, as
+    `deepseek-flash`, but it is an alias DeepSeek may point at another model, so a rerun could ask a different one.
+    `V22` moves stored agents to the new name; a run's stored agent keeps the name it was asked under, so the
+    Phase 18 runs still say `deepseek-chat`. The dev check of this change is answered by `deepseek-flash`.
 
 ## Trade-offs
 
@@ -76,3 +81,5 @@ Owner, 2026-12-22.
 - A Naive or Hybrid agent cannot recover a fact it lacks, so those modes lose on cases that hold facts back. That is
   part of what the comparison should show.
 - The trajectory compares Agentic runs only.
+- The Phase 18 figures were answered under the alias `deepseek-chat`, at a time it may have meant another model, so
+  they are not strictly comparable with runs on `deepseek-flash`.

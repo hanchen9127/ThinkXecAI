@@ -11,7 +11,7 @@ const storeAnalyst = {
   id: 'a1',
   name: 'Store analyst',
   description: null,
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   allowedTools: [],
   allowedToolPacks: [],
   allowedKbs: [],

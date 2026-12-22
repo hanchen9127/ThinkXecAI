@@ -45,7 +45,7 @@ class HybridRunTest extends ServiceTestSupport {
 
     /** Not the default, which Naive shares, and fewer than the sections stored: a run reading another would fail. */
     static final int K = 2;
-    private static final String MODEL = "deepseek-chat";
+    private static final String MODEL = "deepseek-flash";
     private static final String QUESTION = "What does ERR_4012 mean?";
 
     @Autowired
