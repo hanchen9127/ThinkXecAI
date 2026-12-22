@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.converter.AgentConverter;
 import com.thinkxecai.evaluation.EvalRunner;
+import com.thinkxecai.evaluation.conversation.UserKeywords;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.AgentMapper;
 import com.thinkxecai.mapper.EvalCaseMapper;
@@ -28,11 +29,11 @@ import com.thinkxecai.rag.mode.RagModeRegistry;
 import com.thinkxecai.rag.mode.RunLimits;
 import com.thinkxecai.rag.retrieval.RetrievalStrategyRegistry;
 import com.thinkxecai.service.EvalRunFacadeService;
-import com.thinkxecai.evaluation.conversation.UserKeywords;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -226,10 +227,6 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         return request.kValues().stream().sorted().toList();
     }
 
-    /**
-     * The agent to record, once it is one an agent run may use: in any mode, over exactly the dataset's knowledge bases,
-     * without optional tools.
-     */
     /** The simulated user's keywords, read when a run starts so that a fixed file needs no restart (ADR 100 §7). */
     private UserKeywords userKeywords() {
         String setting = "THINKXECAI_SIMULATED_USER";
@@ -239,12 +236,19 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         }
         try {
             return UserKeywords.read(Path.of(simulatedUserFile));
+        } catch (InvalidPathException e) {
+            // Its message holds the private setting's value: never in the reply.
+            throw new BizException(400, "A chosen case holds facts back, and " + setting + " is not a path.");
         } catch (IllegalArgumentException e) {
             throw new BizException(400, "A chosen case holds facts back, and the file " + setting
                     + " names cannot be used: " + e.getMessage() + ".");
         }
     }
 
+    /**
+     * The agent to record, once it is one an agent run may use: in any mode, over exactly the dataset's knowledge bases,
+     * without optional tools.
+     */
     private EvalRunAgentVO agent(UUID agentId, List<UUID> kbIds) {
         AgentDTO agent = agentConverter.toDTO(agentMapper.selectById(agentId));
         if (agent == null) {

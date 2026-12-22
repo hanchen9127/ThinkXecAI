@@ -38,11 +38,17 @@ public record UserKeywords(Map<String, List<String>> categories, String fallback
      *                                  keyword each and a fallback reply that is not blank
      */
     public static UserKeywords read(Path file) {
+        String text;
+        try {
+            text = Files.readString(file);
+        } catch (IOException | RuntimeException e) {
+            throw new IllegalArgumentException("the file cannot be read");
+        }
         JsonNode root;
         try {
-            root = JSON.readTree(Files.readString(file));
+            root = JSON.readTree(text);
         } catch (IOException | RuntimeException e) {
-            throw new IllegalArgumentException("the file cannot be read as JSON");
+            throw new IllegalArgumentException("the file is not JSON");
         }
         if (root == null || !root.path("categories").isObject() || root.path("categories").isEmpty()) {
             throw new IllegalArgumentException("it has no categories");

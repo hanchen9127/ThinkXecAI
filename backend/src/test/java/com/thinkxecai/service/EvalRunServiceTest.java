@@ -657,7 +657,12 @@ class EvalRunServiceTest extends ServiceTestSupport {
                     "A chosen case holds facts back, and THINKXECAI_SIMULATED_USER names no file");
             ReflectionTestUtils.setField(target, "simulatedUserFile", "src/test/resources/no-such-file.json");
             assertRefused(agenticRequest(agent), 400, "A chosen case holds facts back, and the file "
-                    + "THINKXECAI_SIMULATED_USER names cannot be used: the file cannot be read as JSON.");
+                    + "THINKXECAI_SIMULATED_USER names cannot be used: the file cannot be read.");
+            // A value that is no path is refused without being repeated: the setting is private.
+            ReflectionTestUtils.setField(target, "simulatedUserFile", "private-keywords\u0000.json");
+            assertThatThrownBy(() -> service.startRun(agenticRequest(agent)))
+                    .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400))
+                    .hasMessage("A chosen case holds facts back, and THINKXECAI_SIMULATED_USER is not a path.");
             // A retrieval run never meets the simulated user.
             awaitFinished(service.startRun(request(List.of(3))));
 

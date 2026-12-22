@@ -113,7 +113,7 @@ public class ChatModelConfig {
      * every chat completion sent to DeepSeek gets {@code "thinking": {"type": "disabled"}} (ADR 100): the agent then
      * answers as the old deepseek-chat name did, and no reasoning tokens are billed.
      */
-    static final ClientHttpRequestInterceptor WITHOUT_THINKING = (request, body, execution) -> {
+    private static final ClientHttpRequestInterceptor WITHOUT_THINKING = (request, body, execution) -> {
         if (body.length > 0 && JSON.readTree(body) instanceof ObjectNode completion) {
             completion.putObject("thinking").put("type", "disabled");
             body = JSON.writeValueAsBytes(completion);
@@ -138,6 +138,7 @@ public class ChatModelConfig {
                 .apiKey(firstSet(chatProperties.getApiKey(), connectionProperties.getApiKey()))
                 .completionsPath(chatProperties.getCompletionsPath())
                 .betaPrefixPath(chatProperties.getBetaPrefixPath())
+                // A copy, so the interceptor stays DeepSeek's even if the builder bean is ever made shared.
                 .restClientBuilder(restClientBuilder.getIfAvailable(RestClient::builder).clone()
                         .requestFactory(requestFactory)
                         .requestInterceptor(WITHOUT_THINKING))

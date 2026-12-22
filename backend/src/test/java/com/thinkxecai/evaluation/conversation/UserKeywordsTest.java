@@ -29,12 +29,14 @@ class UserKeywordsTest {
     @Test
     void aFileThatCannotBeUsedIsRefusedWithWhy() throws IOException {
         assertThatThrownBy(() -> UserKeywords.read(dir.resolve("missing.json")))
-                .hasMessage("the file cannot be read as JSON");
+                .hasMessage("the file cannot be read");
         assertThatThrownBy(() -> UserKeywords.read(write("not json")))
-                .hasMessage("the file cannot be read as JSON");
+                .hasMessage("the file is not JSON");
         assertThatThrownBy(() -> UserKeywords.read(write("{\"categories\": {}, \"fallback\": \"x\"}")))
                 .hasMessage("it has no categories");
         assertThatThrownBy(() -> UserKeywords.read(write("{\"categories\": {\"a\": []}, \"fallback\": \"x\"}")))
+                .hasMessage("a has no keywords");
+        assertThatThrownBy(() -> UserKeywords.read(write("{\"categories\": {\"a\": {\"x\": \"k\"}}, \"fallback\": \"x\"}")))
                 .hasMessage("a has no keywords");
         assertThatThrownBy(() -> UserKeywords.read(write("{\"categories\": {\"a\": [1]}, \"fallback\": \"x\"}")))
                 .hasMessage("a keyword of a is not text");

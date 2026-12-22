@@ -22,7 +22,7 @@ const NOTES: Record<View, string> = {
     "Pass rate is over the judged answers; of all cases, over every case. A count's bar is its share of the row's cases.",
   Quality: "Means of each judged answer's share of its claims. Bars run from 0 to 1.",
   'Tool use':
-    'Means over the answers that have them; a Naive or Hybrid run calls no tools, so it shows a dash.',
+    'Means over the answers that have them; the trajectory of a Naive or Hybrid run is not measured, so it shows a dash.',
 }
 
 /**

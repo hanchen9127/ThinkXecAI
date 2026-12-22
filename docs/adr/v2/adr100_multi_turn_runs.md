@@ -1,6 +1,6 @@
 # ADR 100: Agents of every mode answer the cases, and a simulated user answers an Agentic agent's questions
 
-- **Status:** Accepted, 2026-12-22
+- **Status:** Accepted, 2026-12-22; amends ADR 097 and ADR 099
 
 ## Context
 
@@ -115,4 +115,6 @@ application.
   an answer ended asking the user. No mode made a forbidden statement, and no Agentic answer rested only
   on support cases. A Naive or Hybrid case that ended with the terminate tool counts as answered.
 - **Caveats.** 60 cases, one answer each, so differences of a few cases are noise. The judges are not yet checked
-  against hand labels.
+  against hand labels. A review found that a later turn loaded only the agent's last 10 messages, so in the Agentic
+  run a case played with the simulated user could lose its question and earlier evidence from turn 2 on; a later turn
+  now loads the whole session. The Agentic figures for those cases may therefore understate it.

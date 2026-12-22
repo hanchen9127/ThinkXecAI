@@ -14,6 +14,7 @@ import { cx } from '../../utils/cx'
 import { errorMessage } from '../../utils/text'
 import { formatApiTimestamp } from '../../utils/time'
 import LoadError from '../LoadError'
+import CasesProgress from './CasesProgress'
 import { SCORING_STATUSES, formatMetric } from './evaluation'
 
 const CELL = 'border-b border-hairline px-3 py-2.5 align-top'
@@ -103,11 +104,11 @@ function ScoringRow({ scoring }: { scoring: EvalScoring }) {
       </td>
       <td className={cx(CELL, 'text-right font-mono text-xs')}>
         {scoring.status === 'RUNNING' && (
-          <progress
-            aria-label="Cases scored"
-            value={scoring.casesDone}
-            max={Math.max(scoring.casesTotal, 1)}
-            className="run-progress mr-2 h-1.5 w-30 align-middle"
+          <CasesProgress
+            label="Cases scored"
+            done={scoring.casesDone}
+            total={scoring.casesTotal}
+            className="mr-2 w-30 align-middle"
           />
         )}
         {scoring.casesDone} of {scoring.casesTotal}

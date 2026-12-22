@@ -168,14 +168,17 @@ class AgenticEvaluationTest extends ServiceTestSupport {
     @Test
     void aHybridCaseIsItsFirstReplyAndItsRankingIsWhatItsRetrievalReturned() {
         jdbcTemplate.update("UPDATE agent SET rag_mode = 'HYBRID', allowed_tool_packs = '[]'::jsonb WHERE id = ?", agent);
-        insertCase("Q-1", null, evidence(List.of(first, third)));
-        model.thenReply("Hybrid's answer");
+        // A case that holds facts back: a fixed pipeline's first reply is still its answer, with no turn played.
+        insertHeldBackCase("Q-1", 2);
+        jdbcTemplate.update("UPDATE eval_case SET expected_evidence = ?::jsonb WHERE dataset_id = ?",
+                evidence(List.of(first, third)), dataset);
+        model.thenReply("Hybrid's answer?");
 
         execute("hybrid", NO_STOP);
 
         Map<String, Object> row = caseRow("Q-1");
         assertThat(row).containsEntry("outcome", "ANSWERED").containsEntry("model_calls", 1)
-                .containsEntry("tool_calls", 0).containsEntry("reason", null);
+                .containsEntry("tool_calls", 0).containsEntry("reason", null).containsEntry("turns", 0);
         UUID session = (UUID) row.get("session_id");
         List<String> logged = jdbcTemplate.queryForList("""
                 SELECT c->>'chunkId' FROM retrieval_log l, jsonb_array_elements(l.chunks) WITH ORDINALITY AS e(c, n)
@@ -207,6 +210,25 @@ class AgenticEvaluationTest extends ServiceTestSupport {
         assertThat(model.extractions).hasSize(2);
         assertThat(model.extractions.get(1).getContents()).contains("in the sandbox");
         assertThat(model.extractions.get(0).getContents()).doesNotContain("in the sandbox");
+    }
+
+    // Scenarios: A later turn keeps the question; The run clock is the case's moment
+    @Test
+    void aLaterTurnSeesTheCasesQuestionWhateverTheAgentsMessageLength() {
+        jdbcTemplate.update("UPDATE agent SET chat_options = jsonb_set(chat_options, '{messageLength}', '2') WHERE id = ?",
+                agent);
+        insertHeldBackCase("Q-1", 2);
+        jdbcTemplate.update("UPDATE eval_case SET as_of = '2026-01-15T10:00:00Z' WHERE dataset_id = ?", dataset);
+        model.thenCall("", ask("c1", "Which environment is it?")).thenReply("The answer");
+
+        execute(NO_STOP);
+
+        assertThat(caseRow("Q-1")).containsEntry("outcome", "ANSWERED").containsEntry("turns", 1);
+        assertThat(model.prompts).hasSize(2);
+        assertThat(model.prompts.get(1).getInstructions()).extracting(message -> message.getText())
+                .containsSubsequence("Question Q-1", "Which environment is it?", "in the sandbox");
+        // The second turn runs at the case's moment too, not at the run's start.
+        assertThat(model.prompts.get(1).getInstructions().get(0).getText()).contains("2026-01-15");
     }
 
     // Scenario: A limit of two

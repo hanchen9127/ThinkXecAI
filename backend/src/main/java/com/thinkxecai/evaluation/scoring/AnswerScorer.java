@@ -12,7 +12,6 @@ import com.thinkxecai.mapper.EvalScoringMapper;
 import com.thinkxecai.model.AgentCaseOutcome;
 import com.thinkxecai.model.ChatMessageRole;
 import com.thinkxecai.model.RetrievalLogEntry;
-import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import com.thinkxecai.model.ToolFailureKind;
 import com.thinkxecai.model.ToolResponseMetadata;
 import com.thinkxecai.model.dto.ChatMessageDTO;
@@ -20,6 +19,7 @@ import com.thinkxecai.model.entity.EvalAgentCaseEntity;
 import com.thinkxecai.model.entity.EvalAnswerScoreEntity;
 import com.thinkxecai.model.entity.EvalCaseEntity;
 import com.thinkxecai.model.entity.EvalVerdictEntity;
+import com.thinkxecai.rag.retrieval.RetrievedChunk;
 import com.thinkxecai.service.RetrievalLogService;
 import jakarta.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
@@ -37,8 +37,9 @@ import java.util.function.BooleanSupplier;
 /**
  * Scores a completed agent run's cases (ADR 099, 100), on the run executor's thread, from what the run stored: each
  * case's session and retrieval log. An answer is its conversation's last reply, and what it was given is that of all
- * its turns: an Agentic case's tool results, a Naive or Hybrid case's retrieved sections. A Naive or Hybrid case calls
- * no tools, so it has no tools, steps, wasted calls or support-case flag. The agent is never asked again and no model is called. A case that did not fail is scored
+ * its turns: an Agentic case's tool results, a Naive or Hybrid case's retrieved sections. A Naive or Hybrid case's
+ * retrieval is fixed, so its trajectory is not measured: no tools, steps, wasted calls or support-case flag. The
+ * agent is never asked again and no model is called. A case that did not fail is scored
  * by rule; one that ended with an answer gets a row for each of its statements, its required ones checked by word
  * overlap, and waits for a judge outside the application. Each case is stored with the scoring's count in one
  * transaction, so a scoring that ends early keeps the cases it scored and can go on with the others. A stop ends it
@@ -65,7 +66,7 @@ public class AnswerScorer {
      * @param searchToolByKb each knowledge base of the run's dataset, with its corpus's search tool
      * @param supportKbs     the support cases' knowledge bases; null when no support corpus is set
      * @param dataTools      the data tools of the packs the run's agent used
-     * @param fixedPipeline  whether the run's agent is Naive or Hybrid: it retrieves once a turn and calls no tools
+     * @param fixedPipeline  whether the run's agent is Naive or Hybrid: its retrieval is fixed, so no trajectory is measured
      */
     public record Plan(UUID scoringId, UUID runId, Map<UUID, String> searchToolByKb, @Nullable Set<UUID> supportKbs,
                        List<DataTool> dataTools, boolean fixedPipeline) {
@@ -226,7 +227,7 @@ public class AnswerScorer {
      * The sections a Naive or Hybrid case's retrievals returned, oldest first, each as the model was shown it: its
      * title, then its text.
      */
-    static List<String> sections(List<RetrievalLogEntry> log) {
+    private static List<String> sections(List<RetrievalLogEntry> log) {
         List<String> sections = new ArrayList<>();
         for (RetrievalLogEntry entry : log) {
             if (entry.kind() == RetrievalLogEntry.Kind.RETRIEVAL) {

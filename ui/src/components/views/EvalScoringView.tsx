@@ -8,13 +8,15 @@ import {
   getEvalScoringResults,
   listEvalScoringWaiting,
 } from '../../api/api'
-import { ApiError, path } from '../../api/http'
+import { path } from '../../api/http'
 import { useEvalDatasets } from '../../hooks/useEvalDatasets'
 import { laterState, usePolling } from '../../hooks/usePolling'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { COLUMN } from '../../layout/column'
 import { cx } from '../../utils/cx'
 import { formatApiTimestamp } from '../../utils/time'
+import CasesProgress from '../evaluation/CasesProgress'
+import PageState from '../evaluation/PageState'
 import ScoredCases from '../evaluation/ScoredCases'
 import ScoringReport from '../evaluation/ScoringReport'
 import { SCORING_STATUSES } from '../evaluation/evaluation'
@@ -27,23 +29,7 @@ export default function EvalScoringView() {
   const { data, error, reload } = useRemoteData(load)
 
   if (!data) {
-    const notFound = error instanceof ApiError && error.code === 404
-    return (
-      <div className={cx(COLUMN, 'flex flex-col gap-3 py-9')}>
-        {notFound ? (
-          <>
-            <h1 className="m-0 text-xl font-semibold">Scoring not found</h1>
-            <Link to="/evaluation" className="text-ink underline">
-              Back to evaluation
-            </Link>
-          </>
-        ) : error !== undefined ? (
-          <LoadError what="the scoring" error={error} onRetry={reload} />
-        ) : (
-          <p className="m-0 text-muted">Loading the scoring…</p>
-        )}
-      </div>
-    )
+    return <PageState what="scoring" error={error} onRetry={reload} />
   }
   return <ScoringPage key={data.id} first={data} />
 }
@@ -128,11 +114,11 @@ function ScoringHeader({ scoring }: { scoring: EvalScoring }) {
       </div>
       {running && (
         <div className="flex flex-col gap-1.5">
-          <progress
-            aria-label="Cases scored"
-            value={scoring.casesDone}
-            max={Math.max(scoring.casesTotal, 1)}
-            className="run-progress h-1.5 w-full"
+          <CasesProgress
+            label="Cases scored"
+            done={scoring.casesDone}
+            total={scoring.casesTotal}
+            className="w-full"
           />
           <span className="text-sm">{done}</span>
         </div>

@@ -16,7 +16,7 @@ import java.util.List;
  * @param faithfulness     supported of all claims; null until judged, or without claims
  * @param relevancy        relevant of all claims; null until judged, or without claims
  * @param toolsUsed        required tools used; null, with {@code steps} and {@code callsWasted}, for a Naive or
- *                         Hybrid case, which calls no tools
+ *                         Hybrid case, whose trajectory is not measured
  * @param steps            expected steps completed; null while the conclusion waits
  * @param onlySupportCases whether the answer rests only on support cases; null when it was not measured
  */

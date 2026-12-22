@@ -405,13 +405,13 @@ describe("an Agentic run's page", () => {
     expect(fact('Agent')).toHaveTextContent('Support agent')
     expect(fact('Model')).toHaveTextContent('deepseek-flash')
     expect(fact('Tool packs')).toHaveTextContent('orders')
-    expect(fact('Model calls a case')).toHaveTextContent('at most 12')
-    expect(fact('Tool calls a case')).toHaveTextContent('at most 20')
+    expect(fact('Model calls a turn')).toHaveTextContent('at most 12')
+    expect(fact('Tool calls a turn')).toHaveTextContent('at most 20')
     expect(screen.getByText(/^Release/)).toHaveTextContent('at k 3, 5, 10; filters: none.')
   })
 
   // A fixed pipeline has no limits on calls (ADR 100)
-  it("says a Hybrid agent's run makes one model call and no tool calls", async () => {
+  it("says a Hybrid agent's run has no call limits", async () => {
     const hybrid = {
       ...agenticRun.agent!,
       ragMode: 'HYBRID',
@@ -424,8 +424,8 @@ describe("an Agentic run's page", () => {
 
     const fact = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling
     await waitFor(() => expect(fact('Mode')).toHaveTextContent('Hybrid'))
-    expect(fact('Model calls a case')).toHaveTextContent('One')
-    expect(fact('Tool calls a case')).toHaveTextContent('None')
+    expect(fact('Model calls a turn')).toHaveTextContent('No limit')
+    expect(fact('Tool calls a turn')).toHaveTextContent('No limit')
     expect(fact('Tool packs')).toHaveTextContent('None')
   })
 

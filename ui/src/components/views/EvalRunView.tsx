@@ -2,7 +2,7 @@ import { Button } from 'antd'
 import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { type EvalRun, getEvalRun, getEvalRunReport, stopEvalRun } from '../../api/api'
-import { ApiError, path } from '../../api/http'
+import { path } from '../../api/http'
 import { useEvalDatasets } from '../../hooks/useEvalDatasets'
 import { useRagModes } from '../../hooks/useRagModes'
 import { laterState, usePolling } from '../../hooks/usePolling'
@@ -12,9 +12,11 @@ import { cx } from '../../utils/cx'
 import { errorMessage } from '../../utils/text'
 import { formatApiTimestamp } from '../../utils/time'
 import AgenticReport from '../evaluation/AgenticReport'
+import CasesProgress from '../evaluation/CasesProgress'
 import CaseResults from '../evaluation/CaseResults'
 import { RUN_STATUSES, describeFilters, describeStrategies } from '../evaluation/evaluation'
 import RunReport from '../evaluation/RunReport'
+import PageState from '../evaluation/PageState'
 import RunScorings from '../evaluation/RunScorings'
 import LoadError from '../LoadError'
 
@@ -25,23 +27,7 @@ export default function EvalRunView() {
   const { data, error, reload } = useRemoteData(load)
 
   if (!data) {
-    const notFound = error instanceof ApiError && error.code === 404
-    return (
-      <div className={cx(COLUMN, 'flex flex-col gap-3 py-9')}>
-        {notFound ? (
-          <>
-            <h1 className="m-0 text-xl font-semibold">Run not found</h1>
-            <Link to="/evaluation" className="text-ink underline">
-              Back to evaluation
-            </Link>
-          </>
-        ) : error !== undefined ? (
-          <LoadError what="the run" error={error} onRetry={reload} />
-        ) : (
-          <p className="m-0 text-muted">Loading the run…</p>
-        )}
-      </div>
-    )
+    return <PageState what="run" error={error} onRetry={reload} />
   }
   // A new page per run: its polling, choices, and opened cases belong to one.
   return <RunPage key={data.id} first={data} />
@@ -153,11 +139,11 @@ function RunHeader({
       </div>
       {running && (
         <div className="flex flex-col gap-1.5">
-          <progress
-            aria-label="Cases done"
-            value={run.casesDone}
-            max={Math.max(run.casesTotal, 1)}
-            className="run-progress h-1.5 w-full"
+          <CasesProgress
+            label="Cases done"
+            done={run.casesDone}
+            total={run.casesTotal}
+            className="w-full"
           />
           <span className="text-sm">{done}</span>
         </div>
@@ -206,9 +192,15 @@ function AgentFacts({ agent }: { agent: NonNullable<EvalRun['agent']> }) {
     ['Agent', agent.name],
     ['Model', agent.model],
     ['Tool packs', agent.toolPacks.join(', ') || 'None'],
-    // A fixed pipeline (Naive, Hybrid) answers with one model call and calls no tools.
-    ['Model calls a case', agent.maxModelCalls === null ? 'One' : `at most ${agent.maxModelCalls}`],
-    ['Tool calls a case', agent.maxToolCalls === null ? 'None' : `at most ${agent.maxToolCalls}`],
+    // Agentic's limits hold for each turn; a fixed pipeline (Naive, Hybrid) has none beyond the step limit.
+    [
+      'Model calls a turn',
+      agent.maxModelCalls === null ? 'No limit' : `at most ${agent.maxModelCalls}`,
+    ],
+    [
+      'Tool calls a turn',
+      agent.maxToolCalls === null ? 'No limit' : `at most ${agent.maxToolCalls}`,
+    ],
   ]
   return (
     <dl className="m-0 grid grid-cols-6 gap-3 border-t border-line pt-3">

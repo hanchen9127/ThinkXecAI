@@ -59,7 +59,7 @@ public final class SimulatedUser {
     }
 
     /** How many replies the case allows. */
-    public int turnLimit() {
+    int turnLimit() {
         return turnLimit;
     }
 

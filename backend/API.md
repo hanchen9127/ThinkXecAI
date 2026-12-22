@@ -411,7 +411,7 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   user (`THINKXECAI_SIMULATED_USER`) answers: every fact not given yet whose category has a keyword in the question,
   else its fallback reply, posted as the next user message, and the agent runs again. When the case's clarification
   turns are spent and it asks again, the case ends `ASKED_USER` without an answer. A case that gives every fact is
-  asked once, and nothing answers it. The agent works as in a chat of its mode, with Agentic's limits on model and tool calls, at the case's own
+  asked once, and nothing answers it. The agent works as in a chat of its mode, with Agentic's limits on model and tool calls for each turn, and each turn loads the whole session, at the case's own
   moment (`asOf`), or at the run's start for a case without one. A Naive or Hybrid agent's first reply is the case's
   answer. The sections its knowledge tools, or a fixed pipeline's retrieval, returned, each once and in the order
   first returned, are scored at each k as a ranking is. The record ids
@@ -533,8 +533,9 @@ verdicts through this API.
   `steps`: the case's expected steps completed: its searches, its lookups, and its conclusion, complete when every
   required statement is supported. `callsWasted`: knowledge and data tool calls that returned no section or record
   not already returned, failed and refused ones included. `onlySupportCases`: whether the answer rests only on
-  sections of the support cases' corpus, named by `THINKXECAI_SUPPORT_CORPUS`; null when that is not set. A Naive or
-  Hybrid case calls no tools, so all four are null for it, and it is in none of their means.
+  sections of the support cases' corpus, named by `THINKXECAI_SUPPORT_CORPUS`; null when that is not set. The
+  trajectory is not measured for a Naive or Hybrid case, whose retrieval is fixed, so all four are null for it, and
+  it is in none of their means.
 - **Completed, then judged.** A scoring is `COMPLETED` once every case is scored by rule. Each answer then waits for
   the judge, and a required statement the judge decided against word overlap waits for a second judge.
 - **Stop and resume.** `POST …/stop` stops a running scoring before its next case; it ends `STOPPED` and keeps the
@@ -563,7 +564,7 @@ verdicts through this API.
   disputed statement. Each item is `{ id, kind, question, answer, required, forbidden, toolResults, statement }`.
   `kind` `ANSWER` (its `id` is the case's) lists the required and forbidden statements and what the answer was given,
   `statement` null: an Agentic case's tool results, of every turn, oldest first; a Naive or Hybrid case's retrieved
-  sections, each its title and then its text. `kind` `REQUIRED` (its `id` is the statement's) gives only the `statement`, the others
+  sections, each its title and then its text (what one of its fixed tools, such as the date, returned is not listed). `kind` `REQUIRED` (its `id` is the statement's) gives only the `statement`, the others
   null. No earlier verdict, and nothing of why an item waits, is listed.
 - **A judgement.** `POST …/waiting/{itemId}` with an answer's id takes `{ required, forbidden, claims, judge }`: one
   `{ holds, reason }` for each statement, in the listed order, and the answer's claims, each `{ text, relevant,
@@ -576,7 +577,7 @@ verdicts through this API.
 |--------|----------------------------------------------------------------------------------------------|
 | `400`  | `THINKXECAI_SUPPORT_CORPUS` names no corpus of the run's dataset; a judgement without `judge`, with a verdict missing, extra or without `reason`, without `claims` or with a claim without text, with a claim supported when the session returned nothing, or with `holds` or `reason` for an answer; a verdict on a disputed statement without `holds` or `reason`, with the answer's lists, or from the answer's own judge |
 | `404`  | An unknown run, scoring, or waiting item                                                     |
-| `409`  | The run is not a completed Agentic run; a run, a scoring or an import is running; a resume of a running or completed scoring; the report or results of a scoring not completed; a judgement of an answer already judged, or a verdict on a statement already settled |
+| `409`  | The run is not a completed agent run; a run, a scoring or an import is running; a resume of a running or completed scoring; the report or results of a scoring not completed; a judgement of an answer already judged, or a verdict on a statement already settled |
 
 ## Outside `/api`
 

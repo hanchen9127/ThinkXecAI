@@ -42,8 +42,9 @@ progress ([status](#project-status)).
   its documents become knowledge bases and its questions evaluation cases, each pointing at the chunks
   that answer it, and its business and runtime records fill typed tables that the data tools read (ADR 092, 094). A retrieval-only run scores each strategy's ranking against those chunks (recall,
   precision, MRR, and nDCG at several k), overall and by question type, in a report computed only from its stored results.
-  An Agentic run asks each case of an agent instead, and reports how the cases ended, their model and tool calls and
-  tokens, and the sections and records the agent's tools found (ADR 097).
+  An agent run asks each case of a Naive, Hybrid or Agentic agent instead, playing a case that holds facts back with a
+  simulated user, and reports how the cases ended, their turns, model and tool calls and tokens, and the sections and
+  records the agent found (ADR 097, 100).
   The Evaluation section of the UI imports a release and shows its alignment report, lists each dataset's
   cases with their evidence, starts and stops runs, and shows a run's report with each case's ranking and
   only the misses on request (ADR 080), and for an agent run the read-only trace of each case. A scoring checks an
