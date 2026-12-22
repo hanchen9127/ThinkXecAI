@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** A model reply that should be one JSON object: the case-condition extraction (ADR 096) and the judge (ADR 099). */
+/** A model reply that should be one JSON object, such as the case-condition extraction's (ADR 096). */
 public final class JsonReply {
 
     private static final Pattern FENCED = Pattern.compile("^```(?:json)?\\s*(.*?)\\s*```$", Pattern.DOTALL);

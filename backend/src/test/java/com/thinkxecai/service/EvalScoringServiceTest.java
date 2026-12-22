@@ -239,6 +239,7 @@ class EvalScoringServiceTest extends ServiceTestSupport {
                 with(judgement(List.of(true, true), List.of(false), claims(1, 1, 1)), r -> r.getClaims().get(0)
                         .setText("")),
                 with(judgement(List.of(true, true), List.of(false), claims(1, 1, 1)), r -> r.setHolds(true)),
+                with(judgement(List.of(true, true), List.of(false), claims(1, 1, 1)), r -> r.setReason("why")),
                 with(judgement(List.of(true, true), List.of(false), claims(1, 1, 1)), r -> r.setJudge(" ")))) {
             assertThatThrownBy(() -> service.settle(scoring, q1, unfit))
                     .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400));
@@ -338,9 +339,11 @@ class EvalScoringServiceTest extends ServiceTestSupport {
                 .doesNotContain("true").doesNotContain("false");
 
         UUID itemId = UUID.fromString(item.id());
-        assertThatThrownBy(() -> service.settle(scoring, itemId, second(false, "judge")))
-                .as("the first judge again").isInstanceOfSatisfying(BizException.class,
-                        e -> assertThat(e.getCode()).isEqualTo(400));
+        for (String sameJudge : List.of("judge", "JUDGE")) {
+            assertThatThrownBy(() -> service.settle(scoring, itemId, second(false, sameJudge)))
+                    .as("the first judge again, in any case").isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.getCode()).isEqualTo(400));
+        }
         assertThatThrownBy(() -> service.settle(scoring, itemId, with(second(false, "second judge"),
                 r -> r.setClaims(List.of())))).isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.getCode()).isEqualTo(400));
@@ -465,6 +468,9 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThatThrownBy(() -> service.startScoring(run))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409))
                 .hasMessage("An answer scoring is already running.");
+        assertThatThrownBy(() -> service.resumeScoring(UUID.fromString(running.getId())))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409))
+                .hasMessage("An answer scoring is already running.");
         // Scenario: A run while a scoring runs
         assertThatThrownBy(() -> runs.startRun(StartEvalRunRequest.builder().datasetId(dataset)
                         .strategies(List.of("naive")).kValues(List.of(3)).build()))
@@ -478,6 +484,24 @@ class EvalScoringServiceTest extends ServiceTestSupport {
 
         release.countDown();
         assertThat(awaitFinished(running).getStatus()).isEqualTo(Status.COMPLETED);
+    }
+
+    // Requirement: Required and forbidden statements are judged outside the application (which outcomes answer)
+    @Test
+    void aTerminatedRunHasAnAnswerAndOneThatRanOutOfStepsHasNone() {
+        endedWith("Q-6", "TERMINATED", ANSWER, null);
+        endedWith("Q-7", "MAX_STEPS", ANSWER, null);
+
+        UUID scoring = completedScoring();
+
+        assertThat(service.listWaiting(scoring)).extracting(EvalWaitingItemVO::question)
+                .contains("Question Q-6").doesNotContain("Question Q-7");
+        assertThat(score(scoring, "Q-6")).containsEntry("answered", true);
+        assertThat(countRows("eval_verdict", "scoring_id = ? AND case_id = ?", scoring, cases.get("Q-6")))
+                .isEqualTo(3);
+        assertThat(score(scoring, "Q-7")).containsEntry("answered", false);
+        assertThat(countRows("eval_verdict", "scoring_id = ? AND case_id = ?", scoring, cases.get("Q-7"))).isZero();
+        assertThat(service.getReport(scoring).overall().noAnswer()).isEqualTo(2);
     }
 
     @Test
@@ -519,6 +543,12 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(scoringRow(left)).containsEntry("status", "FAILED")
                 .containsEntry("reason", "Interrupted: the backend stopped while the scoring ran.");
         assertThat(next.getStatus()).isEqualTo(Status.COMPLETED);
+
+        UUID resumed = leftRunning();
+        EvalScoringVO goneOn = awaitFinished(service.resumeScoring(resumed));
+        assertThat(goneOn.getStatus()).as("a scoring a restart left RUNNING can be resumed")
+                .isEqualTo(Status.COMPLETED);
+        assertThat(goneOn.getCasesDone()).isEqualTo(4);
 
         UUID another = leftRunning();
         UUID started = UUID.fromString(runs.startRun(StartEvalRunRequest.builder().datasetId(dataset)

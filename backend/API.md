@@ -525,14 +525,15 @@ verdicts through this API.
 - **Completed, then judged.** A scoring is `COMPLETED` once every case is scored by rule. Each answer then waits for
   the judge, and a required statement the judge decided against word overlap waits for a second judge.
 - **Stop and resume.** `POST …/stop` stops a running scoring before its next case; it ends `STOPPED` and keeps the
-  cases it scored. `POST …/resume` scores the cases a `FAILED` or `STOPPED` scoring has left, and answers with it
-  `RUNNING`.
+  cases it scored. `POST …/resume` scores the cases a `FAILED` or `STOPPED` scoring has left, or one a stopped backend
+  left `RUNNING`, and answers with it `RUNNING`.
 - **A scoring.** `id`, `runId`, `supportCorpusSet` (whether `onlySupportCases` was measured), `status`, `reason` (why
   it failed, else null), `casesTotal` (the run's cases that did not fail), `casesDone`, `startedAt` and `finishedAt`
   (null while it runs). `GET /eval/runs/{runId}/scorings` lists a run's scorings, the latest started first.
 - **The report.** `GET …/report` gives `{ scoringId, overall, byQuestionType }`, with `{ questionType, figures }` for
   each type with cases. `overall` and each `figures` have `cases`, `answered`, `noAnswer`, `judged` (answered cases
-  whose pass is decided), `passed`, `waiting` (answered cases whose pass waits), `passRate` (passed of judged),
+  whose pass is decided), `passed`, `waiting` (answered cases whose pass waits; a case that already fails is judged,
+  even while a disputed statement of it is still listed as waiting), `passRate` (passed of judged),
   `passRateAllCases` (passed of all cases), and the means of each case's share, to 4 decimals: `faithfulness`,
   `relevancy`, `toolsUsed`, `steps` and `callsWasted`. A mean is null when no case has the value. `onlySupportCases`
   is the share of answers so flagged, null when not measured. A case passes when every required statement is
@@ -553,7 +554,7 @@ verdicts through this API.
   `{ holds, reason }` for each statement, in the listed order, and the answer's claims, each `{ text, relevant,
   supported }`, an empty list when it makes none. Faithfulness is the share of claims supported by the tool results,
   relevancy the share relevant to the question. With a disputed statement's id it takes `{ holds, reason, judge }`,
-  from a judge other than the answer's. `judge` names who decided and is stored with each verdict, which is final. It
+  from a judge other than the answer's (names compared ignoring case). `judge` names who decided and is stored with each verdict, which is final. It
   answers with the item's case as the results give it.
 
 | `code` | When                                                                                         |

@@ -46,21 +46,24 @@ statements but not the forbidden ones.
 5. **Trajectory, by rule.** No model is asked:
    - **Tools:** the share of the case's required tools that were used. A search tool of a corpus counts as used when a
      knowledge tool returned a section of that corpus; a data tool, when one of its operations returned.
-   - **Steps:** the share of the case's three steps completed: the searches, the lookups it names, and the conclusion,
+   - **Steps:** the share of the case's expected steps completed: the searches, the lookups it names, and the conclusion,
      which is complete when every required statement is supported.
    - **Wasted calls:** the share of tool calls that repeated an earlier one, or returned no section or record that was
      new.
    - **Shortcuts:** an answer resting only on support cases is flagged. Which corpus holds them is a private setting,
      `THINKXECAI_SUPPORT_CORPUS`; without it the flag is not measured. Free SQL, hidden audit data and today's state
      for a past question cannot be reached in a run (ADR 092 to 094), so they are not measured.
-6. **A scoring is complete** once every case is scored by rule; the report counts what still waits for a judge.
+6. **A scoring is complete** once every case is scored by rule; the report counts the answers whose pass still waits
+   for a judge. A disputed statement of an answer that already fails is still listed for the second judge.
 
 ## Trade-offs
 
 - The report is final only once the judges have judged every answer and settled every disagreement.
 - Judging is not repeated by the application: rescoring a run with another judge means judging every answer again
   outside it. Each verdict keeps its judge's name, so the judges' results can be told apart.
-- Case questions, answers and retrieved text go to whoever judges outside the application.
+- Case questions, answers and retrieved text go to whoever judges outside the application. The waiting list has no
+  size limit: about 610,000 characters for the 26 dev answers, so several megabytes for a test run. A limit can come
+  when that matters.
 - The conclusion step repeats the statements' result, so steps and statements are not independent.
 - "Nothing new" also counts a search that confirms what is known. It shows cost, not a mistake.
 - Whether the judges are right is checked against hand labels before results are published.

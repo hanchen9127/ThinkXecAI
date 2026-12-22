@@ -28,7 +28,7 @@ public class EvalScoringController {
     private final EvalScoringFacadeService evalScoringFacadeService;
 
     /**
-     * Starts scoring a completed Agentic run's stored answers in the background with the configured judge. Answers at
+     * Starts scoring a completed Agentic run's stored answers by rule in the background; no model is asked. Answers at
      * once with the scoring, RUNNING; the agent is never asked again.
      */
     @PostMapping("/runs/{runId}/scorings")
@@ -42,7 +42,7 @@ public class EvalScoringController {
         return ApiResponse.success(evalScoringFacadeService.stopScoring(scoringId));
     }
 
-    /** Scores the cases a failed or stopped scoring has left, with its own judge and prompts. */
+    /** Scores the cases a failed or stopped scoring has left, or one a restart left RUNNING. */
     @PostMapping("/scorings/{scoringId}/resume")
     public ApiResponse<EvalScoringVO> resumeEvalScoring(@PathVariable UUID scoringId) {
         return ApiResponse.success(evalScoringFacadeService.resumeScoring(scoringId));
@@ -54,7 +54,7 @@ public class EvalScoringController {
         return ApiResponse.success(evalScoringFacadeService.listScorings(runId));
     }
 
-    /** One scoring, with its judge, prompts' version, status, counts and judge tokens. */
+    /** One scoring, with its status and counts. */
     @GetMapping("/scorings/{scoringId}")
     public ApiResponse<EvalScoringVO> getEvalScoring(@PathVariable UUID scoringId) {
         return ApiResponse.success(evalScoringFacadeService.getScoring(scoringId));
@@ -72,13 +72,13 @@ public class EvalScoringController {
         return ApiResponse.success(evalScoringFacadeService.listResults(scoringId));
     }
 
-    /** What waits for the second judge, without an earlier verdict or why it waits. */
+    /** What waits: each answer not yet judged, then each disputed statement, without an earlier verdict. */
     @GetMapping("/scorings/{scoringId}/waiting")
     public ApiResponse<List<EvalWaitingItemVO>> listEvalScoringWaiting(@PathVariable UUID scoringId) {
         return ApiResponse.success(evalScoringFacadeService.listWaiting(scoringId));
     }
 
-    /** Stores the second judge's final verdict on a waiting item and returns its case as it reads now. */
+    /** Stores a judgement of an answer, or the second judge's final verdict on a statement; returns its case. */
     @PostMapping("/scorings/{scoringId}/waiting/{itemId}")
     public ApiResponse<EvalScoredCaseVO> settleEvalScoringItem(@PathVariable UUID scoringId, @PathVariable UUID itemId,
                                                                @Valid @RequestBody SettleVerdictRequest request) {

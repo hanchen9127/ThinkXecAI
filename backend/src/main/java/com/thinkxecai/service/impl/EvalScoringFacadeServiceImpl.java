@@ -183,7 +183,7 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
         }
         String reason = text(request.getReason(), "reason");
         EvalScoredCaseEntity scored = scoringMapper.selectScoredCase(scoringId, statement.getCaseId());
-        if (judgeName.equals(scored.getJudgedBy())) {
+        if (judgeName.equalsIgnoreCase(scored.getJudgedBy())) {
             throw new BizException(400, "The second verdict must come from another judge than " + judgeName + ".");
         }
         if (scoringMapper.settle(statement.getId(), request.getHolds(), reason, judgeName) == 0) {
@@ -337,16 +337,19 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
     @Override
     public EvalScoringVO resumeScoring(UUID scoringId) {
         EvalScoringEntity found = find(scoringId);
-        requireResumable(found);
+        if (EvalScoringVO.Status.COMPLETED.name().equals(found.getStatus())) {
+            requireResumable(found);
+        }
         EvalRunEntity run = runMapper.selectById(found.getRunId());
         EvalRunAgentVO agent = agent(run);
         Set<UUID> supportKbs = found.getSupportKbs() == null ? null
                 : read(found.getSupportKbs(), new TypeReference<LinkedHashSet<UUID>>() { });
         AtomicReference<AnswerScorer.Plan> chosen = new AtomicReference<>();
         UUID id = work.start(BackgroundWork.Kind.SCORING, ALREADY_RUNNING, this::stillRunning, () -> {
-            // Read again under the lock: another request may have resumed it meanwhile.
-            requireResumable(find(scoringId));
+            // Under the lock nothing else runs, so a RUNNING row is one a restart left: fail it first. Read again,
+            // since another request may have resumed it meanwhile.
             failInterrupted();
+            requireResumable(find(scoringId));
             scoringMapper.resume(scoringId);
             chosen.set(plan(scoringId, run, agent, supportKbs));
             return scoringId;
