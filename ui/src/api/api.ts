@@ -300,6 +300,10 @@ export type EvalRun = Schemas['EvalRunVO']
 export type EvalRunReport = Schemas['EvalRunReportVO']
 export type EvalMeans = Schemas['MeansVO']
 export type EvalCaseResult = Schemas['CaseResultVO']
+export type EvalScoring = Schemas['EvalScoringVO']
+export type EvalScoringReport = Schemas['EvalScoringReportVO']
+export type EvalScoredCase = Schemas['EvalScoredCaseVO']
+export type EvalWaitingItem = Schemas['EvalWaitingItemVO']
 export type ChunkRef = Schemas['ChunkRefVO']
 export type QuestionType = EvalCaseSummary['questionType']
 export type Split = EvalCaseSummary['split']
@@ -388,6 +392,47 @@ export function startEvalRun(request: StartEvalRunRequest) {
 
 export function getEvalRun(runId: string) {
   return http.get<ResponseData<'/api/eval/runs/{runId}', 'get'>>(path`/eval/runs/${runId}`)
+}
+
+/** A run's answer scorings, the latest started first. */
+export function listEvalScorings(runId: string) {
+  return http.get<ResponseData<'/api/eval/runs/{runId}/scorings', 'get'>>(
+    path`/eval/runs/${runId}/scorings`,
+  )
+}
+
+/** Starts scoring a completed agent run; it answers at once, `RUNNING`, and goes on in the background. */
+export function startEvalScoring(runId: string) {
+  return http.post<ResponseData<'/api/eval/runs/{runId}/scorings', 'post'>>(
+    path`/eval/runs/${runId}/scorings`,
+  )
+}
+
+export function getEvalScoring(scoringId: string) {
+  return http.get<ResponseData<'/api/eval/scorings/{scoringId}', 'get'>>(
+    path`/eval/scorings/${scoringId}`,
+  )
+}
+
+/** A completed scoring's figures, overall and by question type, from the verdicts given so far. */
+export function getEvalScoringReport(scoringId: string) {
+  return http.get<ResponseData<'/api/eval/scorings/{scoringId}/report', 'get'>>(
+    path`/eval/scorings/${scoringId}/report`,
+  )
+}
+
+/** A completed scoring's cases, by external id, with their verdicts, claims and scores. */
+export function getEvalScoringResults(scoringId: string) {
+  return http.get<ResponseData<'/api/eval/scorings/{scoringId}/results', 'get'>>(
+    path`/eval/scorings/${scoringId}/results`,
+  )
+}
+
+/** What waits for a judge: each answer not yet judged, then each disputed statement. */
+export function listEvalScoringWaiting(scoringId: string) {
+  return http.get<ResponseData<'/api/eval/scorings/{scoringId}/waiting', 'get'>>(
+    path`/eval/scorings/${scoringId}/waiting`,
+  )
 }
 
 // ---------------------------------------------------------------------------

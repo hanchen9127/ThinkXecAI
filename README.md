@@ -48,8 +48,8 @@ progress ([status](#project-status)).
   cases with their evidence, starts and stops runs, and shows a run's report with each case's ranking and
   only the misses on request (ADR 080), and for an agent run the read-only trace of each case. A scoring checks an
   agent run's stored answers, and an Agentic agent's tool use, by rule, and lists each answer for a judge outside the
-  application, with a second judge for what the first decided against word overlap (ADR 099); it is read through the
-  API for now.
+  application, with a second judge for what the first decided against word overlap (ADR 099); a run's page starts its
+  scorings, and a scoring's page shows its report and each case's verdicts and claims.
 - **Observability.** Every retrieval is stored with the sections the model saw and how each was ranked,
   and every model reply stores the prompt, completion, and total tokens its provider reported. The chat shows
   how each section reached its place (its rank in each search, its fused and re-rank scores) and its

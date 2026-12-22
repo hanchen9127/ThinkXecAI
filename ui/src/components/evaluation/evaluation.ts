@@ -3,6 +3,7 @@ import type {
   EvalCaseResult,
   EvalDataset,
   EvalRun,
+  EvalScoring,
   QuestionType,
   Split,
   UnalignedEvidence,
@@ -36,6 +37,13 @@ export const SOURCES: Record<EvalDataset['source'], string> = {
 }
 
 export const RUN_STATUSES: Record<EvalRun['status'], string> = {
+  RUNNING: 'Running',
+  COMPLETED: 'Completed',
+  STOPPED: 'Stopped',
+  FAILED: 'Failed',
+}
+
+export const SCORING_STATUSES: Record<EvalScoring['status'], string> = {
   RUNNING: 'Running',
   COMPLETED: 'Completed',
   STOPPED: 'Stopped',

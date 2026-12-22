@@ -10,6 +10,7 @@ import com.thinkxecai.model.request.SettleVerdictRequest;
 import com.thinkxecai.model.request.StartEvalRunRequest;
 import com.thinkxecai.model.vo.EvalRunVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO;
+import com.thinkxecai.model.vo.EvalScoredCaseVO.ClaimVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.ShareVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.StatementVO;
 import com.thinkxecai.model.vo.EvalScoringReportVO.FiguresVO;
@@ -202,6 +203,9 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(withoutStatements.externalId()).isEqualTo("Q-4");
         assertThat(withoutStatements.statements()).isEmpty();
         assertThat(withoutStatements.waits()).as("no statement, but its answer is not judged yet").isTrue();
+        assertThat(withoutStatements.claims()).as("not judged yet").isNull();
+        assertThat(service.listResults(scoring).get(0).statements()).extracting(StatementVO::text)
+                .containsExactly("The refund was declined", "The card had expired", "The refund went through");
         assertThat(withoutStatements.passes()).isNull();
         FiguresVO overall = service.getReport(scoring).overall();
         assertThat(overall.passed()).isZero();
@@ -254,9 +258,13 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(madeForbidden.waits()).isFalse();
         assertThat(madeForbidden.judgedBy()).isEqualTo("judge");
         assertThat(madeForbidden.statements()).containsExactly(
-                new StatementVO("REQUIRED", 0, true, "as stated", "judge"),
-                new StatementVO("REQUIRED", 1, true, "as stated", "judge"),
-                new StatementVO("FORBIDDEN", 0, true, "as stated", "judge"));
+                new StatementVO("REQUIRED", 0, "The refund was declined", true, "as stated", "judge"),
+                new StatementVO("REQUIRED", 1, "The card had expired", true, "as stated", "judge"),
+                new StatementVO("FORBIDDEN", 0, "The refund went through", true, "as stated", "judge"));
+        assertThat(madeForbidden.question()).isEqualTo("Question Q-1");
+        assertThat(madeForbidden.claims()).containsExactly(new ClaimVO("Claim 1", true, true),
+                new ClaimVO("Claim 2", true, true), new ClaimVO("Claim 3", false, true),
+                new ClaimVO("Claim 4", false, false));
         assertThat(madeForbidden.faithfulness()).isEqualTo(new ShareVO(3, 4, 0.75));
         assertThat(madeForbidden.relevancy()).isEqualTo(new ShareVO(2, 4, 0.5));
         assertThatThrownBy(() -> service.settle(scoring, q1, judgement(List.of(false, false), List.of(false),
@@ -269,8 +277,8 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         EvalScoredCaseVO missing = service.settle(scoring, cases.get("Q-2"),
                 judgement(List.of(true, false), List.of(false), claims(1, 1, 1)));
         assertThat(missing.passes()).as("word overlap agrees the second statement is missing").isFalse();
-        assertThat(missing.statements().get(1)).isEqualTo(new StatementVO("REQUIRED", 1, false, "as stated",
-                "judge"));
+        assertThat(missing.statements().get(1)).isEqualTo(new StatementVO("REQUIRED", 1, "The card had expired", false,
+                "as stated", "judge"));
         EvalScoredCaseVO passed = service.settle(scoring, cases.get("Q-4"),
                 judgement(List.of(true, true), List.of(false), List.of()));
         assertThat(passed.passes()).isTrue();
@@ -417,8 +425,8 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(settled.externalId()).isEqualTo("Q-2");
         assertThat(settled.passes()).isFalse();
         assertThat(settled.waits()).as("the other statement still waits").isTrue();
-        assertThat(settled.statements().get(0)).isEqualTo(new StatementVO("REQUIRED", 0, false, "not in the answer",
-                "second judge"));
+        assertThat(settled.statements().get(0)).isEqualTo(new StatementVO("REQUIRED", 0, "The refund was declined",
+                false, "not in the answer", "second judge"));
         assertThat(service.listWaiting(scoring)).hasSize(1);
         FiguresVO after = service.getReport(scoring).overall();
         assertThat(after.judged()).isEqualTo(3);

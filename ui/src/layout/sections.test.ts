@@ -15,6 +15,7 @@ describe('sectionOf', () => {
     ['/evaluation', 'evaluation'],
     ['/evaluation/d1', 'evaluation'],
     ['/evaluation/run/r1', 'evaluation'],
+    ['/evaluation/scoring/s1', 'evaluation'],
   ])('puts %s under %s', (path, section) => {
     expect(sectionOf(path)).toBe(section)
   })
@@ -28,6 +29,7 @@ describe('sectionOf', () => {
     '/evaluations',
     '/evaluation/d1/cases',
     '/evaluation/run/r1/x',
+    '/evaluation/scoring/s1/x',
     '/settings',
   ])('gives no section to %s', (path) => {
     expect(sectionOf(path)).toBeNull()

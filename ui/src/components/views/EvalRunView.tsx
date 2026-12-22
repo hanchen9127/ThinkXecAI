@@ -15,6 +15,7 @@ import AgenticReport from '../evaluation/AgenticReport'
 import CaseResults from '../evaluation/CaseResults'
 import { RUN_STATUSES, describeFilters, describeStrategies } from '../evaluation/evaluation'
 import RunReport from '../evaluation/RunReport'
+import RunScorings from '../evaluation/RunScorings'
 import LoadError from '../LoadError'
 
 /** `/evaluation/run/:runId`: what a run measured, its progress, and its results. */
@@ -99,6 +100,7 @@ function RunPage({ first }: { first: EvalRun }) {
         </section>
       )}
       {(run.status === 'COMPLETED' || run.status === 'STOPPED') && <RunResults run={run} />}
+      {run.status === 'COMPLETED' && run.kind === 'AGENT' && <RunScorings runId={run.id} />}
     </div>
   )
 }

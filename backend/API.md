@@ -551,10 +551,11 @@ verdicts through this API.
   `relevancy`, `toolsUsed`, `steps` and `callsWasted`. A mean is null when no case has the value. `onlySupportCases`
   is the share of answers so flagged, null when not measured. A case passes when every required statement is
   supported and no forbidden one is made; one unsupported or made decides it, even while another statement waits.
-- **Per-case results.** `GET …/results` gives each case, by external id: `caseId`, `externalId`, `questionType`,
-  `answered`, `passes` (null without an answer, or while it waits), `waits` (whether anything of it waits), `judgedBy`
-  (the judge of its answer, null until judged), `statements` (the required, then the forbidden ones, each `{ kind,
-  position, holds, reason, decidedBy }`, `holds` null while it waits), and `faithfulness`, `relevancy`, `toolsUsed`,
+- **Per-case results.** `GET …/results` gives each case, by external id: `caseId`, `externalId`, `question`,
+  `questionType`, `answered`, `passes` (null without an answer, or while it waits), `waits` (whether anything of it
+  waits), `judgedBy` (the judge of its answer, null until judged), `statements` (the required, then the forbidden
+  ones, each `{ kind, position, text, holds, reason, decidedBy }`, `holds` null while it waits), `claims` (the
+  answer's claims as its judge gave them, each `{ text, relevant, supported }`; null until judged), and `faithfulness`, `relevancy`, `toolsUsed`,
   `steps` and `callsWasted`, each `{ counted, total, share }` or null (`faithfulness` and `relevancy` until judged or
   without claims, `steps` while the conclusion waits), and `onlySupportCases`. Both the report and the results are
   read from the verdicts given so far, and are refused with `409` until the scoring is `COMPLETED`.

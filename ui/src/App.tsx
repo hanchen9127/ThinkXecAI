@@ -29,6 +29,7 @@ const AgentHomeView = lazy(() => import('./components/views/AgentHomeView'))
 const AgentProfileView = lazy(() => import('./components/views/AgentProfileView'))
 const EvalDatasetView = lazy(() => import('./components/views/EvalDatasetView'))
 const EvalRunView = lazy(() => import('./components/views/EvalRunView'))
+const EvalScoringView = lazy(() => import('./components/views/EvalScoringView'))
 const EvaluationHomeView = lazy(() => import('./components/views/EvaluationHomeView'))
 const KnowledgeBaseView = lazy(() => import('./components/views/KnowledgeBaseView'))
 const NotFoundView = lazy(() => import('./components/views/NotFoundView'))
@@ -73,6 +74,7 @@ export function AppRoutes() {
                 <Route path="/evaluation" element={<EvaluationHomeView />} />
                 <Route path="/evaluation/:datasetId" element={<EvalDatasetView />} />
                 <Route path="/evaluation/run/:runId" element={<EvalRunView />} />
+                <Route path="/evaluation/scoring/:scoringId" element={<EvalScoringView />} />
                 <Route path="*" element={<NotFoundView />} />
               </Routes>
             </div>

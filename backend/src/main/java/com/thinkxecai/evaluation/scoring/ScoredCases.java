@@ -1,11 +1,14 @@
 package com.thinkxecai.evaluation.scoring;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.entity.EvalScoredCaseEntity;
 import com.thinkxecai.model.entity.EvalVerdictEntity;
 import com.thinkxecai.model.vo.EvalScoredCaseVO;
+import com.thinkxecai.model.vo.EvalScoredCaseVO.ClaimVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.ShareVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.StatementVO;
 import jakarta.annotation.Nullable;
@@ -43,14 +46,18 @@ public class ScoredCases {
         ScoredCase scored = of(row, verdicts);
         List<StatementVO> statements = new ArrayList<>();
         for (EvalVerdictEntity.Kind kind : List.of(EvalVerdictEntity.Kind.REQUIRED, EvalVerdictEntity.Kind.FORBIDDEN)) {
+            List<String> texts = texts(kind == EvalVerdictEntity.Kind.REQUIRED ? row.getRequiredAssertions()
+                    : row.getNegativeAssertions());
             for (EvalVerdictEntity verdict : ofKind(verdicts, kind)) {
-                statements.add(new StatementVO(kind.name(), verdict.getPosition(), holds(verdict),
-                        verdict.getReason(), verdict.getDecidedBy()));
+                statements.add(new StatementVO(kind.name(), verdict.getPosition(), texts.get(verdict.getPosition()),
+                        holds(verdict), verdict.getReason(), verdict.getDecidedBy()));
             }
         }
-        return new EvalScoredCaseVO(row.getCaseId().toString(), row.getExternalId(),
+        List<ClaimVO> claims = row.getClaims() == null ? null
+                : read(row.getClaims(), new TypeReference<List<ClaimVO>>() { });
+        return new EvalScoredCaseVO(row.getCaseId().toString(), row.getExternalId(), row.getQuestion(),
                 QuestionType.valueOf(row.getQuestionType()), scored.answered(), scored.passes(), scored.waits(),
-                row.getJudgedBy(), statements, share(scored.faithfulness()), share(scored.relevancy()),
+                row.getJudgedBy(), statements, claims, share(scored.faithfulness()), share(scored.relevancy()),
                 share(scored.tools()), share(scored.stepsCount()), share(scored.calls()), scored.onlySupportCases());
     }
 
@@ -90,6 +97,23 @@ public class ScoredCases {
     @Nullable
     private Count count(@Nullable String json) {
         return json == null ? null : read(json, Count.class);
+    }
+
+    /** A case's stored list of statements: strings as they are, objects by their {@code text}. */
+    private List<String> texts(@Nullable String json) {
+        List<String> texts = new ArrayList<>();
+        for (JsonNode entry : read(json == null ? "[]" : json, JsonNode.class)) {
+            texts.add(entry.isTextual() ? entry.asText() : entry.path("text").asText());
+        }
+        return texts;
+    }
+
+    private <T> T read(String json, TypeReference<T> type) {
+        try {
+            return objectMapper.readValue(json, type);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Stored JSON could not be read", e);
+        }
     }
 
     private <T> T read(String json, Class<T> type) {

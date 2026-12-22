@@ -1055,6 +1055,11 @@ export interface components {
             supported: boolean;
             text: string;
         };
+        ClaimVO: {
+            relevant: boolean;
+            supported: boolean;
+            text: string;
+        };
         ConditionChangeVO: {
             /** @enum {string} */
             action: "SET" | "CLEAR";
@@ -1254,11 +1259,13 @@ export interface components {
             answered: boolean;
             callsWasted: components["schemas"]["ShareVO"] | null;
             caseId: string;
+            claims: components["schemas"]["ClaimVO"][] | null;
             externalId: string;
             faithfulness: components["schemas"]["ShareVO"] | null;
             judgedBy: string | null;
             onlySupportCases: boolean | null;
             passes: boolean | null;
+            question: string;
             /** @enum {string} */
             questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
             relevancy: components["schemas"]["ShareVO"] | null;
@@ -1512,6 +1519,7 @@ export interface components {
             /** Format: int32 */
             position: number;
             reason: string | null;
+            text: string;
         };
         StrategyReportVO: {
             byK: components["schemas"]["KReportVO"][];
