@@ -44,7 +44,7 @@ class TrajectoryTest {
                 List.of());
         List<RetrievalLogEntry> log = List.of(sections(id(), GUIDES, A), records(id(), "get_payment"));
 
-        Trajectory trajectory = Trajectory.of(expected, List.of(), log, true, true);
+        Trajectory trajectory = Trajectory.of(expected, List.of(), log, true);
 
         assertThat(trajectory.tools()).isEqualTo(new Count(2, 3));
         assertThat(trajectory.tools().share()).isCloseTo(0.667, within(0.001));
@@ -57,16 +57,16 @@ class TrajectoryTest {
         List<RetrievalLogEntry> log = List.of(sections(id(), TICKETS, A), sections(id(), OTHER, B),
                 records(id(), "get_event"), records(id(), "not_a_pack_tool"));
 
-        assertThat(Trajectory.of(expected, List.of(), log, true, true).tools())
+        assertThat(Trajectory.of(expected, List.of(), log, true).tools())
                 .isEqualTo(new Count(0, 2));
     }
 
     @Test
     void aCaseThatRequiresNoToolHasNoToolShare() {
-        Trajectory trajectory = Trajectory.of(expected(List.of(), List.of()), List.of(), List.of(), true, true);
+        Trajectory trajectory = Trajectory.of(expected(List.of(), List.of()), List.of(), List.of(), true);
 
         assertThat(trajectory.tools().share()).isNull();
-        assertThat(trajectory.steps().share()).isNull();
+        assertThat(trajectory.steps().count(true).share()).isNull();
         assertThat(trajectory.calls().share()).isNull();
     }
 
@@ -80,15 +80,15 @@ class TrajectoryTest {
         List<RetrievalLogEntry> log = List.of(sections(id(), GUIDES, A), records(id(), "get_payment"),
                 records(id(), "get_endpoint"));
 
-        Trajectory concluded = Trajectory.of(expected, List.of(), log, true, true);
-        assertThat(concluded.steps()).isEqualTo(new Count(2, 3));
-        assertThat(concluded.steps().share()).isCloseTo(0.667, within(0.001));
+        Trajectory.Steps steps = Trajectory.of(expected, List.of(), log, true).steps();
+        assertThat(steps).isEqualTo(new Trajectory.Steps(1, 3, true));
+        assertThat(steps.count(true)).isEqualTo(new Count(2, 3));
+        assertThat(steps.count(true).share()).isCloseTo(0.667, within(0.001));
 
-        assertThat(Trajectory.of(expected, List.of(), log, true, false).steps())
-                .isEqualTo(new Count(1, 3));
+        assertThat(steps.count(false)).isEqualTo(new Count(1, 3));
         List<RetrievalLogEntry> all = new ArrayList<>(log);
         all.add(records(id(), "get_event"));
-        assertThat(Trajectory.of(expected, List.of(), all, true, true).steps())
+        assertThat(Trajectory.of(expected, List.of(), all, true).steps().count(true))
                 .isEqualTo(new Count(3, 3));
     }
 
@@ -99,10 +99,10 @@ class TrajectoryTest {
         List<Hop> searchesOnly = List.of(new Hop(List.of("search_guides"), List.of(), List.of()));
         List<RetrievalLogEntry> log = List.of(sections(id(), GUIDES, A));
 
-        assertThat(Trajectory.of(expected(List.of("search_guides"), withConclusion), List.of(), log, true, null)
-                .steps()).isNull();
-        assertThat(Trajectory.of(expected(List.of("search_guides"), searchesOnly), List.of(), log, true, null)
-                .steps()).isEqualTo(new Count(1, 1));
+        assertThat(Trajectory.of(expected(List.of("search_guides"), withConclusion), List.of(), log, true)
+                .steps().count(null)).isNull();
+        assertThat(Trajectory.of(expected(List.of("search_guides"), searchesOnly), List.of(), log, true)
+                .steps().count(null)).isEqualTo(new Count(1, 1));
     }
 
     @Test
@@ -110,10 +110,22 @@ class TrajectoryTest {
         List<Hop> hops = List.of(new Hop(List.of("search_guides", "search_tickets"), List.of(), List.of()));
         Trajectory.Expected expected = expected(List.of("search_guides", "search_tickets"), hops);
 
-        assertThat(Trajectory.of(expected, List.of(), List.of(sections(id(), GUIDES, A)), true, true).steps())
+        assertThat(Trajectory.of(expected, List.of(), List.of(sections(id(), GUIDES, A)), true).steps().count(true))
                 .isEqualTo(new Count(0, 1));
         assertThat(Trajectory.of(expected, List.of(), List.of(sections(id(), GUIDES, A), sections(id(), TICKETS, B)),
-                true, true).steps()).isEqualTo(new Count(1, 1));
+                true).steps().count(true)).isEqualTo(new Count(1, 1));
+    }
+
+    // Scenario: No support corpus is set
+    @Test
+    void withoutASupportCorpusTheFlagIsNullAndTheRestIsScored() {
+        Trajectory.Expected expected = new Trajectory.Expected(List.of("search_tickets"), List.of(), SEARCH_TOOLS, null,
+                OPERATIONS);
+
+        Trajectory trajectory = Trajectory.of(expected, List.of(), List.of(sections(id(), TICKETS, A)), true);
+
+        assertThat(trajectory.onlySupportCases()).isNull();
+        assertThat(trajectory.tools()).isEqualTo(new Count(1, 1));
     }
 
     // Scenario: Wasted calls
@@ -134,7 +146,7 @@ class TrajectoryTest {
         List<RetrievalLogEntry> log = List.of(sections(first, GUIDES, A), sections(again, GUIDES, A),
                 records(lookup, "get_payment", "R1"), sections(last, GUIDES, A, B));
 
-        Trajectory trajectory = Trajectory.of(expected(List.of(), List.of()), messages, log, true, true);
+        Trajectory trajectory = Trajectory.of(expected(List.of(), List.of()), messages, log, true);
 
         assertThat(trajectory.calls()).isEqualTo(new Count(2, 5));
         assertThat(trajectory.calls().share()).isEqualTo(0.4);
@@ -150,7 +162,7 @@ class TrajectoryTest {
         List<RetrievalLogEntry> log = List.of(records(empty, "get_event"), records(first, "get_payment", "R1"),
                 records(known, "get_payment", "R1"));
 
-        assertThat(Trajectory.of(expected(List.of(), List.of()), messages, log, true, true).calls())
+        assertThat(Trajectory.of(expected(List.of(), List.of()), messages, log, true).calls())
                 .isEqualTo(new Count(3, 4));
     }
 
@@ -160,16 +172,16 @@ class TrajectoryTest {
         Trajectory.Expected expected = expected(List.of(), List.of());
         List<RetrievalLogEntry> support = List.of(sections(id(), TICKETS, A), sections(id(), TICKETS, B));
 
-        assertThat(Trajectory.of(expected, List.of(), support, true, true).onlySupportCases()).isTrue();
+        assertThat(Trajectory.of(expected, List.of(), support, true).onlySupportCases()).isTrue();
 
         List<RetrievalLogEntry> withARule = Stream.concat(support.stream(), Stream.of(sections(id(), GUIDES, B)))
                 .toList();
-        assertThat(Trajectory.of(expected, List.of(), withARule, true, true).onlySupportCases()).isFalse();
+        assertThat(Trajectory.of(expected, List.of(), withARule, true).onlySupportCases()).isFalse();
         List<RetrievalLogEntry> withARecord = Stream.concat(support.stream(),
                 Stream.of(records(id(), "get_payment", "R1"))).toList();
-        assertThat(Trajectory.of(expected, List.of(), withARecord, true, true).onlySupportCases()).isFalse();
-        assertThat(Trajectory.of(expected, List.of(), support, false, null).onlySupportCases()).isFalse();
-        assertThat(Trajectory.of(expected, List.of(), List.of(), true, true).onlySupportCases()).isFalse();
+        assertThat(Trajectory.of(expected, List.of(), withARecord, true).onlySupportCases()).isFalse();
+        assertThat(Trajectory.of(expected, List.of(), support, false).onlySupportCases()).isFalse();
+        assertThat(Trajectory.of(expected, List.of(), List.of(), true).onlySupportCases()).isFalse();
     }
 
     @Test

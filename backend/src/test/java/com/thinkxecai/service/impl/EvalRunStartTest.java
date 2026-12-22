@@ -7,6 +7,7 @@ import com.thinkxecai.mapper.AgentMapper;
 import com.thinkxecai.mapper.EvalCaseMapper;
 import com.thinkxecai.mapper.EvalDatasetMapper;
 import com.thinkxecai.mapper.EvalRunMapper;
+import com.thinkxecai.mapper.EvalScoringMapper;
 import com.thinkxecai.model.entity.EvalCaseEntity;
 import com.thinkxecai.model.entity.EvalDatasetEntity;
 import com.thinkxecai.model.entity.EvalDatasetKbEntity;
@@ -124,7 +125,8 @@ class EvalRunStartTest {
     private EvalRunFacadeServiceImpl service(Executor executor, BackgroundWork work) {
         return new EvalRunFacadeServiceImpl(executor, work, mock(EvalRunner.class),
                 new RetrievalStrategyRegistry(List.of(naive)), runMapper, datasetMapper, caseMapper,
-                mock(AgentMapper.class), mock(AgentConverter.class), mock(RagModeRegistry.class));
+                mock(AgentMapper.class), mock(AgentConverter.class), mock(RagModeRegistry.class),
+                mock(EvalScoringMapper.class));
     }
 
     private static StartEvalRunRequest request() {

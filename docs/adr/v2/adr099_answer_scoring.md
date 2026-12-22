@@ -48,7 +48,8 @@ statements but not the forbidden ones.
      which is complete when every required statement is supported.
    - **Wasted calls:** the share of tool calls that repeated an earlier one, or returned no section or record that was
      new.
-   - **Shortcuts:** an answer resting only on support cases is flagged. Free SQL, hidden audit data and today's state
+   - **Shortcuts:** an answer resting only on support cases is flagged. Which corpus holds them is a private setting,
+     `THINKXECAI_SUPPORT_CORPUS`; without it the flag is not measured. Free SQL, hidden audit data and today's state
      for a past question cannot be reached in a run (ADR 092 to 094), so they are not measured.
 6. **A judge that does not answer** ends the scoring as failed and keeps the cases already scored. Starting it again
    goes on with the others. An outage is not passed on to the second judge.

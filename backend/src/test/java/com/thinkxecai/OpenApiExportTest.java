@@ -66,7 +66,10 @@ class OpenApiExportTest {
             Map.entry("/api/eval/runs/{runId}", List.of("get")),
             Map.entry("/api/eval/runs/{runId}/stop", List.of("post")),
             Map.entry("/api/eval/runs/{runId}/report", List.of("get")),
-            Map.entry("/api/eval/runs/{runId}/results", List.of("get"))));
+            Map.entry("/api/eval/runs/{runId}/results", List.of("get")),
+            Map.entry("/api/eval/runs/{runId}/scorings", List.of("post")),
+            Map.entry("/api/eval/scorings/{scoringId}/stop", List.of("post")),
+            Map.entry("/api/eval/scorings/{scoringId}/resume", List.of("post"))));
 
     @Autowired
     private MockMvc mockMvc;

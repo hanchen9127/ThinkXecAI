@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.thinkxecai.mapper.EvalScoringMapper">
+
+    <sql id="columns">
+        id, run_id, judge_model, prompt_version, support_kbs, status, reason, cases_total, cases_done, judge_calls,
+        judge_tokens, started_at, finished_at
+    </sql>
+
+    <!-- JSONB parameters arrive as text and are cast with ::jsonb. -->
+    <insert id="insertRunning" useGeneratedKeys="true" keyProperty="id,startedAt" keyColumn="id,started_at">
+        INSERT INTO eval_scoring (run_id, judge_model, prompt_version, support_kbs, status, cases_total)
+        VALUES (#{runId}, #{judgeModel}, #{promptVersion}, #{supportKbs}::jsonb, 'RUNNING', #{casesTotal})
+    </insert>
+
+    <select id="selectById" resultType="com.thinkxecai.model.entity.EvalScoringEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_scoring
+        WHERE id = #{id}
+    </select>
+
+    <select id="listRunning" resultType="com.thinkxecai.model.entity.EvalScoringEntity">
+        SELECT <include refid="columns"/>
+        FROM eval_scoring
+        WHERE status = 'RUNNING'
+    </select>
+
+    <select id="countCasesToScore" resultType="int">
+        SELECT count(*) FROM eval_agent_case WHERE run_id = #{runId} AND outcome &lt;&gt; 'FAILED'
+    </select>
+
+    <select id="listCasesToScore" resultType="com.thinkxecai.model.entity.EvalAgentCaseEntity">
+        SELECT a.run_id, a.case_id, a.session_id, a.outcome
+        FROM eval_agent_case a
+        JOIN eval_case c ON c.id = a.case_id
+        WHERE a.run_id = #{runId} AND a.outcome &lt;&gt; 'FAILED'
+          AND NOT EXISTS (SELECT 1 FROM eval_answer_score s WHERE s.scoring_id = #{scoringId} AND s.case_id = a.case_id)
+        ORDER BY c.external_id
+    </select>
+
+    <insert id="insertAnswerScore">
+        INSERT INTO eval_answer_score (scoring_id, case_id, answered, claims, faithfulness, relevancy, tools_used,
+                                       steps, calls_wasted, only_support_cases)
+        VALUES (#{scoringId}, #{caseId}, #{answered}, #{claims}::jsonb, #{faithfulness}::jsonb, #{relevancy}::jsonb,
+                #{toolsUsed}::jsonb, #{steps}::jsonb, #{callsWasted}::jsonb, #{onlySupportCases})
+    </insert>
+
+    <insert id="insertVerdict">
+        INSERT INTO eval_verdict (scoring_id, case_id, kind, position, judge_verdict, judge_reason, overlap, verdict,
+                                  reason, decided_by)
+        VALUES (#{scoringId}, #{caseId}, #{kind}, #{position}, #{judgeVerdict}, #{judgeReason}, #{overlap},
+                #{verdict}::jsonb, #{reason}, #{decidedBy})
+    </insert>
+
+    <update id="countCaseDone">
+        UPDATE eval_scoring
+        SET cases_done = cases_done + 1, judge_calls = judge_calls + #{calls},
+            judge_tokens = CASE WHEN #{tokens}::bigint IS NULL THEN judge_tokens
+                                ELSE coalesce(judge_tokens, 0) + #{tokens}::bigint END
+        WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <!-- Only a RUNNING scoring is finished, once: a second finish changes nothing and returns 0. -->
+    <update id="complete">
+        UPDATE eval_scoring SET status = 'COMPLETED', finished_at = now() WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <update id="fail">
+        UPDATE eval_scoring
+        SET status = 'FAILED', reason = #{reason}, finished_at = now()
+        WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <update id="stop">
+        UPDATE eval_scoring SET status = 'STOPPED', finished_at = now() WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <update id="resume">
+        UPDATE eval_scoring
+        SET status = 'RUNNING', reason = NULL, finished_at = NULL
+        WHERE id = #{id} AND status IN ('FAILED', 'STOPPED')
+    </update>
+
+</mapper>

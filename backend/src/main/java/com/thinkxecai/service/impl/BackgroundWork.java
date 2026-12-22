@@ -9,23 +9,32 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * The one background job this backend runs at a time: a benchmark import or an evaluation run (ADR 077, ADR 079).
- * Both write and read the same knowledge bases, so neither starts while the other runs. The job started here is
+ * The one background job this backend runs at a time: a benchmark import, an evaluation run or a scoring of one
+ * (ADR 077, 079, 099). An import replaces what a run reads and a scoring judges what a run stored, so none starts while
+ * another runs. The job started here is
  * held until its worker ends; it counts as running only while its row is RUNNING, so a client that reads it
  * finished may start the next job at once.
  */
 @Component
 public class BackgroundWork {
 
-    /** The kinds of job, each with the refusal a job of the other kind gets while it runs. */
+    /** The kinds of job, each named in the refusal a job of another kind gets while it runs. */
     public enum Kind {
-        IMPORT("A benchmark import is running; start the evaluation run when it has finished."),
-        RUN("An evaluation run is running; start the import when it has finished.");
+        IMPORT("A benchmark import", "the import"),
+        RUN("An evaluation run", "the evaluation run"),
+        SCORING("An answer scoring", "the scoring");
 
-        private final String refusal;
+        private final String running;
+        private final String next;
 
-        Kind(String refusal) {
-            this.refusal = refusal;
+        Kind(String running, String next) {
+            this.running = running;
+            this.next = next;
+        }
+
+        /** What a job of kind {@code next} is told while one of this kind runs. */
+        String refusal(Kind next) {
+            return running + " is running; start " + next.next + " when it has finished.";
         }
     }
 
@@ -46,7 +55,7 @@ public class BackgroundWork {
     public synchronized UUID start(Kind kind, String alreadyRunning, Predicate<UUID> stillRunning,
                                    Supplier<UUID> record) {
         if (held != null && held.stillRunning().test(held.id())) {
-            throw new BizException(409, held.kind() == kind ? alreadyRunning : held.kind().refusal);
+            throw new BizException(409, held.kind() == kind ? alreadyRunning : held.kind().refusal(kind));
         }
         UUID id = record.get();
         held = new Job(kind, id, stillRunning);
