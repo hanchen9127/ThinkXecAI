@@ -39,8 +39,6 @@ public class EvalRunVO {
     /** AGENT only: the agent as it was when the run was accepted. */
     @Nullable
     private EvalRunAgentVO agent;
-    /** How many times each case is asked, 1 to 5; always 1 for a retrieval run. */
-    private int repeats;
     private List<String> strategies;
     /**
      * Each strategy's settings when the run was accepted, by strategy name, empty for a strategy without any; null

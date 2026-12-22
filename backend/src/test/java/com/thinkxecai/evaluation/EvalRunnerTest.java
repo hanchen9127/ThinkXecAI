@@ -78,7 +78,7 @@ class EvalRunnerTest {
                 mock(AgentCaseRunner.class), new RunClockFactory(""), identity, runMapper, resultMapper,
                 mock(EvalDatasetMapper.class), chunkMapper, transactions)
                 .run(new EvalRunner.Plan(RUN, UUID.randomUUID(), List.of(UUID.randomUUID()), List.of(evalCase), null,
-                        List.of("naive"), List.of(3), 1, null), () -> false);
+                        List.of("naive"), List.of(3), null), () -> false);
     }
 
     private void assertFailedBeforeTheFirstCase(String reason) {

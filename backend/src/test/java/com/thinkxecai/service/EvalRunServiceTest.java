@@ -592,7 +592,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
 
         when(chatClientRegistry.get(anyString())).thenThrow(new IllegalArgumentException("no such model"));
 
-        EvalRunVO started = service.startRun(agenticRequest(agent).toBuilder().repeats(1).build());
+        EvalRunVO started = service.startRun(agenticRequest(agent));
 
         EvalRunAgentVO asStarted = new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "AGENTIC", "deepseek-chat",
                 List.of("payment_platform"), maxModelCalls, maxToolCalls);
@@ -603,7 +603,6 @@ class EvalRunServiceTest extends ServiceTestSupport {
         assertThat(started.getStrategySettings()).isEqualTo(Map.of("agentic",
                 Map.of("candidates", candidates, "rerankCandidates", rerankCandidates)));
         assertThat(started.getAgent()).isEqualTo(asStarted);
-        assertThat(started.getRepeats()).isEqualTo(1);
         assertThat(started.getCasesTotal()).isEqualTo(4);
         assertThat(awaitFinished(started)).satisfies(done -> {
             assertThat(done.getStatus()).isEqualTo(Status.COMPLETED);
@@ -617,9 +616,9 @@ class EvalRunServiceTest extends ServiceTestSupport {
         assertThat(service.getRun(UUID.fromString(started.getId())).getAgent()).isEqualTo(asStarted);
     }
 
-    // Scenario: An agent run starts in the background (a Hybrid agent, its repeats left to the default)
+    // Scenario: An agent run starts in the background (a Hybrid agent)
     @Test
-    void aHybridAgentRunIsAcceptedWithThreeRepeatsOfEachCase() {
+    void aHybridAgentRunIsAccepted() {
         UUID agent = agent("HYBRID", kbA, kbB);
         gate = new CountDownLatch(1);
         when(chatClientRegistry.get(anyString())).thenAnswer(invocation -> {
@@ -633,13 +632,12 @@ class EvalRunServiceTest extends ServiceTestSupport {
         assertThat(started.getKind()).isEqualTo(EvalRunVO.Kind.AGENT);
         assertThat(started.getStrategies()).containsExactly("hybrid");
         assertThat(started.getKValues()).containsExactly(3, 5, 10);
-        assertThat(started.getRepeats()).isEqualTo(3);
         assertThat(started.getStrategySettings()).isEqualTo(Map.of("hybrid",
                 Map.of("candidates", candidates, "rerankCandidates", rerankCandidates)));
         // A fixed pipeline is offered no data tool packs and has no limits on calls.
         assertThat(started.getAgent()).isEqualTo(new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "HYBRID",
                 "deepseek-chat", List.of(), null, null));
-        assertThat(started.getCasesTotal()).isEqualTo(12);
+        assertThat(started.getCasesTotal()).isEqualTo(4);
         service.stopRun(UUID.fromString(started.getId()));
         gate.countDown();
         awaitFinished(started);
@@ -666,18 +664,12 @@ class EvalRunServiceTest extends ServiceTestSupport {
             ReflectionTestUtils.setField(target, "simulatedUserFile", "");
             when(chatClientRegistry.get(anyString())).thenThrow(new IllegalArgumentException("no such model"));
             EvalRunVO started = service.startRun(agenticRequest(agent).toBuilder()
-                    .questionTypes(List.of(QuestionType.SIMPLE_RETRIEVAL)).repeats(1).build());
+                    .questionTypes(List.of(QuestionType.SIMPLE_RETRIEVAL)).build());
             assertThat(started.getCasesTotal()).isEqualTo(1);
             awaitFinished(started);
         } finally {
             ReflectionTestUtils.setField(target, "simulatedUserFile", file);
         }
-    }
-
-    // Scenarios: Repeats out of range (the range itself: EvalRunControllerTest); Repeats in a retrieval run
-    @Test
-    void repeatsAreOnlyForAnAgentRun() {
-        assertRefused(request(List.of(3)).toBuilder().repeats(2).build(), 400, "repeats:");
     }
 
     // Scenario: An agent over other knowledge bases is refused

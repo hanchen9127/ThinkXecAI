@@ -66,7 +66,6 @@ const report: EvalRunReport = {
           measured: 2,
           notMeasured: 0,
           metrics: { recall: 0.5, precision: 0.25, mrr: 0.4, ndcg: 0.45 },
-          sd: null,
         },
         byQuestionType: [],
       })),
@@ -84,7 +83,6 @@ const report: EvalRunReport = {
       toolResultChars: 812,
       sections: { measured: 2, recall: 0.75, precision: 0.2 },
       records: { measured: 1, recall: 0.5, precision: 1 },
-      sd: null,
     },
     byQuestionType: [
       {
@@ -100,7 +98,6 @@ const report: EvalRunReport = {
           toolResultChars: 812,
           sections: { measured: 2, recall: 0.75, precision: 0.2 },
           records: { measured: 1, recall: 0.5, precision: 1 },
-          sd: null,
         },
       },
       {
@@ -116,7 +113,6 @@ const report: EvalRunReport = {
           toolResultChars: null,
           sections: { measured: 0, recall: null, precision: null },
           records: { measured: 0, recall: null, precision: null },
-          sd: null,
         },
       },
     ],
@@ -125,7 +121,6 @@ const report: EvalRunReport = {
 
 const answered: EvalCaseResult = {
   caseId: 'c1',
-  repeat: 1,
   externalId: 'q-0001',
   question: 'Where is my order?',
   questionType: 'SIMPLE_RETRIEVAL',

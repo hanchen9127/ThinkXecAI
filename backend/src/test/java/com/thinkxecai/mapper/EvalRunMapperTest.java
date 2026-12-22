@@ -43,7 +43,6 @@ class EvalRunMapperTest extends MapperTestSupport {
         assertThat(read.getKind()).isEqualTo("AGENT");
         assertThat(read.getAgentId()).isEqualTo(AGENT);
         assertThat(read.getAgent()).isEqualTo("{\"name\": \"Support\"}");
-        assertThat(read.getRepeats()).isEqualTo(3);
         assertThat(read.getStrategies()).isEqualTo("[\"naive\"]");
         assertThat(read.getStrategySettings()).isEqualTo("{\"naive\": {\"depth\": 7}}");
         assertThat(read.getKValues()).isEqualTo("[3, 5]");
@@ -162,7 +161,7 @@ class EvalRunMapperTest extends MapperTestSupport {
     private EvalRunEntity running() {
         EvalRunEntity entity = EvalRunEntity.builder()
                 .datasetId(dataset).releaseId("release-a").manifestSha256("sha-release-a")
-                .kind("AGENT").agentId(AGENT).agent("{\"name\": \"Support\"}").repeats(3)
+                .kind("AGENT").agentId(AGENT).agent("{\"name\": \"Support\"}")
                 .strategies("[\"naive\"]").strategySettings("{\"naive\": {\"depth\": 7}}")
                 .kValues("[3, 5]").filters(FILTERS).casesTotal(2)
                 .build();

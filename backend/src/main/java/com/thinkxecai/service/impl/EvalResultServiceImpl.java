@@ -83,9 +83,8 @@ public class EvalResultServiceImpl implements EvalResultService {
 
         // Empty for a retrieval run.
         List<EvalAgentCaseRowEntity> agentCases = agentCaseMapper.listByRunId(runId);
-        Map<CaseRepeat, EvalAgentCaseRowEntity> agentCaseById = agentCases.stream()
-                .collect(Collectors.toMap(row -> new CaseRepeat(row.getCaseId(), row.getRepeat()),
-                        Function.identity()));
+        Map<UUID, EvalAgentCaseRowEntity> agentCaseById = agentCases.stream()
+                .collect(Collectors.toMap(EvalAgentCaseRowEntity::getCaseId, Function.identity()));
         List<Stored> stored = new ArrayList<>();
         for (EvalCaseResultRowEntity row : rows(runId, strategy, agentCases)) {
             Stored result = Stored.of(row, k);
@@ -113,10 +112,10 @@ public class EvalResultServiceImpl implements EvalResultService {
                 relevant.add(new RelevantSectionVO(names.get(id), index < 0 ? null : index + 1));
             }
             EvalCaseResultRowEntity row = result.row();
-            cases.add(new CaseResultVO(row.getCaseId().toString(), row.getRepeat(), row.getExternalId(),
-                    row.getQuestion(), QuestionType.valueOf(row.getQuestionType()), row.getDifficulty(), CaseSplit.valueOf(row.getSplit()),
+            cases.add(new CaseResultVO(row.getCaseId().toString(), row.getExternalId(), row.getQuestion(),
+                    QuestionType.valueOf(row.getQuestionType()), row.getDifficulty(), CaseSplit.valueOf(row.getSplit()),
                     result.atK() != null, ordered(result.atK()), relevant, ranked,
-                    agentic(agentCaseById.get(new CaseRepeat(row.getCaseId(), row.getRepeat())))));
+                    agentic(agentCaseById.get(row.getCaseId()))));
         }
         return new EvalCaseResultsVO(runId.toString(), strategy, k, missesOnly, cases);
     }
@@ -172,16 +171,11 @@ public class EvalResultServiceImpl implements EvalResultService {
         if (agentCases.isEmpty()) {
             return results;
         }
-        Map<CaseRepeat, EvalCaseResultRowEntity> byCase = results.stream()
-                .collect(Collectors.toMap(row -> new CaseRepeat(row.getCaseId(), row.getRepeat()),
-                        Function.identity()));
-        return agentCases.stream().map(row -> byCase.getOrDefault(new CaseRepeat(row.getCaseId(), row.getRepeat()),
-                new EvalCaseResultRowEntity(row.getCaseId(), row.getRepeat(), row.getExternalId(), row.getQuestion(),
-                        row.getQuestionType(), row.getDifficulty(), row.getSplit(), "[]", "[]", null))).toList();
-    }
-
-    /** One repeat of a case: what a result and its agent row belong to. */
-    private record CaseRepeat(UUID caseId, int repeat) {
+        Map<UUID, EvalCaseResultRowEntity> byCase = results.stream()
+                .collect(Collectors.toMap(EvalCaseResultRowEntity::getCaseId, Function.identity()));
+        return agentCases.stream().map(row -> byCase.getOrDefault(row.getCaseId(), new EvalCaseResultRowEntity(
+                row.getCaseId(), row.getExternalId(), row.getQuestion(), row.getQuestionType(), row.getDifficulty(),
+                row.getSplit(), "[]", "[]", null))).toList();
     }
 
     /** Null for a retrieval run's case, which has no row. */

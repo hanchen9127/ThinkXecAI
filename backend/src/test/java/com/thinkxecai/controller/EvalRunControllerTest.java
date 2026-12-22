@@ -132,10 +132,10 @@ class EvalRunControllerTest {
         metrics.put("ndcg", 0.4920);
         when(reports.getReport(UUID.fromString(ID))).thenReturn(new EvalRunReportVO(ID, EvalRunVO.Status.STOPPED,
                 List.of(new EvalRunReportVO.StrategyReportVO("naive", List.of(new EvalRunReportVO.KReportVO(3,
-                        new EvalRunReportVO.MeansVO(6, 2, metrics, null),
-                        List.of(new EvalRunReportVO.QuestionTypeMeansVO(QuestionType.MULTI_HOP, 2, 0, metrics, null),
+                        new EvalRunReportVO.MeansVO(6, 2, metrics),
+                        List.of(new EvalRunReportVO.QuestionTypeMeansVO(QuestionType.MULTI_HOP, 2, 0, metrics),
                                 new EvalRunReportVO.QuestionTypeMeansVO(QuestionType.TEMPORAL_VERSIONED, 0, 2,
-                                        null, null)))))), null));
+                                        null)))))), null));
 
         mockMvc.perform(get("/api/eval/runs/" + ID + "/report"))
                 .andExpect(jsonPath("$.code").value(200))
@@ -216,19 +216,6 @@ class EvalRunControllerTest {
                 .andExpect(jsonPath("$.message").value("kValues[0]: must be greater than or equal to 1"));
     }
 
-    // Scenario: Repeats out of range (ADR 100)
-    @Test
-    void repeatsOutOfRangeAreRefused() throws Exception {
-        for (String[] refused : new String[][] {{"0", "greater than or equal to 1"}, {"6", "less than or equal to 5"}}) {
-            mockMvc.perform(post("/api/eval/runs").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"datasetId\": \"" + DATASET + "\", \"agentId\": \"" + ID + "\", \"repeats\": "
-                                    + refused[0] + "}"))
-                    .andExpect(jsonPath("$.code").value(400))
-                    .andExpect(jsonPath("$.message").value("repeats: must be " + refused[1]));
-        }
-        verify(service, never()).startRun(any());
-    }
-
     @Test
     void aRunWithoutADatasetIsRefused() throws Exception {
         mockMvc.perform(post("/api/eval/runs").contentType(MediaType.APPLICATION_JSON)
@@ -260,7 +247,7 @@ class EvalRunControllerTest {
         metrics.put("recall", 1.0);
         metrics.put("precision", 0.3333);
         when(results.getCaseResults(UUID.fromString(ID), "naive", 3, true)).thenReturn(new EvalCaseResultsVO(ID,
-                "naive", 3, true, List.of(new CaseResultVO("c-1", 1, "Q-1", "Which station?", QuestionType.MULTI_HOP, 2,
+                "naive", 3, true, List.of(new CaseResultVO("c-1", "Q-1", "Which station?", QuestionType.MULTI_HOP, 2,
                 CaseSplit.DEV, true, metrics,
                 List.of(new RelevantSectionVO(new ChunkRefVO(chunk, "Deposit refunds", "deposits.md", "policies"), 2)),
                 List.of(new RankedSectionVO(1, new ChunkRefVO("c-x", null, null, null), false)), null))));

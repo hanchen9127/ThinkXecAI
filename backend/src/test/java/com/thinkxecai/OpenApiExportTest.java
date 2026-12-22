@@ -199,7 +199,7 @@ class OpenApiExportTest {
         // dataset's release, and a finished run's fields can be null. "kValues", as the request names it.
         JsonNode run = schema("EvalRunVO");
         assertThat(names(run.get("required"))).containsExactlyInAnyOrder("id", "datasetId", "releaseId",
-                "manifestSha256", "kind", "agent", "repeats", "strategies", "strategySettings", "kValues", "filters",
+                "manifestSha256", "kind", "agent", "strategies", "strategySettings", "kValues", "filters",
                 "embeddingIdentity", "knowledgeBases", "status", "reason", "casesTotal", "casesDone", "startedAt", "finishedAt");
         assertThat(names(run.at("/properties/status/enum"))).containsExactly("RUNNING", "COMPLETED", "FAILED", "STOPPED");
         // An Agentic run's agent (ADR 097): null for a retrieval run, complete when given.
@@ -229,11 +229,9 @@ class OpenApiExportTest {
                 .isEqualTo("#/components/schemas/AgenticReportVO");
         assertThat(names(schema("AgenticFiguresVO").get("required"))).containsExactlyInAnyOrder("cases", "failed",
                 "outcomes", "modelCalls", "toolCalls", "maxPromptTokens", "totalTokens", "toolResultChars", "sections",
-                "records", "sd");
-        // The spread over an agent run's repeats (ADR 100): null for a retrieval run or one repeat.
+                "records");
         assertThat(names(schema("MeansVO").get("required"))).containsExactlyInAnyOrder("measured", "notMeasured",
-                "metrics", "sd");
-        assertThat(names(schema("MeansVO").at("/properties/sd/type"))).containsExactly("object", "null");
+                "metrics");
         assertThat(names(schema("AgenticFiguresVO").at("/properties/totalTokens/type"))).containsExactly("number", "null");
         assertThat(names(schema("SetMeansVO").at("/properties/recall/type"))).containsExactly("number", "null");
         assertThat(names(schema("OutcomeCountVO").at("/properties/outcome/enum"))).containsExactly("ANSWERED",
@@ -272,7 +270,7 @@ class OpenApiExportTest {
         // Per-case results (ADR 080): metrics by name, null when the case was not measured; a relevant section's
         // rank is null when it is not in the top k.
         JsonNode caseResult = schema("CaseResultVO");
-        assertThat(names(caseResult.get("required"))).containsExactlyInAnyOrder("caseId", "repeat", "externalId",
+        assertThat(names(caseResult.get("required"))).containsExactlyInAnyOrder("caseId", "externalId",
                 "question", "questionType", "difficulty", "split", "measured", "metrics", "relevant", "ranked",
                 "agentic");
         assertThat(caseResult.at("/properties/agentic/oneOf/0/$ref").asText())

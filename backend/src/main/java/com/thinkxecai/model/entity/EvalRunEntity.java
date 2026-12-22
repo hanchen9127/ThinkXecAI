@@ -28,9 +28,6 @@ public class EvalRunEntity {
     private String kind;
     private UUID agentId;
     private String agent;
-    /** How many times each case is asked (V21, ADR 100); 1 for a retrieval run. */
-    @Builder.Default
-    private Integer repeats = 1;
     private String strategies;
     private String strategySettings;
     private String kValues;

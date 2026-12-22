@@ -56,8 +56,6 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
     private static final String INTERRUPTED = EvalScoringFacadeServiceImpl.RUN_INTERRUPTED;
     /** What an Agentic run's results are stored under, and the k values they are scored at (ADR 097). */
     private static final List<Integer> AGENT_K_VALUES = List.of(3, 5, 10);
-    /** How many times an agent run asks each case when the request does not say (ADR 100). */
-    static final int DEFAULT_REPEATS = 3;
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final Executor executor;
@@ -103,7 +101,6 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         }
         requireOneKind(request);
         boolean agentRun = request.agentId() != null;
-        int repeats = !agentRun ? 1 : request.repeats() == null ? DEFAULT_REPEATS : request.repeats();
         List<String> requested = agentRun ? null : strategies(request);
         List<Integer> kValues = agentRun ? AGENT_K_VALUES : kValues(request);
         EvalRunFiltersVO filters = new EvalRunFiltersVO(request.questionTypes(), request.splits(),
@@ -143,14 +140,14 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
                             .datasetId(dataset.getId()).releaseId(dataset.getReleaseId())
                             .manifestSha256(dataset.getManifestSha256())
                             .kind((agentRun ? EvalRunVO.Kind.AGENT : EvalRunVO.Kind.RETRIEVAL).name())
-                            .agentId(request.agentId()).agent(agentRun ? json(agent) : null).repeats(repeats)
+                            .agentId(request.agentId()).agent(agentRun ? json(agent) : null)
                             .strategies(json(strategies)).strategySettings(json(settings))
                             .kValues(json(kValues)).filters(json(filters))
-                            .casesTotal(cases.size() * repeats)
+                            .casesTotal(cases.size())
                             .build();
                     runMapper.insertRunning(run);
                     chosen.set(new EvalRunner.Plan(run.getId(), dataset.getId(), kbIds, cases,
-                            request.agentId(), strategies, kValues, repeats, keywords));
+                            request.agentId(), strategies, kValues, keywords));
                     return run.getId();
                 });
         // Read before the worker starts: an accepted run answers RUNNING, however fast the worker finishes.
@@ -197,11 +194,8 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         return toVO(run);
     }
 
-    /** Either an agent, with repeats or not, or both strategies and k values. */
+    /** Either an agent or both strategies and k values. */
     private static void requireOneKind(StartEvalRunRequest request) {
-        if (request.agentId() == null && request.repeats() != null) {
-            throw new BizException(400, "repeats: only an agent run asks its cases more than once; give agentId");
-        }
         if (request.agentId() != null) {
             if (request.strategies() != null || request.kValues() != null) {
                 throw new BizException(400, "agentId: cannot be given with strategies or kValues");
@@ -320,7 +314,6 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
                 .manifestSha256(run.getManifestSha256())
                 .kind(EvalRunVO.Kind.valueOf(run.getKind()))
                 .agent(StoredJson.read(run.getAgent(), new TypeReference<EvalRunAgentVO>() { }))
-                .repeats(run.getRepeats())
                 .strategies(StoredJson.read(run.getStrategies(), new TypeReference<>() { }))
                 .strategySettings(StoredJson.read(run.getStrategySettings(), new TypeReference<>() { }))
                 .kValues(StoredJson.read(run.getKValues(), new TypeReference<>() { }))

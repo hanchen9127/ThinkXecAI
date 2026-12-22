@@ -29,25 +29,24 @@
     </select>
 
     <select id="listCasesToScore" resultType="com.thinkxecai.model.entity.EvalAgentCaseEntity">
-        SELECT a.run_id, a.case_id, a.repeat, a.session_id, a.outcome
+        SELECT a.run_id, a.case_id, a.session_id, a.outcome
         FROM eval_agent_case a
         JOIN eval_case c ON c.id = a.case_id
         WHERE a.run_id = #{runId} AND a.outcome &lt;&gt; 'FAILED'
-          AND NOT EXISTS (SELECT 1 FROM eval_answer_score s WHERE s.scoring_id = #{scoringId} AND s.case_id = a.case_id
-                                                             AND s.repeat = a.repeat)
-        ORDER BY c.external_id, a.repeat
+          AND NOT EXISTS (SELECT 1 FROM eval_answer_score s WHERE s.scoring_id = #{scoringId} AND s.case_id = a.case_id)
+        ORDER BY c.external_id
     </select>
 
     <insert id="insertAnswerScore">
-        INSERT INTO eval_answer_score (scoring_id, case_id, repeat, answered, tools_used, steps, calls_wasted,
+        INSERT INTO eval_answer_score (scoring_id, case_id, answered, tools_used, steps, calls_wasted,
                                        only_support_cases)
-        VALUES (#{scoringId}, #{caseId}, #{repeat}, #{answered}, #{toolsUsed}::jsonb, #{steps}::jsonb, #{callsWasted}::jsonb,
+        VALUES (#{scoringId}, #{caseId}, #{answered}, #{toolsUsed}::jsonb, #{steps}::jsonb, #{callsWasted}::jsonb,
                 #{onlySupportCases})
     </insert>
 
     <insert id="insertVerdict">
-        INSERT INTO eval_verdict (scoring_id, case_id, repeat, kind, position, overlap)
-        VALUES (#{scoringId}, #{caseId}, #{repeat}, #{kind}, #{position}, #{overlap})
+        INSERT INTO eval_verdict (scoring_id, case_id, kind, position, overlap)
+        VALUES (#{scoringId}, #{caseId}, #{kind}, #{position}, #{overlap})
     </insert>
 
     <update id="countCaseDone">
@@ -83,11 +82,11 @@
     </select>
 
     <select id="selectSessionId" resultType="java.util.UUID">
-        SELECT session_id FROM eval_agent_case WHERE run_id = #{runId} AND case_id = #{caseId} AND repeat = #{repeat}
+        SELECT session_id FROM eval_agent_case WHERE run_id = #{runId} AND case_id = #{caseId}
     </select>
 
     <sql id="scoredCase">
-        SELECT s.scoring_id, s.case_id, s.repeat, s.answered, s.judged_by, s.claims, s.faithfulness, s.relevancy, s.tools_used,
+        SELECT s.scoring_id, s.case_id, s.answered, s.judged_by, s.claims, s.faithfulness, s.relevancy, s.tools_used,
                s.steps, s.calls_wasted, s.only_support_cases, c.external_id, c.question_type
         FROM eval_answer_score s
         JOIN eval_case c ON c.id = s.case_id
@@ -96,23 +95,23 @@
     <select id="listScoredCases" resultType="com.thinkxecai.model.entity.EvalScoredCaseEntity">
         <include refid="scoredCase"/>
         WHERE s.scoring_id = #{scoringId}
-        ORDER BY c.external_id, s.repeat
+        ORDER BY c.external_id
     </select>
 
     <select id="selectScoredCase" resultType="com.thinkxecai.model.entity.EvalScoredCaseEntity">
         <include refid="scoredCase"/>
-        WHERE s.scoring_id = #{scoringId} AND s.case_id = #{caseId} AND s.repeat = #{repeat}
+        WHERE s.scoring_id = #{scoringId} AND s.case_id = #{caseId}
     </select>
 
     <!-- The answers no judge has judged yet, by external id. -->
     <select id="listUnjudged" resultType="com.thinkxecai.model.entity.EvalScoredCaseEntity">
         <include refid="scoredCase"/>
         WHERE s.scoring_id = #{scoringId} AND s.answered AND s.judged_by IS NULL
-        ORDER BY c.external_id, s.repeat
+        ORDER BY c.external_id
     </select>
 
     <sql id="verdictColumns">
-        v.id, v.scoring_id, v.case_id, v.repeat, v.kind, v.position, v.judge_verdict, v.judge_reason, v.overlap, v.verdict,
+        v.id, v.scoring_id, v.case_id, v.kind, v.position, v.judge_verdict, v.judge_reason, v.overlap, v.verdict,
         v.reason, v.decided_by
     </sql>
 
@@ -124,8 +123,8 @@
         SELECT <include refid="verdictColumns"/>
         FROM eval_verdict v
         WHERE v.scoring_id = #{scoringId}
-        <if test="caseId != null">AND v.case_id = #{caseId} AND v.repeat = #{repeat}</if>
-        ORDER BY v.case_id, v.repeat, <include refid="verdictOrder"/>
+        <if test="caseId != null">AND v.case_id = #{caseId}</if>
+        ORDER BY v.case_id, <include refid="verdictOrder"/>
     </select>
 
     <!-- The statements judged against word overlap, waiting for the second judge, by external id. -->
@@ -134,7 +133,7 @@
         FROM eval_verdict v
         JOIN eval_case c ON c.id = v.case_id
         WHERE v.scoring_id = #{scoringId} AND v.verdict IS NULL AND v.judge_verdict IS NOT NULL
-        ORDER BY c.external_id, v.repeat, <include refid="verdictOrder"/>
+        ORDER BY c.external_id, <include refid="verdictOrder"/>
     </select>
 
     <select id="selectVerdict" resultType="com.thinkxecai.model.entity.EvalVerdictEntity">
@@ -148,8 +147,7 @@
         UPDATE eval_answer_score
         SET judged_by = #{judgedBy}, claims = #{claims}::jsonb, faithfulness = #{faithfulness}::jsonb,
             relevancy = #{relevancy}::jsonb
-        WHERE scoring_id = #{scoringId} AND case_id = #{caseId} AND repeat = #{repeat} AND answered
-          AND judged_by IS NULL
+        WHERE scoring_id = #{scoringId} AND case_id = #{caseId} AND answered AND judged_by IS NULL
     </update>
 
     <!-- The judge's verdict on a statement; settled at once unless it waits for the second judge. -->

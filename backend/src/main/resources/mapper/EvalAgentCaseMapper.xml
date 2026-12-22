@@ -4,23 +4,23 @@
 
     <!-- JSONB parameters arrive as text and are cast with ::jsonb. -->
     <insert id="insert">
-        INSERT INTO eval_agent_case (run_id, case_id, repeat, turns, session_id, outcome, reason, model_calls, tool_calls,
+        INSERT INTO eval_agent_case (run_id, case_id, turns, session_id, outcome, reason, model_calls, tool_calls,
                                      max_prompt_tokens, total_tokens, tool_result_chars, records_returned,
                                      records_relevant, record_metrics, section_metrics)
-        VALUES (#{runId}, #{caseId}, #{repeat}, #{turns}, #{sessionId}, #{outcome}, #{reason}, #{modelCalls}, #{toolCalls},
+        VALUES (#{runId}, #{caseId}, #{turns}, #{sessionId}, #{outcome}, #{reason}, #{modelCalls}, #{toolCalls},
                 #{maxPromptTokens}, #{totalTokens}, #{toolResultChars}, #{recordsReturned}::jsonb,
                 #{recordsRelevant}::jsonb, #{recordMetrics}::jsonb, #{sectionMetrics}::jsonb)
     </insert>
 
     <select id="listByRunId" resultType="com.thinkxecai.model.entity.EvalAgentCaseRowEntity">
-        SELECT a.run_id, a.case_id, a.repeat, a.turns, a.session_id, a.outcome, a.reason, a.model_calls, a.tool_calls,
+        SELECT a.run_id, a.case_id, a.turns, a.session_id, a.outcome, a.reason, a.model_calls, a.tool_calls,
                a.max_prompt_tokens, a.total_tokens, a.tool_result_chars, a.records_returned, a.records_relevant,
                a.record_metrics, a.section_metrics,
                c.external_id, c.question, c.question_type, c.difficulty, c.split
         FROM eval_agent_case a
         JOIN eval_case c ON c.id = a.case_id
         WHERE a.run_id = #{runId}
-        ORDER BY c.external_id, a.repeat
+        ORDER BY c.external_id
     </select>
 
 </mapper>

@@ -1,7 +1,6 @@
 package com.thinkxecai.mapper;
 
 import com.thinkxecai.model.entity.EvalCaseResultEntity;
-import com.thinkxecai.model.entity.EvalCaseResultRowEntity;
 import com.thinkxecai.model.entity.EvalResultEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,21 +64,6 @@ class EvalResultMapperTest extends MapperTestSupport {
 
         assertThatThrownBy(() -> mapper.insert(result(kase, "naive", null)))
                 .isInstanceOf(DuplicateKeyException.class);
-    }
-
-    // Scenario: Three repeats of two cases (each repeat is its own row, ADR 100)
-    @Test
-    void eachRepeatOfACaseIsItsOwnResultReadInOrder() {
-        UUID kase = insertCase("Q-1", "SIMPLE_RETRIEVAL");
-        EvalResultEntity second = result(kase, "naive", METRICS);
-        second.setRepeat(2);
-        mapper.insert(second);
-        mapper.insert(result(kase, "naive", null));
-
-        assertThat(mapper.listByRunId(run)).extracting(EvalCaseResultEntity::getRepeat).containsExactly(1, 2);
-        assertThat(mapper.listCaseResults(run, "naive")).extracting(EvalCaseResultRowEntity::getRepeat)
-                .containsExactly(1, 2);
-        assertThatThrownBy(() -> mapper.insert(second)).isInstanceOf(DuplicateKeyException.class);
     }
 
     @Test

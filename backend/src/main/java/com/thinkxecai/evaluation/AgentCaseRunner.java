@@ -19,7 +19,6 @@ import com.thinkxecai.model.entity.ChatMessageEntity;
 import com.thinkxecai.model.entity.ChatSessionEntity;
 import com.thinkxecai.model.entity.EvalAgentCaseEntity;
 import com.thinkxecai.model.entity.EvalCaseEntity;
-import com.thinkxecai.model.entity.EvalResultEntity;
 import com.thinkxecai.service.RetrievalLogService;
 import jakarta.annotation.Nullable;
 import org.springframework.stereotype.Component;
@@ -32,7 +31,7 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 /**
- * Asks one repeat of one case of an agent evaluation run (ADR 097, ADR 100): its question, in a chat session of its
+ * Asks one case of an agent evaluation run (ADR 097, ADR 100): its question, in a chat session of its
  * own that belongs to the run, through the same path as a chat's run of the agent's mode. In a case that holds facts
  * back, each time the agent asks the user, the simulated user's reply is posted as the next user message and the agent
  * runs again, until it answers or the case's turns are spent. What the session then holds, over all its turns, is
@@ -81,11 +80,10 @@ class AgentCaseRunner {
      * ({@code FAILED} with its reason); anything else that fails, such as the agent having been deleted, is thrown and
      * is the evaluation run's failure.
      *
-     * @param repeat   which repeat of the case, from 1
      * @param runStart the clock of a case without a moment of its own
      * @return false when a stop ended the case: nothing of it is kept
      */
-    boolean run(EvalRunner.Plan plan, EvalCaseEntity evalCase, int repeat, RunClock runStart,
+    boolean run(EvalRunner.Plan plan, EvalCaseEntity evalCase, RunClock runStart,
                 BooleanSupplier stopRequested) {
         Asked asked = transaction.execute(status -> ask(plan, evalCase));
         RunClock clock = evalCase.getAsOf() == null ? runStart
@@ -105,7 +103,7 @@ class AgentCaseRunner {
                 return false;
             }
             if (ending.outcome() != AgentRuntime.Outcome.ASKED_USER || user == null || !user.hasTurnsLeft()) {
-                store(plan, evalCase, repeat, asked.sessionId(), ending, user == null ? 0 : user.turns());
+                store(plan, evalCase, asked.sessionId(), ending, user == null ? 0 : user.turns());
                 return true;
             }
             if (stopRequested.getAsBoolean()) {
@@ -151,7 +149,7 @@ class AgentCaseRunner {
         return new Asked(session.getId(), question.getId());
     }
 
-    private void store(EvalRunner.Plan plan, EvalCaseEntity evalCase, int repeat, UUID sessionId,
+    private void store(EvalRunner.Plan plan, EvalCaseEntity evalCase, UUID sessionId,
                        AgentRunner.Ending ending, int turns) {
         List<ChatMessageDTO> messages = messageMapper.listBySessionId(sessionId).stream()
                 .map(messageConverter::toDTO).toList();
@@ -160,7 +158,7 @@ class AgentCaseRunner {
         boolean failed = failure != null;
         Set<String> expectedRecords = CaseEvidence.records(evalCase);
         EvalAgentCaseEntity row = EvalAgentCaseEntity.builder()
-                .runId(plan.runId()).caseId(evalCase.getId()).repeat(repeat).sessionId(sessionId).turns(turns)
+                .runId(plan.runId()).caseId(evalCase.getId()).sessionId(sessionId).turns(turns)
                 .outcome(failed ? AgentCaseOutcome.FAILED.name() : ending.outcome().name())
                 .reason(failure)
                 .modelCalls(score.modelCalls()).toolCalls(score.toolCalls())
@@ -174,9 +172,7 @@ class AgentCaseRunner {
         transaction.executeWithoutResult(status -> {
             agentCaseMapper.insert(row);
             if (!failed) {
-                EvalResultEntity result = scorer.result(plan, evalCase, plan.strategies().get(0), score.sections());
-                result.setRepeat(repeat);
-                resultMapper.insert(result);
+                resultMapper.insert(scorer.result(plan, evalCase, plan.strategies().get(0), score.sections()));
             }
             runMapper.countCaseDone(plan.runId());
         });

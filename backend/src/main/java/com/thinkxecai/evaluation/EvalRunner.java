@@ -40,9 +40,8 @@ import java.util.function.BooleanSupplier;
  * is called and nothing is logged as a chat's retrieval: the strategies are called directly. The search runs no
  * transaction of the runner's, as the agent runtime's retrieval does. The first failing case fails the run.
  * <p>
- * In an agent run (ADR 097, ADR 100) the {@link AgentCaseRunner} asks each case of the agent, as many times as the
- * run's repeats, each case's repeats in order. A stop also ends the case that is running, and a case whose agent run
- * fails is stored as failed, and the run goes on.
+ * In an agent run (ADR 097, ADR 100) the {@link AgentCaseRunner} asks each case of the agent, once. A stop also ends
+ * the case that is running, and a case whose agent run fails is stored as failed, and the run goes on.
  */
 @Slf4j
 @Component
@@ -67,11 +66,10 @@ public class EvalRunner {
      * @param agentId    the agent of an agent run (ADR 097); null for a retrieval run
      * @param strategies registered strategy names, in the request's order; the agent's mode's name for an agent run
      * @param kValues    distinct, ascending
-     * @param repeats    how many times each case is asked (ADR 100); 1 for a retrieval run
      * @param userKeywords what the simulated user listens for (ADR 100 §4); null when no chosen case holds facts back
      */
     public record Plan(UUID runId, UUID datasetId, List<UUID> kbIds, List<EvalCaseEntity> cases,
-                       UUID agentId, List<String> strategies, List<Integer> kValues, int repeats,
+                       UUID agentId, List<String> strategies, List<Integer> kValues,
                        @Nullable UserKeywords userKeywords) {
     }
 
@@ -117,25 +115,21 @@ public class EvalRunner {
         }
         int largestK = Collections.max(plan.kValues());
         for (EvalCaseEntity evalCase : plan.cases()) {
-            for (int repeat = 1; repeat <= plan.repeats(); repeat++) {
-                if (stopRequested.getAsBoolean()) {
+            if (stopRequested.getAsBoolean()) {
+                runMapper.stop(runId);
+                return;
+            }
+            try {
+                if (plan.agentId() == null) {
+                    retrieve(plan, evalCase, largestK);
+                } else if (!agentCases.run(plan, evalCase, runStart, stopRequested)) {
                     runMapper.stop(runId);
                     return;
                 }
-                try {
-                    if (plan.agentId() == null) {
-                        retrieve(plan, evalCase, largestK);
-                    } else if (!agentCases.run(plan, evalCase, repeat, runStart, stopRequested)) {
-                        runMapper.stop(runId);
-                        return;
-                    }
-                } catch (RuntimeException e) {
-                    log.warn("Evaluation run {} failed at case {}, repeat {}", runId, evalCase.getExternalId(), repeat,
-                            e);
-                    runMapper.fail(runId, "Case " + evalCase.getExternalId()
-                            + (plan.repeats() > 1 ? ", repeat " + repeat : "") + ": " + FailureReason.of(e));
-                    return;
-                }
+            } catch (RuntimeException e) {
+                log.warn("Evaluation run {} failed at case {}", runId, evalCase.getExternalId(), e);
+                runMapper.fail(runId, "Case " + evalCase.getExternalId() + ": " + FailureReason.of(e));
+                return;
             }
         }
         runMapper.complete(runId);

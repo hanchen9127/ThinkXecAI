@@ -136,7 +136,7 @@ class EvalRunStartTest {
 
     private static EvalRunEntity copy(EvalRunEntity row) {
         return row == null ? null : new EvalRunEntity(row.getId(), row.getDatasetId(), row.getReleaseId(),
-                row.getManifestSha256(), row.getKind(), row.getAgentId(), row.getAgent(), row.getRepeats(),
+                row.getManifestSha256(), row.getKind(), row.getAgentId(), row.getAgent(),
                 row.getStrategies(), row.getStrategySettings(), row.getKValues(), row.getFilters(),
                 row.getEmbeddingIdentity(), row.getKbChunkCounts(), row.getStatus(), row.getReason(),
                 row.getCasesTotal(), row.getCasesDone(), row.getStartedAt(), row.getFinishedAt());

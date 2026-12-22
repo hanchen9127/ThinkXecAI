@@ -54,17 +54,15 @@ public interface EvalScoringMapper {
     List<EvalScoringEntity> listByRun(@Param("runId") UUID runId);
 
     /** The session of a run's case; null when the case or its session is gone. */
-    UUID selectSessionId(@Param("runId") UUID runId, @Param("caseId") UUID caseId, @Param("repeat") int repeat);
+    UUID selectSessionId(@Param("runId") UUID runId, @Param("caseId") UUID caseId);
 
     /** A scoring's cases, by external id. */
     List<EvalScoredCaseEntity> listScoredCases(@Param("scoringId") UUID scoringId);
 
-    EvalScoredCaseEntity selectScoredCase(@Param("scoringId") UUID scoringId, @Param("caseId") UUID caseId,
-                                          @Param("repeat") int repeat);
+    EvalScoredCaseEntity selectScoredCase(@Param("scoringId") UUID scoringId, @Param("caseId") UUID caseId);
 
-    /** A scoring's verdicts, or one repeat of a case's when {@code caseId} and {@code repeat} are given. */
-    List<EvalVerdictEntity> listVerdicts(@Param("scoringId") UUID scoringId, @Param("caseId") UUID caseId,
-                                         @Param("repeat") Integer repeat);
+    /** A scoring's verdicts, or one case's when {@code caseId} is given, by kind and position. */
+    List<EvalVerdictEntity> listVerdicts(@Param("scoringId") UUID scoringId, @Param("caseId") UUID caseId);
 
     /** The answered cases no judge has judged yet, by external id. */
     List<EvalScoredCaseEntity> listUnjudged(@Param("scoringId") UUID scoringId);
@@ -75,8 +73,7 @@ public interface EvalScoringMapper {
     EvalVerdictEntity selectVerdict(@Param("scoringId") UUID scoringId, @Param("id") UUID id);
 
     /** Stores a judgement of an answered case, once: 0 when it is judged already. Counts and claims are raw JSON. */
-    int judge(@Param("scoringId") UUID scoringId, @Param("caseId") UUID caseId, @Param("repeat") int repeat,
-              @Param("judgedBy") String judgedBy,
+    int judge(@Param("scoringId") UUID scoringId, @Param("caseId") UUID caseId, @Param("judgedBy") String judgedBy,
               @Param("claims") String claims, @Param("faithfulness") String faithfulness,
               @Param("relevancy") String relevancy);
 

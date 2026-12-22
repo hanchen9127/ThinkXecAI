@@ -18,7 +18,6 @@ import java.util.UUID;
 public class EvalCaseResultEntity {
 
     private UUID caseId;
-    private Integer repeat;
     private String externalId;
     private String questionType;
     private String strategy;

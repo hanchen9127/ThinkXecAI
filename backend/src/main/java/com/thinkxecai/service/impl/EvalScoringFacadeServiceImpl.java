@@ -63,12 +63,6 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
     private static final String SETTLED = "The statement is already settled; its verdict is final.";
     private static final String JUDGED = "The answer is already judged; its judgement is final.";
     private static final String ANSWER = "ANSWER";
-    /** An answer item is named by its case alone, so it is the case's first repeat. */
-    private static final int ANSWER_REPEAT = 1;
-
-    /** One repeat of a case: what a score and its verdicts belong to. */
-    private record CaseRepeat(UUID caseId, int repeat) {
-    }
 
     private final Executor executor;
     private final BackgroundWork work;
@@ -114,19 +108,17 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
     @Override
     public EvalScoringReportVO getReport(UUID scoringId) {
         requireCompleted(scoringId);
-        Map<CaseRepeat, List<EvalVerdictEntity>> verdicts = verdictsByCase(scoringId);
+        Map<UUID, List<EvalVerdictEntity>> verdicts = verdictsByCase(scoringId);
         return ScoringReport.of(scoringId.toString(), scoringMapper.listScoredCases(scoringId).stream()
-                .map(row -> scoredCases.of(row,
-                        verdicts.getOrDefault(new CaseRepeat(row.getCaseId(), row.getRepeat()), List.of()))).toList());
+                .map(row -> scoredCases.of(row, verdicts.getOrDefault(row.getCaseId(), List.of()))).toList());
     }
 
     @Override
     public List<EvalScoredCaseVO> listResults(UUID scoringId) {
         requireCompleted(scoringId);
-        Map<CaseRepeat, List<EvalVerdictEntity>> verdicts = verdictsByCase(scoringId);
+        Map<UUID, List<EvalVerdictEntity>> verdicts = verdictsByCase(scoringId);
         return scoringMapper.listScoredCases(scoringId).stream()
-                .map(row -> scoredCases.vo(row,
-                        verdicts.getOrDefault(new CaseRepeat(row.getCaseId(), row.getRepeat()), List.of()))).toList();
+                .map(row -> scoredCases.vo(row, verdicts.getOrDefault(row.getCaseId(), List.of()))).toList();
     }
 
     @Override
@@ -138,19 +130,17 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
             return List.of();
         }
         AnswerScorer.Plan plan = plan(scoring);
-        Map<CaseRepeat, AnswerScorer.Shown> shown = new HashMap<>();
+        Map<UUID, AnswerScorer.Shown> shown = new HashMap<>();
         List<EvalWaitingItemVO> items = new ArrayList<>();
         for (EvalScoredCaseEntity scored : unjudged) {
-            AnswerScorer.Shown of = shown.computeIfAbsent(new CaseRepeat(scored.getCaseId(), scored.getRepeat()),
-                    key -> scorer.show(plan, key.caseId(), key.repeat()));
+            AnswerScorer.Shown of = shown.computeIfAbsent(scored.getCaseId(), caseId -> scorer.show(plan, caseId));
             if (of != null && of.answer() != null) { // else its case or session was deleted: nothing is left to judge
                 items.add(new EvalWaitingItemVO(scored.getCaseId().toString(), ANSWER, of.question(), of.answer(),
                         of.required(), of.forbidden(), of.toolResults(), null));
             }
         }
         for (EvalVerdictEntity statement : disputed) {
-            AnswerScorer.Shown of = shown.computeIfAbsent(new CaseRepeat(statement.getCaseId(), statement.getRepeat()),
-                    key -> scorer.show(plan, key.caseId(), key.repeat()));
+            AnswerScorer.Shown of = shown.computeIfAbsent(statement.getCaseId(), caseId -> scorer.show(plan, caseId));
             if (of != null && of.answer() != null) {
                 items.add(new EvalWaitingItemVO(statement.getId().toString(), statement.getKind(), of.question(),
                         of.answer(), null, null, null, of.required().get(statement.getPosition())));
@@ -165,16 +155,16 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
         EvalScoringEntity scoring = find(scoringId);
         String judgeName = text(request.getJudge(), "judge");
         EvalVerdictEntity statement = scoringMapper.selectVerdict(scoringId, itemId);
-        CaseRepeat item;
+        UUID caseId;
         if (statement != null) {
-            item = new CaseRepeat(statement.getCaseId(), statement.getRepeat());
+            caseId = statement.getCaseId();
             settleDisputed(scoringId, statement, request, judgeName);
         } else {
-            item = new CaseRepeat(itemId, ANSWER_REPEAT);
-            judge(scoring, item, request, judgeName);
+            caseId = itemId;
+            judge(scoring, itemId, request, judgeName);
         }
-        return scoredCases.vo(scoringMapper.selectScoredCase(scoringId, item.caseId(), item.repeat()),
-                scoringMapper.listVerdicts(scoringId, item.caseId(), item.repeat()));
+        return scoredCases.vo(scoringMapper.selectScoredCase(scoringId, caseId),
+                scoringMapper.listVerdicts(scoringId, caseId));
     }
 
     /** The second judge's verdict on a statement judged against word overlap. */
@@ -192,8 +182,7 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
                     + "claims.");
         }
         String reason = text(request.getReason(), "reason");
-        EvalScoredCaseEntity scored = scoringMapper.selectScoredCase(scoringId, statement.getCaseId(),
-                statement.getRepeat());
+        EvalScoredCaseEntity scored = scoringMapper.selectScoredCase(scoringId, statement.getCaseId());
         if (judgeName.equalsIgnoreCase(scored.getJudgedBy())) {
             throw new BizException(400, "The second verdict must come from another judge than " + judgeName + ".");
         }
@@ -206,9 +195,8 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
      * The judge's judgement of an answer: a verdict on each statement, settled at once unless a required one disagrees
      * with word overlap, and the claims with their two counts.
      */
-    private void judge(EvalScoringEntity scoring, CaseRepeat item, SettleVerdictRequest request, String judgeName) {
-        UUID caseId = item.caseId();
-        EvalScoredCaseEntity scored = scoringMapper.selectScoredCase(scoring.getId(), caseId, item.repeat());
+    private void judge(EvalScoringEntity scoring, UUID caseId, SettleVerdictRequest request, String judgeName) {
+        EvalScoredCaseEntity scored = scoringMapper.selectScoredCase(scoring.getId(), caseId);
         if (scored == null || !scored.getAnswered()) {
             throw new BizException(404, "Waiting item not found: " + caseId);
         }
@@ -220,7 +208,7 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
             throw new BizException(400, "A judgement of an answer is required, forbidden and claims, without holds or "
                     + "reason.");
         }
-        List<EvalVerdictEntity> statements = scoringMapper.listVerdicts(scoring.getId(), caseId, item.repeat());
+        List<EvalVerdictEntity> statements = scoringMapper.listVerdicts(scoring.getId(), caseId);
         List<EvalVerdictEntity> required = ofKind(statements, EvalVerdictEntity.Kind.REQUIRED);
         List<EvalVerdictEntity> forbidden = ofKind(statements, EvalVerdictEntity.Kind.FORBIDDEN);
         requireOnePerStatement("required", request.getRequired(), required.size());
@@ -232,7 +220,7 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
             }
             text(claim.getText(), "a claim's text");
         }
-        AnswerScorer.Shown shown = scorer.show(plan(scoring), caseId, item.repeat());
+        AnswerScorer.Shown shown = scorer.show(plan(scoring), caseId);
         if (shown == null) {
             throw new BizException(404, "Waiting item not found: " + caseId);
         }
@@ -250,7 +238,7 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
         Count relevancy = claims.isEmpty() ? null
                 : new Count((int) claims.stream().filter(SettleVerdictRequest.Claim::getRelevant).count(),
                         claims.size());
-        if (scoringMapper.judge(scoring.getId(), caseId, item.repeat(), judgeName, json(stored), json(faithfulness),
+        if (scoringMapper.judge(scoring.getId(), caseId, judgeName, json(stored), json(faithfulness),
                 json(relevancy)) == 0) {
             throw new BizException(409, JUDGED);
         }
@@ -293,11 +281,10 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
         return value.strip();
     }
 
-    private Map<CaseRepeat, List<EvalVerdictEntity>> verdictsByCase(UUID scoringId) {
-        Map<CaseRepeat, List<EvalVerdictEntity>> byCase = new HashMap<>();
-        for (EvalVerdictEntity verdict : scoringMapper.listVerdicts(scoringId, null, null)) {
-            byCase.computeIfAbsent(new CaseRepeat(verdict.getCaseId(), verdict.getRepeat()), key -> new ArrayList<>())
-                    .add(verdict);
+    private Map<UUID, List<EvalVerdictEntity>> verdictsByCase(UUID scoringId) {
+        Map<UUID, List<EvalVerdictEntity>> byCase = new HashMap<>();
+        for (EvalVerdictEntity verdict : scoringMapper.listVerdicts(scoringId, null)) {
+            byCase.computeIfAbsent(verdict.getCaseId(), caseId -> new ArrayList<>()).add(verdict);
         }
         return byCase;
     }

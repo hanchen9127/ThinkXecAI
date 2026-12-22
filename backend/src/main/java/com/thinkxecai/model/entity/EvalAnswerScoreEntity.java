@@ -20,9 +20,6 @@ public class EvalAnswerScoreEntity {
 
     private UUID scoringId;
     private UUID caseId;
-    /** Which repeat of the case, from 1 (V21, ADR 100); stored rows are 1. */
-    @Builder.Default
-    private Integer repeat = 1;
     private Boolean answered;
     private String judgedBy;
     private String claims;

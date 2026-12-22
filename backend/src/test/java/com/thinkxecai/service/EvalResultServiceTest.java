@@ -147,32 +147,25 @@ class EvalResultServiceTest extends ServiceTestSupport {
                 .containsExactly("Q-1");
     }
 
-    // Each repeat of a case is listed, its repeats in order, with the turns it took (ADR 100)
+    // A case lists the turns it took (ADR 100)
     @Test
-    void anAgentRunListsEachRepeatOfACaseWithItsTurns() {
-        jdbcTemplate.update("UPDATE eval_run SET kind = 'AGENT', agent_id = gen_random_uuid(), agent = '{}', "
-                + "repeats = 2 WHERE id = ?", run);
-        agentCase("Q-1", null, "ANSWERED", null, null, null, "[]", "[]", null, null);
+    void anAgentRunsCaseListsItsTurns() {
+        jdbcTemplate.update("UPDATE eval_run SET kind = 'AGENT', agent_id = gen_random_uuid(), agent = '{}' WHERE id = ?",
+                run);
         agentCase("Q-2", null, "ANSWERED", null, null, null, "[]", "[]", null, null);
         agentCase("Q-3", null, "ANSWERED", null, null, null, "[]", "[]", null, null);
         jdbcTemplate.update("""
-                INSERT INTO eval_result (run_id, case_id, strategy, repeat, retrieved, relevant, metrics)
-                SELECT run_id, case_id, strategy, 2, retrieved, relevant, metrics FROM eval_result
-                WHERE run_id = ? AND case_id = (SELECT id FROM eval_case WHERE dataset_id = ? AND external_id = 'Q-1')""",
-                run, dataset);
-        jdbcTemplate.update("""
-                INSERT INTO eval_agent_case (run_id, case_id, repeat, turns, outcome, model_calls, tool_calls,
+                INSERT INTO eval_agent_case (run_id, case_id, turns, outcome, model_calls, tool_calls,
                                              tool_result_chars, records_returned, records_relevant)
-                SELECT ?, id, 2, 2, 'ASKED_USER', 1, 1, 0, '[]', '[]'
+                SELECT ?, id, 2, 'ASKED_USER', 1, 1, 0, '[]', '[]'
                 FROM eval_case WHERE dataset_id = ? AND external_id = 'Q-1'""", run, dataset);
 
         List<CaseResultVO> cases = results.getCaseResults(run, "naive", 3, false).cases();
 
-        assertThat(cases).extracting(result -> result.externalId() + " " + result.repeat())
-                .containsExactly("Q-1 1", "Q-1 2", "Q-2 1", "Q-3 1");
-        assertThat(cases.get(0).agentic().turns()).isZero();
-        assertThat(cases.get(1).agentic().outcome()).isEqualTo(AgentCaseOutcome.ASKED_USER);
-        assertThat(cases.get(1).agentic().turns()).isEqualTo(2);
+        assertThat(cases).extracting(CaseResultVO::externalId).containsExactly("Q-1", "Q-2", "Q-3");
+        assertThat(cases.get(0).agentic().outcome()).isEqualTo(AgentCaseOutcome.ASKED_USER);
+        assertThat(cases.get(0).agentic().turns()).isEqualTo(2);
+        assertThat(cases.get(1).agentic().turns()).isZero();
     }
 
     // Scenario: A section found only beyond k

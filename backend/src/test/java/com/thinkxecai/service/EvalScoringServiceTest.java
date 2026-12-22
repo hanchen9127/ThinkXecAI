@@ -264,7 +264,7 @@ class EvalScoringServiceTest extends ServiceTestSupport {
                 .isEqualTo(409));
         assertThat(service.listResults(scoring).get(0).statements().get(0).holds()).as("the first judgement stays")
                 .isTrue();
-        assertThat(scoringMapper.judge(scoring, q1, 1, "another", "[]", null, null)).isZero();
+        assertThat(scoringMapper.judge(scoring, q1, "another", "[]", null, null)).isZero();
 
         EvalScoredCaseVO missing = service.settle(scoring, cases.get("Q-2"),
                 judgement(List.of(true, false), List.of(false), claims(1, 1, 1)));

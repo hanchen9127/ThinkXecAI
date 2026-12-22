@@ -113,11 +113,11 @@ public class AnswerScorer {
                         List<String> toolResults) {
     }
 
-    /** {@link Shown} for one repeat of a case of the plan's run; null when the case or its session is gone. */
+    /** {@link Shown} for one case of the plan's run; null when the case or its session is gone. */
     @Nullable
-    public Shown show(Plan plan, UUID caseId, int repeat) {
+    public Shown show(Plan plan, UUID caseId) {
         EvalCaseEntity evalCase = caseMapper.selectById(caseId);
-        UUID session = scoringMapper.selectSessionId(plan.runId(), caseId, repeat);
+        UUID session = scoringMapper.selectSessionId(plan.runId(), caseId);
         if (evalCase == null || session == null) {
             return null;
         }
@@ -146,19 +146,19 @@ public class AnswerScorer {
         Trajectory trajectory = Trajectory.of(expected, messages, log, answer != null);
 
         EvalAnswerScoreEntity.EvalAnswerScoreEntityBuilder row = EvalAnswerScoreEntity.builder()
-                .scoringId(plan.scoringId()).caseId(evalCase.getId()).repeat(agentCase.getRepeat()).answered(answer != null)
+                .scoringId(plan.scoringId()).caseId(evalCase.getId()).answered(answer != null)
                 .toolsUsed(json(trajectory.tools())).steps(json(trajectory.steps()))
                 .callsWasted(json(trajectory.calls())).onlySupportCases(trajectory.onlySupportCases());
         List<EvalVerdictEntity> verdicts = new ArrayList<>();
         if (answer != null) {
             List<String> required = texts(evalCase.getRequiredAssertions());
             for (int i = 0; i < required.size(); i++) {
-                verdicts.add(statement(plan, agentCase, EvalVerdictEntity.Kind.REQUIRED, i,
+                verdicts.add(statement(plan, evalCase, EvalVerdictEntity.Kind.REQUIRED, i,
                         WordOverlap.supports(answer, required.get(i))));
             }
             int forbidden = texts(evalCase.getNegativeAssertions()).size();
             for (int i = 0; i < forbidden; i++) {
-                verdicts.add(statement(plan, agentCase, EvalVerdictEntity.Kind.FORBIDDEN, i, null));
+                verdicts.add(statement(plan, evalCase, EvalVerdictEntity.Kind.FORBIDDEN, i, null));
             }
         }
         EvalAnswerScoreEntity score = row.build();
@@ -174,11 +174,10 @@ public class AnswerScorer {
      *
      * @param overlap word overlap's verdict, for a required statement; null for a forbidden one
      */
-    private static EvalVerdictEntity statement(Plan plan, EvalAgentCaseEntity agentCase, EvalVerdictEntity.Kind kind,
+    private static EvalVerdictEntity statement(Plan plan, EvalCaseEntity evalCase, EvalVerdictEntity.Kind kind,
                                                int position, @Nullable Boolean overlap) {
         return EvalVerdictEntity.builder()
-                .scoringId(plan.scoringId()).caseId(agentCase.getCaseId()).repeat(agentCase.getRepeat()).kind(kind.name())
-                .position(position)
+                .scoringId(plan.scoringId()).caseId(evalCase.getId()).kind(kind.name()).position(position)
                 .overlap(overlap)
                 .build();
     }

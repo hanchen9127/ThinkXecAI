@@ -1,4 +1,4 @@
-# ADR 100: Agents of every mode answer the cases, repeatedly, and a simulated user answers an Agentic agent's questions
+# ADR 100: Agents of every mode answer the cases, and a simulated user answers an Agentic agent's questions
 
 - **Status:** Accepted, 2026-12-22
 
@@ -18,12 +18,13 @@ environment, the time or the ids. When the agent's question contains a keyword o
 category's facts, each fact once; otherwise it answers that it does not have that yet. Each fact also lists trigger
 words of its own, which differ from the implementation's keywords for every fact.
 
-A model's answer varies between runs at the same temperature, so one run of a case says little about a mode.
+A model's answer varies between runs at the same temperature, so one run of a case cannot say how steady a mode is;
+v2 accepts that (see 12).
 
 ## Options considered
 
 - **Modes in a run:** one agent of any mode per run; several agents in one run.
-- **Repeats:** inside a run, keyed by case and repeat; one run per repeat.
+- **Repeats:** inside a run, keyed by case and repeat; one run per repeat; none, each case once (chosen, see 12).
 - **Which cases are conversations:** as each case defines; a run option.
 - **The simulated user's rule:** the implementation's keywords; each fact's own triggers; either one.
 - **When the turns are spent:** no answer; one last turn told to answer.
@@ -41,9 +42,7 @@ Owner, 2026-12-22.
 
 1. **A run takes one agent, in any mode.** Comparing the modes means three runs on the same cases, compared in the
    report.
-2. **Repeats are inside the run:** 1 to 5, 3 by default. Each case is asked that many times, each in its own session,
-   at the agent's fixed temperature. Its results are kept per repeat, and the report gives the mean and the standard
-   deviation.
+2. **Each case is asked once**, in its own session, at the agent's fixed temperature (owner, 2026-12-22, see 12).
 3. **Conversations are played as each case defines them.** A case that holds facts back is played up to its turn
    limit; a case that gives every fact is asked once.
 4. **The simulated user follows the benchmark implementation's keywords.** It is ported to Java and checked against
@@ -57,15 +56,20 @@ Owner, 2026-12-22.
    all its turns' calls.
 9. **For Naive and Hybrid**, faithfulness is checked against the sections the run retrieved, and the trajectory is not
    measured: a fixed pipeline has none.
-10. **Phase 19 has two changes left, not three:** this one (runs, repeats, the simulated user, the screens) and the
+10. **Phase 19 has two changes left, not three:** this one (runs, the simulated user, the screens) and the
     test runs with the cross-check and the published report.
 11. **An agent run's kind is `AGENT`**, whatever the agent's mode, read from the run's stored agent. The stored
     `AGENTIC` runs are renamed; the API and the screens follow, before the 2.0.0 release.
+12. **Consistency is not measured in v2** (owner, 2026-12-22). Repeats, 1 to 5 per run with the mean and standard
+    deviation over them, were built first and then removed before release: each repeat costs one more answer from
+    the agent's model and one more judgement, which v2's budget does not allow, not even on a small sample. A later
+    version that measures consistency adds repeats back with a migration of its own.
 
 ## Trade-offs
 
-- Three runs of the same cases cost three times the model calls, and repeats multiply that. The dev check comes with an
-  estimate first.
+- Three runs of the same cases cost three times the model calls. The dev check comes with an estimate first.
+- With one answer per case, the report cannot say whether a pass was luck: v2 shows how good the answers are, not how
+  steady.
 - Keyword matching is crude: an agent that asks well but in other words gets no fact. It is the benchmark's own rule,
   so results stay comparable with it.
 - A run with cases that hold facts back cannot start without the private file.

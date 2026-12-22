@@ -20,7 +20,6 @@ const means = (recall: number | null, measured = 6, notMeasured = 0) => ({
   notMeasured,
   metrics:
     recall === null ? null : { recall, precision: recall / 4, mrr: recall / 2, ndcg: recall / 3 },
-  sd: null,
 })
 
 const report: EvalRunReport = {
@@ -51,7 +50,6 @@ const chunk = (id: string, title: string | null, documentName: string | null = '
 
 const found: EvalCaseResult = {
   caseId: 'c1',
-  repeat: 1,
   externalId: 'q-0001',
   question: 'Where are API keys rotated?',
   questionType: 'SIMPLE_RETRIEVAL',

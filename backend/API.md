@@ -386,10 +386,10 @@ A run measures how well the evidence of a dataset's cases is found. There are tw
   `POST` takes `{ datasetId, strategies, kValues, questionTypes?, splits?, difficulties? }`: one or more distinct
   registered strategies (today `hybrid` and `naive`) and one or more distinct k values from 1 to 20.
 - An **agent run** (`kind` `AGENT`, ADR 097, ADR 100) asks each case of an agent, in any mode, and scores what it
-  retrieved. It calls the agent's model at least once per case. `POST` takes `{ datasetId, agentId, repeats?,
+  retrieved. It calls the agent's model at least once per case. `POST` takes `{ datasetId, agentId,
   questionTypes?, splits?, difficulties? }`, without `strategies` and `kValues`: the run's one strategy is the
-  agent's mode in lower case (`naive`, `hybrid` or `agentic`) and its k values are 3, 5 and 10. `repeats`, from 1 to
-  5 and 3 when left out, is how many times each case is asked; a retrieval run refuses it. The agent must have
+  agent's mode in lower case (`naive`, `hybrid` or `agentic`) and its k values are 3, 5 and 10. Each case is asked
+  once: how steady the answers are is not measured (ADR 100). The agent must have
   exactly the dataset's knowledge bases and no optional tools (`allowedTools`), which could act outside the chat, as
   the email tool does.
 
@@ -407,8 +407,7 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   retrieves the question once, with the largest k, over every knowledge base of the dataset and with no
   metadata filter, and scores every k from that one ranking. It creates no chat and no retrieval-log entry.
 - **What an agent run does.** It rebuilds the keyword index and takes the cases in the same way. Each case is asked
-  as many times as the run's `repeats`, each case's repeats in order, each time in a chat session of its own, as its
-  question. In a case that holds facts back, each time an Agentic agent asks the user (`ask_user`), the simulated
+  once, in a chat session of its own, as its question. In a case that holds facts back, each time an Agentic agent asks the user (`ask_user`), the simulated
   user (`THINKXECAI_SIMULATED_USER`) answers: every fact not given yet whose category has a keyword in the question,
   else its fallback reply, posted as the next user message, and the agent runs again. When the case's clarification
   turns are spent and it asks again, the case ends `ASKED_USER` without an answer. A case that gives every fact is
@@ -432,8 +431,7 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   strategy name: `candidates` and `rerankCandidates` for `hybrid`, and for `agentic`, whose searches are Hybrid's;
   none for `naive`; null for a run from before they were recorded), `agent` (agent runs only, else null: the agent
   when the run was accepted, as `id`, `name`, `ragMode` (`AGENTIC` for a run stored before ADR 100), `model`,
-  `toolPacks`, `maxModelCalls`, `maxToolCalls`; the two limits are null for a Naive or Hybrid agent), `repeats` (how
-  many times each case is asked; 1 for a retrieval run and for a run stored before repeats), `kValues` (ascending), `filters` (`questionTypes`, `splits`,
+  `toolPacks`, `maxModelCalls`, `maxToolCalls`; the two limits are null for a Naive or Hybrid agent), `kValues` (ascending), `filters` (`questionTypes`, `splits`,
   `difficulties`, each null when not given), `embeddingIdentity` (`provider`, `model`, `digest`,
   `dimensions`, `input`: the identity the run searched with), `knowledgeBases` (`kbId`, `kbName`, `chunks`
   when it started), `status`, `reason` (why it failed, else null), `casesTotal` (the cases chosen),
@@ -442,7 +440,7 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
 - **Failure.** When the keyword index cannot be rebuilt, the run ends `FAILED` before its first case, with a reason
   naming it. In a retrieval run, the first case whose retrieval fails, for example because the embedding service or
   the re-ranker does not answer or a knowledge base was embedded with another identity, ends the run `FAILED` with
-  `Case <external id>: <cause>` (`, repeat <n>` after the id in a run of several repeats); no further case is
+  `Case <external id>: <cause>`; no further case is
   retrieved. In an agent run, a case whose agent run ends with an
   error, such as a model service that does not answer, is stored as `FAILED` with its reason, and the run goes on to
   the next case. So is a case in which a tool broke (`TOOL_ERROR`, for example because the re-ranker did not answer)
@@ -460,15 +458,12 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
 - **The report.** `GET …/report` gives `{ runId, status, strategies, agentic }`: for each strategy, `byK` lists each
   k with `overall` and `byQuestionType` (only the types with cases). Each has `measured`, `notMeasured`,
   and `metrics`, which maps each metric's name to its mean over the measured cases, to 4 decimals, and is
-  null when no case was measured. In an agent run each mean is taken per repeat, then `metrics` holds the mean of the
-  repeats' means and `sd` their sample standard deviation, by name; `sd` is null for a retrieval run, a run of one
-  repeat, or with fewer than two measured repeats. `measured` and `notMeasured` count every repeat. It is computed from the run's stored results only, so it does not
+  null when no case was measured. It is computed from the run's stored results only, so it does not
   change when knowledge bases do. A `COMPLETED` or `STOPPED` run has a report (a stopped run's covers the
   cases it finished).
 - **The report's `agentic` part**, null for a retrieval run, is `{ overall, byQuestionType }`, with
   `{ questionType, figures }` for each type with cases. `overall` and each `figures` have:
-  - `cases`, and `failed`, how many of them failed, counting every repeat. A failed case is left out of every other
-    figure.
+  - `cases`, and `failed`, how many of them failed. A failed case is left out of every other figure.
   - `outcomes`: `{ outcome, cases }` for each way a case can end, 0 included: `ANSWERED`, `TERMINATED` (the agent
     ended the run itself), `ASKED_USER`, `MAX_STEPS`, and `MODEL_CALLS` (it used its model calls without finishing).
   - The means `modelCalls`, `toolCalls`, `maxPromptTokens` (the largest prompt of one model call), `totalTokens`, and
@@ -478,12 +473,9 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   - `sections` and `records`, each `{ measured, recall, precision }`: over every section the knowledge tools
     returned, not only the first k, and over every record the data tools returned. `measured` counts the cases that
     expect such evidence; the means are null when it is 0.
-  - Over several repeats each mean is the mean of the repeats' means, and `sd` gives their sample standard
-    deviations: `modelCalls`, `toolCalls`, `maxPromptTokens`, `totalTokens`, `toolResultChars`, and `sections` and
-    `records` as `{ recall, precision }`, each null with fewer than two values. `sd` is null with one repeat.
 - **Per-case results.** `GET …/results` gives, for one `strategy` and one `k` the run used (both required),
-  `{ runId, strategy, k, missesOnly, cases }`: each case the run stored, by external id and then repeat, with `caseId`,
-  `repeat` (1 in a retrieval run), `externalId`, `question`, `questionType`, `difficulty`, `split`, `measured`, `metrics` (each metric's value
+  `{ runId, strategy, k, missesOnly, cases }`: each case the run stored, by external id, with `caseId`,
+  `externalId`, `question`, `questionType`, `difficulty`, `split`, `measured`, `metrics` (each metric's value
   at k by name; null when not measured), `relevant` (the relevant sections the case was measured on, each
   `{ chunk, rank }`, `rank` being where it was found within k, or null), and `ranked` (the top k sections,
   each `{ rank, chunk, relevant }`). A `chunk` is `{ chunkId, title, documentName, kbName }`, the names read
@@ -501,7 +493,7 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
 
 | `code` | When                                                                                         |
 |--------|----------------------------------------------------------------------------------------------|
-| `400`  | A field is missing or out of range, a strategy is not registered or repeated, a k value is repeated, the dataset has no knowledge bases, or no case matches the filters; `agentId` with `strategies` or `kValues`, or neither kind given in full; `repeats` without `agentId`; an agent run that chooses a case holding facts back while `THINKXECAI_SIMULATED_USER` names no usable file; an agent whose knowledge bases are not exactly the dataset's, or that has optional tools; per-case results without `strategy` or `k`, or with one the run did not use |
+| `400`  | A field is missing or out of range, a strategy is not registered or repeated, a k value is repeated, the dataset has no knowledge bases, or no case matches the filters; `agentId` with `strategies` or `kValues`, or neither kind given in full; an agent run that chooses a case holding facts back while `THINKXECAI_SIMULATED_USER` names no usable file; an agent whose knowledge bases are not exactly the dataset's, or that has optional tools; per-case results without `strategy` or `k`, or with one the run did not use |
 | `404`  | An unknown dataset, agent, or run                                                            |
 | `409`  | A run, a scoring or an import is running; the report or per-case results of a run that is running or failed |
 
