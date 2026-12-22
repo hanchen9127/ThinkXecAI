@@ -32,7 +32,8 @@ public class ScoredCases {
         return new ScoredCase(row.getExternalId(), row.getQuestionType(), row.getAnswered(),
                 holds(verdicts, EvalVerdictEntity.Kind.REQUIRED), holds(verdicts, EvalVerdictEntity.Kind.FORBIDDEN),
                 count(row.getFaithfulness()), count(row.getRelevancy()), count(row.getToolsUsed()),
-                read(row.getSteps(), Trajectory.Steps.class), count(row.getCallsWasted()), row.getOnlySupportCases(),
+                row.getSteps() == null ? null : read(row.getSteps(), Trajectory.Steps.class),
+                count(row.getCallsWasted()), row.getOnlySupportCases(),
                 row.getAnswered() && (row.getJudgedBy() == null
                         || verdicts.stream().anyMatch(verdict -> verdict.getVerdict() == null)));
     }

@@ -1250,7 +1250,7 @@ export interface components {
         };
         EvalScoredCaseVO: {
             answered: boolean;
-            callsWasted: components["schemas"]["ShareVO"];
+            callsWasted: components["schemas"]["ShareVO"] | null;
             caseId: string;
             externalId: string;
             faithfulness: components["schemas"]["ShareVO"] | null;
@@ -1262,7 +1262,7 @@ export interface components {
             relevancy: components["schemas"]["ShareVO"] | null;
             statements: components["schemas"]["StatementVO"][];
             steps: components["schemas"]["ShareVO"] | null;
-            toolsUsed: components["schemas"]["ShareVO"];
+            toolsUsed: components["schemas"]["ShareVO"] | null;
             waits: boolean;
         };
         EvalScoringReportVO: {

@@ -66,7 +66,7 @@ configured and names what is missing. See [Gmail setup](#gmail-setup) for how to
 
 Messages, sections retrieved from knowledge bases, and tool results are sent to the chosen model's
 provider. An answer scoring sends nothing to a model: its waiting list gives each case's question, answer,
-statements and tool results to whoever reads it to judge them. On Gemini's free tier Google may use submitted content
+statements and tool results, or for a Naive or Hybrid case its retrieved sections, to whoever reads it to judge them. On Gemini's free tier Google may use submitted content
 to improve its products, so use a paid key (or DeepSeek or Qwen) before working with private data.
 
 ## Gmail setup

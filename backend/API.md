@@ -511,17 +511,18 @@ GET    /eval/scorings/{scoringId}/waiting
 POST   /eval/scorings/{scoringId}/waiting/{itemId}
 ```
 
-A scoring scores the answers a completed Agentic run stored (ADR 099). It reads the run's sessions and never asks the
+A scoring scores the answers a completed agent run stored (ADR 099, 100), whatever its agent's mode. It reads the run's sessions and never asks the
 agent again, so a run can be scored several times. The run's own rows never change. The application calls no model to
 score: it checks each answer by rule, and lists each answer for a judge outside the application, who gives its
 verdicts through this API.
 
 - **Starting.** `POST /eval/runs/{runId}/scorings`, without a body, answers at once with the scoring, `RUNNING`; `GET
-  /eval/scorings/{scoringId}` reads it until it is `COMPLETED`, `FAILED` or `STOPPED`. Only a `COMPLETED` Agentic run
+  /eval/scorings/{scoringId}` reads it until it is `COMPLETED`, `FAILED` or `STOPPED`. Only a `COMPLETED` agent run
   can be scored. Scorings run one at a time, never with a run or an import (see Evaluation runs), and a scoring left
   `RUNNING` by a backend that stopped is marked `FAILED` by the next run or scoring.
 - **What is scored.** Every case of the run that did not fail, by external id. A case that ended `ANSWERED` or
-  `TERMINATED` has an answer: the run's last reply that is not a question to the user. One that ended otherwise
+  `TERMINATED` has an answer: the conversation's last reply that is not a question to the user, after every turn
+  with the simulated user. One that ended otherwise
   (`ASKED_USER`, `MAX_STEPS`, `MODEL_CALLS`) has none, is counted as without an answer, and is not judged. A case that
   cannot be scored ends the scoring `FAILED`, naming the case.
 - **Word overlap** checks each required statement: it is supported when, with whitespace removed, the answer holds the
@@ -531,7 +532,8 @@ verdicts through this API.
   `steps`: the case's expected steps completed: its searches, its lookups, and its conclusion, complete when every
   required statement is supported. `callsWasted`: knowledge and data tool calls that returned no section or record
   not already returned, failed and refused ones included. `onlySupportCases`: whether the answer rests only on
-  sections of the support cases' corpus, named by `THINKXECAI_SUPPORT_CORPUS`; null when that is not set.
+  sections of the support cases' corpus, named by `THINKXECAI_SUPPORT_CORPUS`; null when that is not set. A Naive or
+  Hybrid case calls no tools, so all four are null for it, and it is in none of their means.
 - **Completed, then judged.** A scoring is `COMPLETED` once every case is scored by rule. Each answer then waits for
   the judge, and a required statement the judge decided against word overlap waits for a second judge.
 - **Stop and resume.** `POST …/stop` stops a running scoring before its next case; it ends `STOPPED` and keeps the
@@ -557,12 +559,13 @@ verdicts through this API.
   read from the verdicts given so far, and are refused with `409` until the scoring is `COMPLETED`.
 - **The waiting list.** `GET …/waiting` lists what waits: first each answer not yet judged, by case, then each
   disputed statement. Each item is `{ id, kind, question, answer, required, forbidden, toolResults, statement }`.
-  `kind` `ANSWER` (its `id` is the case's) lists the required and forbidden statements and the tool results of the
-  session, `statement` null. `kind` `REQUIRED` (its `id` is the statement's) gives only the `statement`, the others
+  `kind` `ANSWER` (its `id` is the case's) lists the required and forbidden statements and what the answer was given,
+  `statement` null: an Agentic case's tool results, of every turn, oldest first; a Naive or Hybrid case's retrieved
+  sections, each its title and then its text. `kind` `REQUIRED` (its `id` is the statement's) gives only the `statement`, the others
   null. No earlier verdict, and nothing of why an item waits, is listed.
 - **A judgement.** `POST …/waiting/{itemId}` with an answer's id takes `{ required, forbidden, claims, judge }`: one
   `{ holds, reason }` for each statement, in the listed order, and the answer's claims, each `{ text, relevant,
-  supported }`, an empty list when it makes none. Faithfulness is the share of claims supported by the tool results,
+  supported }`, an empty list when it makes none. Faithfulness is the share of claims supported by what was given,
   relevancy the share relevant to the question. With a disputed statement's id it takes `{ holds, reason, judge }`,
   from a judge other than the answer's (names compared ignoring case). `judge` names who decided and is stored with each verdict, which is final. It
   answers with the item's case as the results give it.

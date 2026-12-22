@@ -25,6 +25,7 @@ import com.thinkxecai.model.vo.EvalScoredCaseVO;
 import com.thinkxecai.model.vo.EvalScoringReportVO;
 import com.thinkxecai.model.vo.EvalScoringVO;
 import com.thinkxecai.model.vo.EvalWaitingItemVO;
+import com.thinkxecai.rag.mode.AgenticRag;
 import com.thinkxecai.service.EvalScoringFacadeService;
 import jakarta.annotation.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -412,7 +413,8 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
                 .filter(pack -> agent.toolPacks().contains(pack.name()))
                 .flatMap(pack -> pack.tools().stream())
                 .toList();
-        return new AnswerScorer.Plan(scoringId, run.getId(), searchTools, supportKbs, tools);
+        return new AnswerScorer.Plan(scoringId, run.getId(), searchTools, supportKbs, tools,
+                !AgenticRag.NAME.equals(agent.ragMode()));
     }
 
     /** The support cases' knowledge bases in the run's dataset; null when the setting is empty. */

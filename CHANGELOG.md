@@ -301,14 +301,16 @@ decisions are ADR 068–099 in
 - The form to start a run offers the two kinds, and for an Agentic run the agents in Agentic mode. An Agentic run's page
   names its agent, model, packs and limits, and adds one table by question type that switches between Outcomes, Cost
   and Evidence. An open case shows its figures above its ranking and records, and links to its trace, a read-only chat.
-- A completed Agentic run's answers can be scored (ADR 099): `POST /api/eval/runs/{id}/scorings` scores each answer
+- A completed agent run's answers can be scored (ADR 099, 100): `POST /api/eval/runs/{id}/scorings` scores each answer
   in the background by rule, calling no model. Word overlap checks the required statements, and the agent's tool use
   is scored: required tools used, expected steps completed, wasted calls, and answers resting only on the corpus
   `THINKXECAI_SUPPORT_CORPUS` names. A scoring can be stopped and resumed, runs alone like a run, and has its report by
   question type and its results per case. Each answer then waits for a judge outside the application:
   `GET /api/eval/scorings/{id}/waiting` lists it, and one `POST` gives a verdict on each required and forbidden
   statement and the answer's claims, for faithfulness and relevancy. A required statement judged against word overlap
-  waits for a second judge, who sees neither verdict and whose verdict is final. No screen shows scorings yet.
+  waits for a second judge, who sees neither verdict and whose verdict is final. A conversation's last reply is its
+  answer, judged against the tool results of every turn; a Naive or Hybrid answer is judged against its retrieved
+  sections and has no tool-use figures. No screen shows scorings yet.
 
 ### Chat
 
@@ -414,7 +416,7 @@ decisions are ADR 068–099 in
 
 ### Quality
 
-- 1723 backend tests and 528 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1726 backend tests and 528 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

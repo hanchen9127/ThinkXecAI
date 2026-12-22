@@ -14,14 +14,16 @@ import java.util.List;
  * @param statements       its required, then its forbidden statements, by position
  * @param faithfulness     supported of all claims; null until judged, or without claims
  * @param relevancy        relevant of all claims; null until judged, or without claims
+ * @param toolsUsed        required tools used; null, with {@code steps} and {@code callsWasted}, for a Naive or
+ *                         Hybrid case, which calls no tools
  * @param steps            expected steps completed; null while the conclusion waits
  * @param onlySupportCases whether the answer rests only on support cases; null when it was not measured
  */
 public record EvalScoredCaseVO(String caseId, String externalId, QuestionType questionType, boolean answered,
                                @Nullable Boolean passes, boolean waits, @Nullable String judgedBy,
                                List<StatementVO> statements,
-                               @Nullable ShareVO faithfulness, @Nullable ShareVO relevancy, ShareVO toolsUsed,
-                               @Nullable ShareVO steps, ShareVO callsWasted, @Nullable Boolean onlySupportCases) {
+                               @Nullable ShareVO faithfulness, @Nullable ShareVO relevancy,
+                               @Nullable ShareVO toolsUsed, @Nullable ShareVO steps, @Nullable ShareVO callsWasted, @Nullable Boolean onlySupportCases) {
 
     /**
      * A verdict on one statement.

@@ -287,6 +287,63 @@ class EvalScoringServiceTest extends ServiceTestSupport {
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(404));
     }
 
+    // Scenario: A conversation scored
+    @Test
+    void aConversationIsScoredFromItsLastReplyWithTheToolResultsOfEveryTurn() {
+        UUID session = sessions.get("Q-1");
+        message(session, "assistant", "Which card was it?",
+                "{\"askUser\": {\"missingFields\": [\"card\"], \"question\": \"Which card was it?\"}}");
+        message(session, "user", "The business card.", null);
+        message(session, "assistant", "", "{\"toolCalls\": [{\"id\": \"c2\", \"type\": \"function\", \"name\": \""
+                + KnowledgeTools.SEARCH + "\", \"arguments\": \"{}\"}]}");
+        message(session, "tool", "Business cards expire after three years.", "{\"toolResponse\": {\"id\": \"c2\", "
+                + "\"name\": \"" + KnowledgeTools.SEARCH + "\", \"responseData\": \"x\"}}");
+        message(session, "assistant", "The business card had expired, so the refund was declined.", null);
+        jdbcTemplate.update("UPDATE eval_agent_case SET turns = 1 WHERE run_id = ? AND case_id = ?", run,
+                cases.get("Q-1"));
+
+        EvalWaitingItemVO item = service.listWaiting(completedScoring()).get(0);
+
+        assertThat(item.question()).isEqualTo("Question Q-1");
+        assertThat(item.answer()).isEqualTo("The business card had expired, so the refund was declined.");
+        assertThat(item.toolResults()).containsExactly(SECTION, "Business cards expire after three years.");
+    }
+
+    // Scenario: A Naive answer waits for the judge
+    @Test
+    void aNaiveAnswerIsJudgedAgainstItsRetrievedSectionsAndHasNoTrajectory() {
+        jdbcTemplate.update("UPDATE eval_run SET agent = jsonb_set(agent, '{ragMode}', '\"NAIVE\"'), "
+                + "strategies = '[\"naive\"]' WHERE id = ?", run);
+        UUID session = sessions.get("Q-1");
+        UUID question = jdbcTemplate.queryForObject("SELECT id FROM chat_message WHERE session_id = ? AND role = 'user'",
+                UUID.class, session);
+        retrievalLog.record(RetrievalLogEntry.retrieval(session, question, "NAIVE", "naive", "refund",
+                MetadataFilter.NONE, List.of(guides), List.of(
+                        new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), guides, "Fees", List.of(),
+                                "A declined refund is not charged.", "fees.md", "guides", 1, null, null),
+                        new RetrievedChunk(UUID.randomUUID(), UUID.randomUUID(), guides, "", List.of(),
+                                "Expired cards are declined.", "cards.md", "guides", 2, null, null)), 1));
+
+        UUID scoring = completedScoring();
+
+        List<EvalWaitingItemVO> waiting = service.listWaiting(scoring);
+        assertThat(waiting.get(0).toolResults()).as("the sections, not the tool messages")
+                .containsExactly("Fees\n\nA declined refund is not charged.", "Expired cards are declined.");
+        assertThat(waiting.get(1).toolResults()).as("a case that retrieved nothing").isEmpty();
+        assertThat(score(scoring, "Q-1")).containsEntry("answered", true).containsEntry("tools_used", null)
+                .containsEntry("steps", null).containsEntry("calls_wasted", null)
+                .containsEntry("only_support_cases", null);
+        EvalScoredCaseVO result = service.listResults(scoring).get(0);
+        assertThat(result.toolsUsed()).isNull();
+        assertThat(result.steps()).isNull();
+        assertThat(result.callsWasted()).isNull();
+        FiguresVO overall = service.getReport(scoring).overall();
+        assertThat(overall.answered()).isEqualTo(3);
+        assertThat(overall.toolsUsed()).isNull();
+        assertThat(overall.steps()).isNull();
+        assertThat(overall.callsWasted()).isNull();
+    }
+
     // Scenario: Nothing was retrieved
     @Test
     void anAnswerWhoseSessionReturnedNothingHasNoSupportedClaim() {

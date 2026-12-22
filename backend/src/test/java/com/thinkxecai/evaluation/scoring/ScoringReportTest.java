@@ -54,6 +54,24 @@ class ScoringReportTest {
                 .isEqualTo(0.75);
     }
 
+    // Scenario: A Naive answer waits for the judge
+    @Test
+    void aCaseWithoutATrajectoryIsInNoMeanOfOne() {
+        ScoredCase agentic = new ScoredCase("Q-1", "MULTI_HOP", true, List.of(true), List.of(), new Count(1, 1),
+                null, new Count(1, 2), SEARCH_THEN_CONCLUDE, new Count(1, 4), null, false);
+        ScoredCase naive = new ScoredCase("Q-2", "MULTI_HOP", true, List.of(true), List.of(), new Count(0, 1), null,
+                null, null, null, null, false);
+
+        FiguresVO figures = ScoringReport.figures(List.of(agentic, naive));
+
+        assertThat(naive.stepsCount()).isNull();
+        assertThat(figures.faithfulness()).as("both cases: (1 + 0) / 2").isEqualTo(0.5);
+        assertThat(figures.toolsUsed()).as("Q-1 alone").isEqualTo(0.5);
+        assertThat(figures.steps()).as("Q-1 alone, which concludes").isEqualTo(1.0);
+        assertThat(figures.callsWasted()).as("Q-1 alone").isEqualTo(0.25);
+        assertThat(ScoringReport.figures(List.of(naive)).toolsUsed()).isNull();
+    }
+
     @Test
     void aFailedStatementDecidesTheCaseEvenWhileAnotherWaits() {
         ScoredCase failed = new ScoredCase("Q-1", "MULTI_HOP", true, Arrays.asList(false, null), List.of(false),
