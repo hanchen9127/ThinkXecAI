@@ -131,7 +131,7 @@ export function formatCount(value: number | null, digits = 0): string {
     : value.toLocaleString('en', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 
-/** A mean or a value to `digits` decimals; a dash when nothing was measured. */
-export function formatMetric(value: number | undefined, digits: number): string {
-  return value === undefined ? '–' : value.toFixed(digits)
+/** A mean or a share to two decimals, so a table scans at a glance; a dash when nothing was measured. */
+export function formatMetric(value: number | undefined): string {
+  return value === undefined ? '–' : value.toFixed(2)
 }

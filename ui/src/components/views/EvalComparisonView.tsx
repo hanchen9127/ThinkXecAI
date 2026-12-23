@@ -1,0 +1,459 @@
+import { useCallback, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import {
+  type ComparedFigures,
+  type ComparedScoring,
+  type EvalComparison,
+  getEvalComparison,
+} from '../../api/api'
+import { path } from '../../api/http'
+import { useEvalDatasets } from '../../hooks/useEvalDatasets'
+import { useRagModes } from '../../hooks/useRagModes'
+import { useRemoteData } from '../../hooks/useRemoteData'
+import { COLUMN } from '../../layout/column'
+import { cx } from '../../utils/cx'
+import { errorMessage } from '../../utils/text'
+import { QUESTION_TYPES, formatCount, formatMetric } from '../evaluation/evaluation'
+
+const HEAD = 'border-b border-line px-3 py-2 font-medium'
+const CELL = 'border-b border-hairline px-3 py-2.5 text-right font-mono text-xs'
+/** One shade per scoring, in the order named, so a scoring keeps its shade in every row of bars. */
+const SHADES = ['bg-field', 'bg-muted', 'bg-ink']
+
+type Group = 'Answers' | 'Trajectory' | 'Retrieval' | 'Cost'
+
+interface Figure {
+  key: string
+  label: string
+  group: Group
+  value: (figures: ComparedFigures) => number | null
+  /** Shares to two decimals; counts whole; means of counts to two decimals. */
+  kind: 'share' | 'count' | 'mean'
+  /** Whether more is better, for marking the best value in a row; undefined for no best. */
+  higher?: boolean
+}
+
+const FIGURES: Figure[] = [
+  {
+    key: 'passRate',
+    label: 'Pass rate',
+    group: 'Answers',
+    kind: 'share',
+    higher: true,
+    value: (f) => f.answers.passRate,
+  },
+  {
+    key: 'passRateAllCases',
+    label: 'Pass rate of all cases',
+    group: 'Answers',
+    kind: 'share',
+    higher: true,
+    value: (f) => f.answers.passRateAllCases,
+  },
+  {
+    key: 'faithfulness',
+    label: 'Faithfulness',
+    group: 'Answers',
+    kind: 'share',
+    higher: true,
+    value: (f) => f.answers.faithfulness,
+  },
+  {
+    key: 'relevancy',
+    label: 'Relevancy',
+    group: 'Answers',
+    kind: 'share',
+    higher: true,
+    value: (f) => f.answers.relevancy,
+  },
+  {
+    key: 'toolsUsed',
+    label: 'Tools used',
+    group: 'Trajectory',
+    kind: 'share',
+    higher: true,
+    value: (f) => f.answers.toolsUsed,
+  },
+  {
+    key: 'steps',
+    label: 'Steps',
+    group: 'Trajectory',
+    kind: 'share',
+    higher: true,
+    value: (f) => f.answers.steps,
+  },
+  {
+    key: 'callsWasted',
+    label: 'Wasted calls',
+    group: 'Trajectory',
+    kind: 'share',
+    higher: false,
+    value: (f) => f.answers.callsWasted,
+  },
+  {
+    key: 'sectionRecall',
+    label: 'Section recall',
+    group: 'Retrieval',
+    kind: 'share',
+    higher: true,
+    value: (f) => f.run.sections.recall,
+  },
+  {
+    key: 'sectionPrecision',
+    label: 'Section precision',
+    group: 'Retrieval',
+    kind: 'share',
+    higher: true,
+    value: (f) => f.run.sections.precision,
+  },
+  {
+    key: 'recordRecall',
+    label: 'Record recall',
+    group: 'Retrieval',
+    kind: 'share',
+    higher: true,
+    value: (f) => f.run.records.recall,
+  },
+  {
+    key: 'recordPrecision',
+    label: 'Record precision',
+    group: 'Retrieval',
+    kind: 'share',
+    higher: true,
+    value: (f) => f.run.records.precision,
+  },
+  {
+    key: 'modelCalls',
+    label: 'Model calls',
+    group: 'Cost',
+    kind: 'mean',
+    higher: false,
+    value: (f) => f.run.modelCalls,
+  },
+  {
+    key: 'toolCalls',
+    label: 'Tool calls',
+    group: 'Cost',
+    kind: 'mean',
+    higher: false,
+    value: (f) => f.run.toolCalls,
+  },
+  {
+    key: 'totalTokens',
+    label: 'Tokens',
+    group: 'Cost',
+    kind: 'count',
+    higher: false,
+    value: (f) => f.run.totalTokens,
+  },
+  { key: 'turns', label: 'Turns', group: 'Cost', kind: 'mean', value: (f) => f.run.turns },
+]
+
+const GROUPS: Group[] = ['Answers', 'Trajectory', 'Retrieval', 'Cost']
+
+/** The trajectory of a Naive or Hybrid run is not measured; any other missing figure has no value. */
+function format(figure: Figure, value: number | null): string {
+  if (value === null) return figure.group === 'Trajectory' ? 'not measured' : '–'
+  if (figure.kind === 'share') return formatMetric(value)
+  return formatCount(value, figure.kind === 'mean' ? 2 : 0)
+}
+
+/** The index of the best value of a row, or -1 when fewer than two scorings have one or none is best. */
+function best(figure: Figure, values: (number | null)[]): number {
+  if (figure.higher === undefined) return -1
+  const known = values.filter((value): value is number => value !== null)
+  if (known.length < 2) return -1
+  const top = figure.higher ? Math.max(...known) : Math.min(...known)
+  return known.every((value) => value === top) ? -1 : values.indexOf(top)
+}
+
+/** `/evaluation/compare?scorings=a,b[,c]`: two or three completed scorings of one dataset (ADR 101). */
+export default function EvalComparisonView() {
+  const [params] = useSearchParams()
+  const ids = useMemo(
+    () => (params.get('scorings') ?? '').split(',').filter((id) => id !== ''),
+    [params],
+  )
+  const load = useCallback(() => getEvalComparison(ids), [ids])
+  const { data, error, reload } = useRemoteData(load)
+
+  return (
+    <div className={cx(COLUMN, 'flex flex-col gap-7 py-9')}>
+      {data ? (
+        <Comparison comparison={data} />
+      ) : error !== undefined ? (
+        <section role="alert" className="flex flex-col gap-2">
+          <h1 className="m-0 text-xl font-semibold">These scorings can't be compared</h1>
+          <p className="m-0">{errorMessage(error)}</p>
+          <div className="flex gap-4">
+            <button
+              type="button"
+              onClick={reload}
+              className="cursor-pointer border-0 bg-transparent p-0 text-ink underline"
+            >
+              Try again
+            </button>
+            <Link to="/evaluation" className="text-ink underline">
+              Back to evaluation
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <p className="m-0 text-muted">Loading the comparison…</p>
+      )}
+    </div>
+  )
+}
+
+function Comparison({ comparison }: { comparison: EvalComparison }) {
+  const { datasets } = useEvalDatasets()
+  const dataset = datasets.find((d) => d.id === comparison.datasetId)
+  const modes = useRagModes()
+  const names = comparison.scorings.map(
+    (scoring) => `${scoring.agentName}, ${modes.find(scoring.ragMode)?.label ?? scoring.ragMode}`,
+  )
+
+  return (
+    <>
+      <header className="flex flex-col gap-3">
+        <h1 className="m-0 text-xl font-semibold">
+          Comparing {comparison.scorings.length} scorings
+          {dataset && (
+            <>
+              {' '}
+              of{' '}
+              <Link to={path`/evaluation/${dataset.id}`} className="text-ink underline">
+                {dataset.name}
+              </Link>
+            </>
+          )}
+        </h1>
+        <dl className="m-0 flex flex-wrap gap-x-8 gap-y-3">
+          <div className="flex flex-col">
+            <dt className="order-2 text-xs text-muted">Shared cases</dt>
+            <dd className="m-0 text-base font-semibold">{comparison.sharedCases}</dd>
+          </div>
+          {comparison.scorings.map((scoring, index) => (
+            <div key={scoring.scoringId} className="flex flex-col">
+              <dt className="order-2 text-xs text-muted">
+                {scoring.model},{' '}
+                <Link
+                  to={path`/evaluation/scoring/${scoring.scoringId}`}
+                  className="text-muted underline"
+                >
+                  its scoring
+                </Link>
+              </dt>
+              <dd className="m-0 text-base font-semibold">{names[index]}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="m-0 text-sm text-muted">
+          Every figure is over the {comparison.sharedCases} cases all of them scored; a case that
+          failed in one run is left out of all.
+        </p>
+      </header>
+      <div className="grid grid-cols-2 items-start gap-7">
+        <AllFigures scorings={comparison.scorings} names={names} />
+        <FigureBars scorings={comparison.scorings} names={names} />
+      </div>
+    </>
+  )
+}
+
+/** Element 2 A: a column per scoring, a row per figure, grouped; each group folds. */
+function AllFigures({ scorings, names }: { scorings: ComparedScoring[]; names: string[] }) {
+  const [folded, setFolded] = useState<Group[]>([])
+  const toggle = (group: Group) =>
+    setFolded((current) =>
+      current.includes(group) ? current.filter((one) => one !== group) : [...current, group],
+    )
+
+  return (
+    <section aria-labelledby="all-figures-heading" className="flex flex-col gap-2.5">
+      <h2 id="all-figures-heading" className="m-0 text-lg font-semibold">
+        All shared cases
+      </h2>
+      <table className="w-full border-separate border-spacing-0 overflow-hidden rounded-ui border border-line bg-surface text-sm">
+        <thead>
+          <tr className="text-left text-muted">
+            <th className={HEAD}>
+              <span className="sr-only">Figure</span>
+            </th>
+            {names.map((name) => (
+              <th key={name} className={cx(HEAD, 'text-right')}>
+                {name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        {GROUPS.map((group) => {
+          const open = !folded.includes(group)
+          return (
+            <tbody key={group}>
+              <tr>
+                <th
+                  colSpan={scorings.length + 1}
+                  scope="rowgroup"
+                  className="border-b border-hairline px-3 py-2 text-left"
+                >
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => toggle(group)}
+                    className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-ink"
+                  >
+                    {open ? '▾' : '▸'} {group}
+                  </button>
+                </th>
+              </tr>
+              {open &&
+                FIGURES.filter((figure) => figure.group === group).map((figure) => {
+                  const values = scorings.map((scoring) => figure.value(scoring.overall))
+                  const top = best(figure, values)
+                  return (
+                    <tr key={figure.key}>
+                      <th
+                        scope="row"
+                        className="border-b border-hairline px-3 py-2.5 text-left font-normal"
+                      >
+                        {figure.label}
+                      </th>
+                      {values.map((value, index) => (
+                        <td
+                          key={scorings[index].scoringId}
+                          className={cx(
+                            CELL,
+                            index === top && 'font-semibold',
+                            value === null && 'text-muted',
+                          )}
+                        >
+                          {format(figure, value)}
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
+            </tbody>
+          )
+        })}
+      </table>
+      <p className="m-0 text-xs text-muted">The best value of each row is bold.</p>
+    </section>
+  )
+}
+
+/** Element 3 B: one figure, a group of bars per question type or difficulty, a bar per scoring. */
+function FigureBars({ scorings, names }: { scorings: ComparedScoring[]; names: string[] }) {
+  const [key, setKey] = useState(FIGURES[0].key)
+  const [byDifficulty, setByDifficulty] = useState(false)
+  const figure = FIGURES.find((one) => one.key === key) ?? FIGURES[0]
+
+  const labels = byDifficulty
+    ? [...new Set(scorings.flatMap((s) => s.byDifficulty.map((d) => d.difficulty)))]
+        .sort((a, b) => a - b)
+        .map((difficulty) => ({ id: String(difficulty), label: `Difficulty ${difficulty}` }))
+    : Object.entries(QUESTION_TYPES)
+        .filter(([type]) =>
+          scorings.some((s) => s.byQuestionType.some((t) => t.questionType === type)),
+        )
+        .map(([type, label]) => ({ id: type, label }))
+  const figuresOf = (scoring: ComparedScoring, id: string): ComparedFigures | undefined =>
+    byDifficulty
+      ? scoring.byDifficulty.find((d) => String(d.difficulty) === id)?.figures
+      : scoring.byQuestionType.find((t) => t.questionType === id)?.figures
+  const valueOf = (scoring: ComparedScoring, id: string): number | null => {
+    const figures = figuresOf(scoring, id)
+    return figures ? figure.value(figures) : null
+  }
+  const largest = Math.max(
+    ...labels.flatMap(({ id }) => scorings.map((scoring) => valueOf(scoring, id) ?? 0)),
+    0,
+  )
+  const scale = figure.kind === 'share' ? 1 : largest
+
+  return (
+    <section aria-labelledby="figure-bars-heading" className="flex flex-col gap-2.5">
+      <h2 id="figure-bars-heading" className="m-0 text-lg font-semibold">
+        By question type and difficulty
+      </h2>
+      <div className="flex items-center gap-2">
+        <label className="flex flex-1 items-center gap-2 text-sm">
+          <span className="text-muted">Figure</span>
+          <select
+            value={figure.key}
+            onChange={(event) => setKey(event.target.value)}
+            className="flex-1 rounded-ui border border-field bg-surface px-2.5 py-1.5 text-sm text-ink"
+          >
+            {FIGURES.map((one) => (
+              <option key={one.key} value={one.key}>
+                {one.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div
+          role="group"
+          aria-label="Rows"
+          className="inline-flex overflow-hidden rounded-ui border border-line bg-surface"
+        >
+          {[false, true].map((difficulty) => (
+            <button
+              key={String(difficulty)}
+              type="button"
+              aria-pressed={difficulty === byDifficulty}
+              onClick={() => setByDifficulty(difficulty)}
+              className={cx(
+                'cursor-pointer border-0 px-3 py-1.5 text-sm',
+                difficulty === byDifficulty ? 'bg-ink text-white' : 'bg-surface text-ink',
+              )}
+            >
+              {difficulty ? 'By difficulty' : 'By question type'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ul aria-label="Scorings" className="m-0 flex list-none gap-4 p-0 text-xs text-muted">
+        {names.map((name, index) => (
+          <li key={name} className="flex items-center gap-1.5">
+            <span aria-hidden="true" className={cx('h-2 w-3.5 rounded-sm', SHADES[index])} />
+            {name}
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-col">
+        {labels.map(({ id, label }) => (
+          <div
+            key={id}
+            role="group"
+            aria-label={label}
+            className="flex flex-col gap-0.5 border-b border-hairline py-2"
+          >
+            <span className="text-sm font-semibold">{label}</span>
+            {scorings.map((scoring, index) => {
+              const value = valueOf(scoring, id)
+              return (
+                <div key={scoring.scoringId} className="flex items-center gap-2 text-xs">
+                  <span className="w-30 shrink-0 truncate text-muted">{names[index]}</span>
+                  {value === null ? (
+                    <span className="text-muted">{format(figure, value)}</span>
+                  ) : (
+                    <>
+                      <div aria-hidden="true" className="h-2 flex-1 bg-hairline">
+                        <div
+                          className={cx('h-2', SHADES[index])}
+                          style={{ width: `${scale > 0 ? (value / scale) * 100 : 0}%` }}
+                        />
+                      </div>
+                      <span className="min-w-13 text-right font-mono">{format(figure, value)}</span>
+                    </>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}

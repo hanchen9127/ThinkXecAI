@@ -445,7 +445,7 @@ describe("an Agentic run's page", () => {
     expect(figures().getByText(/^Means per case, without the failed case\./)).toBeInTheDocument()
 
     await userEvent.click(figures().getByRole('button', { name: 'Evidence' }))
-    expect(cells('All cases')).toEqual(['2', '0.7500', '0.2000', '1', '0.5000', '1.0000'])
+    expect(cells('All cases')).toEqual(['2', '0.75', '0.20', '1', '0.50', '1.00'])
     expect(cells('Multi-hop')).toEqual(['0', '–', '–', '0', '–', '–'])
   })
 

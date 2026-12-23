@@ -7,6 +7,8 @@ export interface BarRow {
   label: string
   /** The row over all cases, shown strongest. */
   overall?: boolean
+  /** The first row of a new group, ruled off from the rows above it. */
+  rule?: boolean
 }
 
 export interface BarColumn<R extends BarRow> {
@@ -68,7 +70,10 @@ export default function BarTable<R extends BarRow>({
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.label} className={cx(row.overall && 'font-semibold')}>
+          <tr
+            key={row.label}
+            className={cx(row.overall && 'font-semibold', row.rule && '*:border-t *:border-t-line')}
+          >
             <th
               scope="row"
               className={cx(

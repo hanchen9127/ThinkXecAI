@@ -96,7 +96,7 @@ export default function ScoredCases({ cases }: { cases: EvalScoredCase[] }) {
 }
 
 function shareOf(value: Share): string {
-  return formatMetric(value?.share ?? undefined, 2)
+  return formatMetric(value?.share ?? undefined)
 }
 
 /** "4 of 5", or a dash when not measured. */

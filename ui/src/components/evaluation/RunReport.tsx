@@ -11,7 +11,7 @@ const COLUMNS: BarColumn<Row>[] = [
   { label: 'Not measured', text: ({ means }) => String(means.notMeasured) },
   ...METRICS.map(({ name, label }) => ({
     label,
-    text: ({ means }: Row) => formatMetric(means.metrics?.[name], 4),
+    text: ({ means }: Row) => formatMetric(means.metrics?.[name]),
     bar: ({ means }: Row) => means.metrics?.[name] ?? null,
   })),
 ]

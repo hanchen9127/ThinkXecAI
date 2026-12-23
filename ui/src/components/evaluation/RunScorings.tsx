@@ -124,5 +124,5 @@ function ScoringRow({ scoring }: { scoring: EvalScoring }) {
 function PassRate({ scoringId }: { scoringId: string }) {
   const load = useCallback(() => getEvalScoringReport(scoringId), [scoringId])
   const { data } = useRemoteData(load)
-  return <>{formatMetric(data?.overall.passRate ?? undefined, 4)}</>
+  return <>{formatMetric(data?.overall.passRate ?? undefined)}</>
 }

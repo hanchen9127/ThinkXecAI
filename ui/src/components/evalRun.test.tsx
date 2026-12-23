@@ -309,7 +309,7 @@ describe("a run's report", () => {
     await openRun()
 
     const table = await waitFor(reportTable)
-    expect(rowCells(table, 'All cases')).toEqual(['6', '2', '0.3000', '0.0750', '0.1500', '0.1000'])
+    expect(rowCells(table, 'All cases')).toEqual(['6', '2', '0.30', '0.07', '0.15', '0.10'])
     expect(rowCells(table, 'Multi-hop')).toEqual(['0', '2', '–', '–', '–', '–'])
     expect(
       screen.getByText('2 cases were not measured: none of their evidence aligned.'),
@@ -324,15 +324,8 @@ describe("a run's report", () => {
     await userEvent.click(screen.getByRole('button', { name: '5', pressed: false }))
 
     expect(screen.getByRole('heading', { name: 'By question type at k 5' })).toBeInTheDocument()
-    expect(rowCells(reportTable(), 'All cases')).toEqual([
-      '6',
-      '2',
-      '0.5000',
-      '0.1250',
-      '0.2500',
-      '0.1667',
-    ])
-    expect(rowCells(reportTable(), 'Simple retrieval')[2]).toBe('0.2500')
+    expect(rowCells(reportTable(), 'All cases')).toEqual(['6', '2', '0.50', '0.13', '0.25', '0.17'])
+    expect(rowCells(reportTable(), 'Simple retrieval')[2]).toBe('0.25')
     await waitFor(() => expect(caseTable().getAllByRole('row')).toHaveLength(2))
   })
 
@@ -360,14 +353,7 @@ describe("a run's report", () => {
 
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Strategy' }), 'hybrid')
 
-    expect(rowCells(reportTable(), 'All cases')).toEqual([
-      '8',
-      '0',
-      '0.9000',
-      '0.2250',
-      '0.4500',
-      '0.3000',
-    ])
+    expect(rowCells(reportTable(), 'All cases')).toEqual(['8', '0', '0.90', '0.23', '0.45', '0.30'])
     await waitFor(() => expect(caseTable().getAllByRole('row')).toHaveLength(2))
     expect(calls.map((call) => call.path)).toContain(
       '/eval/runs/r1/results?strategy=hybrid&k=3&missesOnly=false',

@@ -111,7 +111,7 @@ export default function CaseResults({
                             edge,
                           )}
                         >
-                          {c.measured ? formatMetric(value, 2) : 'n/a'}
+                          {c.measured ? formatMetric(value) : 'n/a'}
                         </td>
                       )
                     })}

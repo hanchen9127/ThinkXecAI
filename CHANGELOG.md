@@ -325,9 +325,14 @@ decisions are ADR 068–100 in
   per statement, on a local model through Ollama, over a fixed sample of exported answers, with the agreement figures
   and the thresholds of ADR 101. Its tests use a fake judge and call no model.
 - A completed agent run's page lists its scorings, latest first, with their progress and pass rate, and starts one.
-  A scoring's page says what still waits for a judge, then shows its figures by question type in three views
-  (Answers, Quality, Tool use) and its cases; an opened case shows its scores, each statement with its verdict,
-  reason and judge, and the answer's claims.
+  A scoring's page says what still waits for a judge, then shows its figures by question type and by difficulty in
+  three views (Answers, Quality, Tool use), with how often word overlap agreed in the Answers view, and its cases; an
+  opened case shows its scores, each statement with its verdict, reason and judge, and the answer's claims.
+- A dataset's page lists its completed scorings, each with a tick; two or three of them open on a comparison page,
+  which puts them side by side over their shared cases, grouped under answers, trajectory, retrieval and cost, then
+  shows one chosen figure as bars by question type or by difficulty. A trajectory not measured says so, and a refused
+  comparison shows why.
+- Every evaluation screen shows its means and shares to two decimals, so a table scans at a glance.
 
 ### Chat
 
@@ -437,7 +442,7 @@ decisions are ADR 068–100 in
 
 ### Quality
 
-- 1736 backend tests and 540 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1736 backend tests and 544 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

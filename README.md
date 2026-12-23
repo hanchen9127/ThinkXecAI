@@ -50,7 +50,8 @@ progress ([status](#project-status)).
   only the misses on request (ADR 080), and for an agent run the read-only trace of each case. A scoring checks an
   agent run's stored answers, and an Agentic agent's tool use, by rule, and lists each answer for a judge outside the
   application, with a second judge for what the first decided against word overlap (ADR 099); a run's page starts its
-  scorings, and a scoring's page shows its report and each case's verdicts and claims.
+  scorings, and a scoring's page shows its report and each case's verdicts and claims. Two or three scorings of a
+  dataset are compared side by side on their shared cases (ADR 101).
 - **Observability.** Every retrieval is stored with the sections the model saw and how each was ranked,
   and every model reply stores the prompt, completion, and total tokens its provider reported. The chat shows
   how each section reached its place (its rank in each search, its fused and re-rank scores) and its
@@ -154,7 +155,7 @@ endpoint, and the SSE events, are in [backend/API.md](backend/API.md).
 | Benchmark import | `GET /benchmark/import`<br>`POST /benchmark/import`<br>`GET /benchmark/import/{importId}` |
 | Evaluation datasets | `GET /eval/datasets`<br>`GET /eval/datasets/{datasetId}`<br>`GET /eval/datasets/{datasetId}/cases`<br>`GET /eval/cases/{caseId}`<br>`GET /eval/strategies` |
 | Evaluation runs | `GET /eval/runs?datasetId=`<br>`POST /eval/runs`<br>`GET /eval/runs/{runId}`<br>`POST /eval/runs/{runId}/stop`<br>`GET /eval/runs/{runId}/report`<br>`GET /eval/runs/{runId}/results` |
-| Answer scorings | `GET /eval/runs/{runId}/scorings`<br>`POST /eval/runs/{runId}/scorings`<br>`GET /eval/scorings/{scoringId}`<br>`POST /eval/scorings/{scoringId}/stop`<br>`POST /eval/scorings/{scoringId}/resume`<br>`GET /eval/scorings/{scoringId}/report`<br>`GET /eval/scorings/{scoringId}/results`<br>`GET /eval/scorings/{scoringId}/waiting`<br>`POST /eval/scorings/{scoringId}/waiting/{itemId}` |
+| Answer scorings | `GET /eval/runs/{runId}/scorings`<br>`POST /eval/runs/{runId}/scorings`<br>`GET /eval/scorings/{scoringId}`<br>`POST /eval/scorings/{scoringId}/stop`<br>`POST /eval/scorings/{scoringId}/resume`<br>`GET /eval/scorings/{scoringId}/report`<br>`GET /eval/scorings/{scoringId}/results`<br>`GET /eval/scorings/{scoringId}/waiting`<br>`POST /eval/scorings/{scoringId}/waiting/{itemId}`<br>`GET /eval/scorings/{scoringId}/export`<br>`GET /eval/comparisons?scorings=` |
 | Live updates    | `GET /sse/connect/{chatSessionId}` (outside `/api`) |
 
 ## Project Status

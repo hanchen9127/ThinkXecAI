@@ -19,16 +19,16 @@ const FIRST_BARRED: Record<View, string> = {
 
 const NOTES: Record<View, string> = {
   Answers:
-    "Pass rate is over the judged answers; of all cases, over every case. A count's bar is its share of the row's cases.",
+    "Pass rate is over the judged answers; of all cases, over every case. Overlap agreed is how often word overlap matched the final verdict on a required statement. A count's bar is its share of the row's cases.",
   Quality: "Means of each judged answer's share of its claims. Bars run from 0 to 1.",
   'Tool use':
     'Means over the answers that have them; the trajectory of a Naive or Hybrid run is not measured, so it shows a dash.',
 }
 
 /**
- * A completed scoring's figures for all cases and each question type (element 2 A, ADR 099), one view
- * at a time like a run's figures; each view keeps its own column of bars. A share not measured shows a
- * dash.
+ * A completed scoring's figures for all cases, each question type and each difficulty (element 2 A,
+ * ADR 099; difficulties under a rule, element 4 B, ADR 101), one view at a time like a run's figures;
+ * each view keeps its own column of bars. A share not measured shows a dash.
  */
 export default function ScoringReport({ report }: { report: EvalScoringReport }) {
   const [view, setView] = useState<View>('Answers')
@@ -38,6 +38,11 @@ export default function ScoringReport({ report }: { report: EvalScoringReport })
     ...report.byQuestionType.map((type) => ({
       label: QUESTION_TYPES[type.questionType],
       figures: type.figures,
+    })),
+    ...report.byDifficulty.map((level, index) => ({
+      label: `Difficulty ${level.difficulty}`,
+      figures: level.figures,
+      rule: index === 0,
     })),
   ]
   const columns: Record<View, Column[]> = {
@@ -100,7 +105,7 @@ function count(label: string, value: (figures: Figures) => number): Column {
 function share(label: string, value: (figures: Figures) => number | null): Column {
   return {
     label,
-    text: ({ figures }) => formatMetric(value(figures) ?? undefined, 4),
+    text: ({ figures }) => formatMetric(value(figures) ?? undefined),
     bar: ({ figures }) => value(figures),
   }
 }
@@ -113,4 +118,5 @@ const ANSWER_COLUMNS: Column[] = [
   count('Waiting', (f) => f.waiting),
   share('Pass rate', (f) => f.passRate),
   share('Of all cases', (f) => f.passRateAllCases),
+  share('Overlap agreed', (f) => f.overlapAgreement),
 ]
