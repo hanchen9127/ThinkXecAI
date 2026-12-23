@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.converter.AgentConverter;
 import com.thinkxecai.evaluation.EvalRunner;
+import com.thinkxecai.evaluation.conversation.UserKeywords;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.AgentMapper;
 import com.thinkxecai.mapper.EvalCaseMapper;
@@ -23,17 +24,21 @@ import com.thinkxecai.model.vo.EvalRunFiltersVO;
 import com.thinkxecai.model.vo.EvalRunVO;
 import com.thinkxecai.model.vo.KbChunkCountVO;
 import com.thinkxecai.rag.embedding.EmbeddingIdentity;
-import com.thinkxecai.rag.mode.AgenticRag;
+import com.thinkxecai.rag.mode.RagMode;
 import com.thinkxecai.rag.mode.RagModeRegistry;
 import com.thinkxecai.rag.mode.RunLimits;
 import com.thinkxecai.rag.retrieval.RetrievalStrategyRegistry;
 import com.thinkxecai.service.EvalRunFacadeService;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -51,8 +56,7 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
 
     private static final String INTERRUPTED = EvalScoringFacadeServiceImpl.RUN_INTERRUPTED;
     /** What an Agentic run's results are stored under, and the k values they are scored at (ADR 097). */
-    private static final String AGENTIC_STRATEGY = "agentic";
-    private static final List<Integer> AGENTIC_K_VALUES = List.of(3, 5, 10);
+    private static final List<Integer> AGENT_K_VALUES = List.of(3, 5, 10);
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final Executor executor;
@@ -66,13 +70,16 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
     private final AgentConverter agentConverter;
     private final RagModeRegistry modeRegistry;
     private final EvalScoringMapper scoringMapper;
+    /** The file of the simulated user's keywords (ADR 100 §7); blank when none is set. */
+    private final String simulatedUserFile;
 
     public EvalRunFacadeServiceImpl(@Qualifier("evalRunExecutor") Executor executor, BackgroundWork work,
                                     EvalRunner runner, RetrievalStrategyRegistry strategyRegistry,
                                     EvalRunMapper runMapper, EvalDatasetMapper datasetMapper,
                                     EvalCaseMapper caseMapper, AgentMapper agentMapper,
                                     AgentConverter agentConverter, RagModeRegistry modeRegistry,
-                                    EvalScoringMapper scoringMapper) {
+                                    EvalScoringMapper scoringMapper,
+                                    @Value("${thinkxecai.evaluation.simulated-user:}") String simulatedUserFile) {
         this.executor = executor;
         this.work = work;
         this.runner = runner;
@@ -84,6 +91,7 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         this.agentConverter = agentConverter;
         this.modeRegistry = modeRegistry;
         this.scoringMapper = scoringMapper;
+        this.simulatedUserFile = simulatedUserFile == null ? "" : simulatedUserFile.strip();
     }
 
     @Override
@@ -93,10 +101,9 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
             throw new BizException(404, "Evaluation dataset not found: " + request.datasetId());
         }
         requireOneKind(request);
-        boolean agentic = request.agentId() != null;
-        List<String> strategies = agentic ? List.of(AGENTIC_STRATEGY) : strategies(request);
-        List<Integer> kValues = agentic ? AGENTIC_K_VALUES : kValues(request);
-        Map<String, Map<String, Integer>> settings = agentic ? agenticSettings() : settings(strategies);
+        boolean agentRun = request.agentId() != null;
+        List<String> requested = agentRun ? null : strategies(request);
+        List<Integer> kValues = agentRun ? AGENT_K_VALUES : kValues(request);
         EvalRunFiltersVO filters = new EvalRunFiltersVO(request.questionTypes(), request.splits(),
                 request.difficulties());
 
@@ -110,12 +117,20 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
                     if (kbIds.isEmpty()) {
                         throw new BizException(400, "datasetId: the dataset has no knowledge bases to search.");
                     }
-                    EvalRunAgentVO agent = agentic ? agent(request.agentId(), kbIds) : null;
+                    EvalRunAgentVO agent = agentRun ? agent(request.agentId(), kbIds) : null;
+                    RagMode mode = agentRun ? modeRegistry.get(agent.ragMode()) : null;
+                    // An agent run's one strategy is its mode's, so its ranking reads beside a retrieval run's.
+                    List<String> strategies = agentRun ? List.of(mode.name().toLowerCase(Locale.ROOT)) : requested;
+                    Map<String, Map<String, Integer>> settings = agentRun ? modeSettings(mode, strategies.get(0))
+                            : settings(strategies);
                     List<EvalCaseEntity> cases = caseMapper.listForRun(dataset.getId(),
                             names(filters.questionTypes()), names(filters.splits()), filters.difficulties());
                     if (cases.isEmpty()) {
                         throw new BizException(400, "No case of the dataset matches the filters.");
                     }
+                    // Only a case that holds facts back meets the simulated user, so only such a case needs its file.
+                    UserKeywords keywords = agentRun && cases.stream().anyMatch(c -> c.getConversation() != null)
+                            ? userKeywords() : null;
                     for (EvalRunEntity stale : runMapper.listRunning()) {
                         runMapper.fail(stale.getId(), INTERRUPTED);
                     }
@@ -125,15 +140,15 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
                     EvalRunEntity run = EvalRunEntity.builder()
                             .datasetId(dataset.getId()).releaseId(dataset.getReleaseId())
                             .manifestSha256(dataset.getManifestSha256())
-                            .kind((agentic ? EvalRunVO.Kind.AGENTIC : EvalRunVO.Kind.RETRIEVAL).name())
-                            .agentId(request.agentId()).agent(agentic ? json(agent) : null)
+                            .kind((agentRun ? EvalRunVO.Kind.AGENT : EvalRunVO.Kind.RETRIEVAL).name())
+                            .agentId(request.agentId()).agent(agentRun ? json(agent) : null)
                             .strategies(json(strategies)).strategySettings(json(settings))
                             .kValues(json(kValues)).filters(json(filters))
                             .casesTotal(cases.size())
                             .build();
                     runMapper.insertRunning(run);
                     chosen.set(new EvalRunner.Plan(run.getId(), dataset.getId(), kbIds, cases,
-                            request.agentId(), strategies, kValues));
+                            request.agentId(), strategies, kValues, keywords));
                     return run.getId();
                 });
         // Read before the worker starts: an accepted run answers RUNNING, however fast the worker finishes.
@@ -180,7 +195,7 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         return toVO(run);
     }
 
-    /** Either an agent, or both strategies and k values. */
+    /** Either an agent or both strategies and k values. */
     private static void requireOneKind(StartEvalRunRequest request) {
         if (request.agentId() != null) {
             if (request.strategies() != null || request.kValues() != null) {
@@ -212,18 +227,32 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
         return request.kValues().stream().sorted().toList();
     }
 
+    /** The simulated user's keywords, read when a run starts so that a fixed file needs no restart (ADR 100 §7). */
+    private UserKeywords userKeywords() {
+        String setting = "THINKXECAI_SIMULATED_USER";
+        if (simulatedUserFile.isEmpty()) {
+            throw new BizException(400, "A chosen case holds facts back, and " + setting
+                    + " names no file of the simulated user's keywords.");
+        }
+        try {
+            return UserKeywords.read(Path.of(simulatedUserFile));
+        } catch (InvalidPathException e) {
+            // Its message holds the private setting's value: never in the reply.
+            throw new BizException(400, "A chosen case holds facts back, and " + setting + " is not a path.");
+        } catch (IllegalArgumentException e) {
+            throw new BizException(400, "A chosen case holds facts back, and the file " + setting
+                    + " names cannot be used: " + e.getMessage() + ".");
+        }
+    }
+
     /**
-     * The agent to record, once it is one an Agentic run may use: in Agentic mode, over exactly the dataset's knowledge
-     * bases, without optional tools.
+     * The agent to record, once it is one an agent run may use: in any mode, over exactly the dataset's knowledge bases,
+     * without optional tools.
      */
     private EvalRunAgentVO agent(UUID agentId, List<UUID> kbIds) {
         AgentDTO agent = agentConverter.toDTO(agentMapper.selectById(agentId));
         if (agent == null) {
             throw new BizException(404, "Agent not found: " + agentId);
-        }
-        if (!AgenticRag.NAME.equals(agent.getRagMode())) {
-            throw new BizException(400, "agentId: the agent is in " + agent.getRagMode() + " mode, not "
-                    + AgenticRag.NAME);
         }
         Set<UUID> agentKbs = agent.getAllowedKbs().stream().map(UUID::fromString).collect(Collectors.toSet());
         if (!agentKbs.equals(Set.copyOf(kbIds))) {
@@ -234,17 +263,21 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
             throw new BizException(400, "agentId: the agent has optional tools (" + String.join(", ",
                     agent.getAllowedTools()) + "); remove them to evaluate it");
         }
-        RunLimits limits = modeRegistry.get(AgenticRag.NAME).limits().orElseThrow();
-        return new EvalRunAgentVO(agentId.toString(), agent.getName(), agent.getModel(), agent.getAllowedToolPacks(),
-                limits.maxModelCalls(), limits.maxToolCalls());
+        RagMode mode = modeRegistry.get(agent.getRagMode());
+        RunLimits limits = mode.limits().orElse(null);
+        return new EvalRunAgentVO(agentId.toString(), agent.getName(), mode.name(), agent.getModel(),
+                mode.offersDataToolPacks() ? agent.getAllowedToolPacks() : List.of(),
+                limits == null ? null : limits.maxModelCalls(), limits == null ? null : limits.maxToolCalls());
     }
 
-    /** The settings of the retrieval that Agentic's search tool runs, under the Agentic strategy's name. */
-    private Map<String, Map<String, Integer>> agenticSettings() {
+    /**
+     * The settings of the retrieval the mode runs, its fixed pipeline's or its search tool's, under the run's one
+     * strategy name.
+     */
+    private Map<String, Map<String, Integer>> modeSettings(RagMode mode, String strategy) {
         Map<String, Integer> searches = new LinkedHashMap<>();
-        modeRegistry.get(AgenticRag.NAME).strategies()
-                .forEach(name -> searches.putAll(strategyRegistry.get(name).settings()));
-        return Map.of(AGENTIC_STRATEGY, searches);
+        mode.strategies().forEach(name -> searches.putAll(strategyRegistry.get(name).settings()));
+        return Map.of(strategy, searches);
     }
 
     private Map<String, Map<String, Integer>> settings(List<String> strategies) {

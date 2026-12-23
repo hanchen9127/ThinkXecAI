@@ -126,7 +126,7 @@ class EvalRunStartTest {
         return new EvalRunFacadeServiceImpl(executor, work, mock(EvalRunner.class),
                 new RetrievalStrategyRegistry(List.of(naive)), runMapper, datasetMapper, caseMapper,
                 mock(AgentMapper.class), mock(AgentConverter.class), mock(RagModeRegistry.class),
-                mock(EvalScoringMapper.class));
+                mock(EvalScoringMapper.class), "");
     }
 
     private static StartEvalRunRequest request() {
@@ -136,7 +136,8 @@ class EvalRunStartTest {
 
     private static EvalRunEntity copy(EvalRunEntity row) {
         return row == null ? null : new EvalRunEntity(row.getId(), row.getDatasetId(), row.getReleaseId(),
-                row.getManifestSha256(), row.getKind(), row.getAgentId(), row.getAgent(), row.getStrategies(), row.getStrategySettings(), row.getKValues(), row.getFilters(),
+                row.getManifestSha256(), row.getKind(), row.getAgentId(), row.getAgent(),
+                row.getStrategies(), row.getStrategySettings(), row.getKValues(), row.getFilters(),
                 row.getEmbeddingIdentity(), row.getKbChunkCounts(), row.getStatus(), row.getReason(),
                 row.getCasesTotal(), row.getCasesDone(), row.getStartedAt(), row.getFinishedAt());
     }

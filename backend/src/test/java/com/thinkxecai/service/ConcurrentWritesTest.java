@@ -271,7 +271,7 @@ class ConcurrentWritesTest extends ServiceTestSupport {
     private UUID insertMarkedAgent() {
         return jdbcTemplate.queryForObject(
                 // every field starts non-null: the mapper skips nulls, so a stale merge must have values to write back
-                "INSERT INTO agent (name, model, description, system_prompt) VALUES (?, 'deepseek-chat', 'old', 'old') RETURNING id",
+                "INSERT INTO agent (name, model, description, system_prompt) VALUES (?, 'deepseek-flash', 'old', 'old') RETURNING id",
                 UUID.class, MARKER);
     }
 

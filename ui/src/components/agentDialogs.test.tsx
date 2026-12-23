@@ -11,7 +11,7 @@ const storeAnalyst = {
   id: 'a1',
   name: 'Store analyst',
   description: 'Answers questions about orders.',
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   ragMode: 'NAIVE',
   allowedTools: [],
   allowedToolPacks: [],
@@ -136,7 +136,7 @@ describe('creating an agent', () => {
     ).toBeInTheDocument()
     expect(sent(api, 'POST')[0].body).toEqual({
       name: 'Trip planner',
-      model: 'deepseek-chat',
+      model: 'deepseek-flash',
       ragMode: 'HYBRID',
       allowedTools: [],
       allowedToolPacks: [],

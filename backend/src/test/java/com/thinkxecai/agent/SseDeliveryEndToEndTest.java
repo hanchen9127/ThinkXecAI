@@ -68,7 +68,7 @@ class SseDeliveryEndToEndTest extends ServiceTestSupport {
 
     @BeforeEach
     void agentAndSession() {
-        when(chatClientRegistry.get("deepseek-chat")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         session = insertChatSession(insertAgent(MARKER), MARKER);
     }
 

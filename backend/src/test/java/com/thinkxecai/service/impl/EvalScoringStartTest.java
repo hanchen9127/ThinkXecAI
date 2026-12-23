@@ -42,8 +42,8 @@ class EvalScoringStartTest {
     @BeforeEach
     void aCompletedAgenticRun() {
         when(runMapper.selectById(RUN)).thenReturn(EvalRunEntity.builder().id(RUN).datasetId(DATASET)
-                .kind("AGENTIC").status("COMPLETED").agent("{\"id\": \"a\", \"name\": \"a\", \"model\": "
-                        + "\"deepseek-chat\", \"toolPacks\": [], \"maxModelCalls\": 12, \"maxToolCalls\": 30}")
+                .kind("AGENT").status("COMPLETED").agent("{\"id\": \"a\", \"name\": \"a\", \"model\": "
+                        + "\"deepseek-flash\", \"toolPacks\": [], \"maxModelCalls\": 12, \"maxToolCalls\": 30}")
                 .build());
         when(datasetMapper.listKbs(DATASET)).thenReturn(List.of(
                 new EvalDatasetKbEntity(DATASET, "guides", GUIDES, "search_guides"),

@@ -3,6 +3,7 @@ package com.thinkxecai.agent;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.datatool.TestPacks;
 import com.thinkxecai.evaluation.EvalRunner;
+import com.thinkxecai.evaluation.conversation.UserKeywords;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.mapper.EvalCaseMapper;
 import com.thinkxecai.model.entity.ChunkEntity;
@@ -47,6 +48,9 @@ import static org.mockito.Mockito.when;
 class AgenticEvaluationTest extends ServiceTestSupport {
 
     private static final BooleanSupplier NO_STOP = () -> false;
+    /** The project's own keywords, made up for these cases. */
+    private static final UserKeywords KEYWORDS = new UserKeywords(Map.of(
+            "environment", List.of("environment"), "account", List.of("account")), "Nothing more to add.");
 
     @Autowired
     private EvalRunner runner;
@@ -80,7 +84,7 @@ class AgenticEvaluationTest extends ServiceTestSupport {
 
     @BeforeEach
     void aRunOfAnAgenticAgent() {
-        when(chatClientRegistry.get("deepseek-chat")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         when(embeddingModel.embed(anyString())).thenReturn(unitVector(0f));
         when(reranker.rerank(anyString(), any(), anyInt())).thenAnswer(call ->
                 ((List<RetrievedChunk>) call.getArgument(1)).stream().limit(call.<Integer>getArgument(2)).toList());
@@ -98,7 +102,7 @@ class AgenticEvaluationTest extends ServiceTestSupport {
                 "INSERT INTO eval_dataset (name, source) VALUES ('agentic', 'MANUAL') RETURNING id", UUID.class);
         run = jdbcTemplate.queryForObject("""
                 INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status, cases_total)
-                VALUES (?, 'AGENTIC', ?, '{}', '["agentic"]', '[3, 5, 10]', '{}', 'RUNNING', 3) RETURNING id""",
+                VALUES (?, 'AGENT', ?, '{}', '["agentic"]', '[3, 5, 10]', '{}', 'RUNNING', 3) RETURNING id""",
                 UUID.class, dataset, agent);
     }
 
@@ -141,6 +145,137 @@ class AgenticEvaluationTest extends ServiceTestSupport {
                 .containsEntry("ks", "3,5,10");
     }
 
+    // Scenarios: Each case in a session of its own; The run clock is the case's moment (ADR 100)
+    @Test
+    void eachCaseIsAskedOnceInASessionOfItsOwnAtTheCasesMoment() {
+        insertCase("Q-1", "2026-01-15T10:00:00Z", evidence(List.of(first)));
+        insertCase("Q-2", null, evidence(List.of(first)));
+        model.thenCall("", lookup("c1", "r1")).thenReply("Answer one").thenReply("Two");
+        jdbcTemplate.update("UPDATE eval_run SET cases_total = 2 WHERE id = ?", run);
+
+        execute(NO_STOP);
+
+        assertThat(runRow()).containsEntry("status", "COMPLETED").containsEntry("cases_done", 2);
+        assertThat(countRows("chat_session", "eval_run_id = ?", run)).isEqualTo(2);
+        assertThat(countRows("eval_result", "run_id = ?", run)).isEqualTo(2);
+        List<Map<String, Object>> messages = messages((UUID) caseRow("Q-1").get("session_id"));
+        assertThat(instantIn((String) messages.get(2).get("content"))).isEqualTo(Instant.parse("2026-01-15T10:00:00Z"));
+        assertThat(messages.get(3)).containsEntry("content", "Answer one");
+        assertThat(caseRow("Q-2")).containsEntry("outcome", "ANSWERED");
+    }
+
+    // Scenario: A Hybrid case (its first reply is the answer; its ranking is its retrieval) (ADR 100)
+    @Test
+    void aHybridCaseIsItsFirstReplyAndItsRankingIsWhatItsRetrievalReturned() {
+        jdbcTemplate.update("UPDATE agent SET rag_mode = 'HYBRID', allowed_tool_packs = '[]'::jsonb WHERE id = ?", agent);
+        // A case that holds facts back: a fixed pipeline's first reply is still its answer, with no turn played.
+        insertHeldBackCase("Q-1", 2);
+        jdbcTemplate.update("UPDATE eval_case SET expected_evidence = ?::jsonb WHERE dataset_id = ?",
+                evidence(List.of(first, third)), dataset);
+        model.thenReply("Hybrid's answer?");
+
+        execute("hybrid", NO_STOP);
+
+        Map<String, Object> row = caseRow("Q-1");
+        assertThat(row).containsEntry("outcome", "ANSWERED").containsEntry("model_calls", 1)
+                .containsEntry("tool_calls", 0).containsEntry("reason", null).containsEntry("turns", 0);
+        UUID session = (UUID) row.get("session_id");
+        List<String> logged = jdbcTemplate.queryForList("""
+                SELECT c->>'chunkId' FROM retrieval_log l, jsonb_array_elements(l.chunks) WITH ORDINALITY AS e(c, n)
+                WHERE l.session_id = ? AND l.kind = 'RETRIEVAL' ORDER BY n""", String.class, session);
+        assertThat(logged).hasSize(3);
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT e.id FROM eval_result r, jsonb_array_elements_text(r.retrieved) WITH ORDINALITY AS e(id, n)
+                WHERE r.run_id = ? AND r.strategy = 'hybrid' ORDER BY n""", String.class, run))
+                .isEqualTo(logged);
+        assertThat(row.get("section_metrics").toString()).startsWith("{\"recall\": 1.0, \"precision\": 0.66");
+    }
+
+    // Scenario: A question answered and then an answer
+    @Test
+    void theSimulatedUsersReplyIsPostedAndTheAgentRunsAgainUntilItAnswers() {
+        insertHeldBackCase("Q-1", 2);
+        model.thenCall("", ask("c1", "Which environment is it?")).thenReply("The answer");
+
+        execute(NO_STOP);
+
+        Map<String, Object> row = caseRow("Q-1");
+        assertThat(row).containsEntry("outcome", "ANSWERED").containsEntry("turns", 1).containsEntry("model_calls", 2);
+        List<Map<String, Object>> messages = messages((UUID) row.get("session_id"));
+        assertThat(messages).extracting(message -> message.get("role"))
+                .containsExactly("user", "assistant", "tool", "assistant", "user", "assistant");
+        assertThat(messages).extracting(message -> message.get("content"))
+                .containsSubsequence("Question Q-1", "Which environment is it?", "in the sandbox", "The answer");
+        // The reply goes the normal path: its case conditions are read from it as a chat's message's are.
+        assertThat(model.extractions).hasSize(2);
+        assertThat(model.extractions.get(1).getContents()).contains("in the sandbox");
+        assertThat(model.extractions.get(0).getContents()).doesNotContain("in the sandbox");
+    }
+
+    // Scenarios: A later turn keeps the question; The run clock is the case's moment
+    @Test
+    void aLaterTurnSeesTheCasesQuestionWhateverTheAgentsMessageLength() {
+        jdbcTemplate.update("UPDATE agent SET chat_options = jsonb_set(chat_options, '{messageLength}', '2') WHERE id = ?",
+                agent);
+        insertHeldBackCase("Q-1", 2);
+        jdbcTemplate.update("UPDATE eval_case SET as_of = '2026-01-15T10:00:00Z' WHERE dataset_id = ?", dataset);
+        model.thenCall("", ask("c1", "Which environment is it?")).thenReply("The answer");
+
+        execute(NO_STOP);
+
+        assertThat(caseRow("Q-1")).containsEntry("outcome", "ANSWERED").containsEntry("turns", 1);
+        assertThat(model.prompts).hasSize(2);
+        assertThat(model.prompts.get(1).getInstructions()).extracting(message -> message.getText())
+                .containsSubsequence("Question Q-1", "Which environment is it?", "in the sandbox");
+        // The second turn runs at the case's moment too, not at the run's start.
+        assertThat(model.prompts.get(1).getInstructions().get(0).getText()).contains("2026-01-15");
+    }
+
+    // Scenario: A limit of two
+    @Test
+    void anAgentThatAsksOnceMoreThanTheCaseAllowsEndsItWithoutAnAnswer() {
+        insertHeldBackCase("Q-1", 2);
+        model.thenCall("", ask("c1", "Which environment?")).thenCall("", ask("c2", "Which account?"))
+                .thenCall("", ask("c3", "Anything else?"));
+
+        execute(NO_STOP);
+
+        Map<String, Object> row = caseRow("Q-1");
+        assertThat(row).containsEntry("outcome", "ASKED_USER").containsEntry("turns", 2).containsEntry("model_calls", 3);
+        assertThat(messages((UUID) row.get("session_id"))).filteredOn(message -> "user".equals(message.get("role")))
+                .extracting(message -> message.get("content"))
+                .containsExactly("Question Q-1", "in the sandbox", "account acct_9");
+        assertThat(model.prompts).hasSize(3);
+    }
+
+    // Scenario: Two turns summed
+    @Test
+    void aCasesCountsAreSummedOverItsTurns() {
+        insertHeldBackCase("Q-1", 1);
+        model.thenCall("", lookup("c1", "r1"), lookup("c2", "r2")).thenCall("", ask("c3", "Which environment?"))
+                .thenCall("", lookup("c4", "r3"), ask("c5", "Which account?"));
+
+        execute(NO_STOP);
+
+        assertThat(caseRow("Q-1")).containsEntry("turns", 1).containsEntry("model_calls", 3)
+                .containsEntry("tool_calls", 5).containsEntry("outcome", "ASKED_USER");
+    }
+
+    @Test
+    void aStopBetweenTurnsKeepsNothingOfTheCase() {
+        insertHeldBackCase("Q-1", 2);
+        model.thenCall("", ask("c1", "Which environment?"));
+
+        // The stop comes once the question is saved, after the first turn's run.
+        execute(() -> countRows("chat_message", "content = ?", "Which environment?") > 0);
+
+        assertThat(countRows("eval_agent_case", "run_id = ?", run)).isZero();
+        assertThat(countRows("chat_session", "eval_run_id = ?", run)).isZero();
+        // Nothing more is posted or read once the stop is seen.
+        assertThat(model.prompts).hasSize(1);
+        assertThat(model.extractions).hasSize(1);
+    }
+
     // Scenarios: A case that asks the user; A provider without usage; No knowledge tool was called
     @Test
     void aCaseThatAsksTheUserIsStoredAndNobodyAnswers() {
@@ -151,7 +286,7 @@ class AgenticEvaluationTest extends ServiceTestSupport {
         execute(NO_STOP);
 
         Map<String, Object> row = caseRow("Q-1");
-        assertThat(row).containsEntry("outcome", "ASKED_USER").containsEntry("model_calls", 1)
+        assertThat(row).containsEntry("outcome", "ASKED_USER").containsEntry("model_calls", 1).containsEntry("turns", 0)
                 .containsEntry("tool_calls", 1).containsEntry("total_tokens", null)
                 .containsEntry("max_prompt_tokens", null).containsEntry("record_metrics", null)
                 .containsEntry("section_metrics", "{\"recall\": 0.0, \"precision\": 0.0}");
@@ -304,8 +439,12 @@ class AgenticEvaluationTest extends ServiceTestSupport {
     }
 
     private void execute(BooleanSupplier stopRequested) {
+        execute("agentic", stopRequested);
+    }
+
+    private void execute(String strategy, BooleanSupplier stopRequested) {
         runner.run(new EvalRunner.Plan(run, dataset, List.of(kb), caseMapper.listForRun(dataset, null, null, null), agent,
-                List.of("agentic"), List.of(3, 5, 10)), stopRequested);
+                List.of(strategy), List.of(3, 5, 10), KEYWORDS), stopRequested);
     }
 
     private Map<String, Object> runRow() {
@@ -316,7 +455,7 @@ class AgenticEvaluationTest extends ServiceTestSupport {
         return jdbcTemplate.queryForMap("""
                 SELECT a.session_id, a.outcome, a.reason, a.model_calls, a.tool_calls, a.max_prompt_tokens, a.total_tokens,
                        a.tool_result_chars, a.records_returned::text AS returned, a.records_relevant::text AS relevant,
-                       a.record_metrics::text AS record_metrics, a.section_metrics::text AS section_metrics
+                       a.record_metrics::text AS record_metrics, a.section_metrics::text AS section_metrics, a.turns
                 FROM eval_agent_case a JOIN eval_case c ON c.id = a.case_id
                 WHERE a.run_id = ? AND c.external_id = ?""", run, externalId);
     }
@@ -327,11 +466,27 @@ class AgenticEvaluationTest extends ServiceTestSupport {
     }
 
     private void insertCase(String externalId, String asOf, String evidence) {
+        insertCase(externalId, asOf, evidence, null);
+    }
+
+    /** A case whose script holds an environment fact and an account fact back, with {@code turns} replies. */
+    private void insertHeldBackCase(String externalId, int turns) {
+        insertCase(externalId, null, evidence(List.of(first)), """
+                {"mode": "progressive_disclosure", "max_clarification_turns": %d, "available_user_facts": [
+                  {"fact_id": "f_env", "category": "environment", "user_value": "in the sandbox"},
+                  {"fact_id": "f_acct", "category": "account", "user_value": "account acct_9"}]}""".formatted(turns));
+    }
+
+    private void insertCase(String externalId, String asOf, String evidence, String conversation) {
         jdbcTemplate.update("""
                 INSERT INTO eval_case (dataset_id, external_id, question, question_type, difficulty, split, as_of,
-                                       expected_evidence, alignment_status, source)
-                VALUES (?, ?, ?, 'MULTI_SOURCE', 1, 'DEV', ?::timestamptz, ?::jsonb, 'ALIGNED', 'MANUAL')""",
-                dataset, externalId, "Question " + externalId, asOf, evidence);
+                                       expected_evidence, conversation, alignment_status, source)
+                VALUES (?, ?, ?, 'MULTI_SOURCE', 1, 'DEV', ?::timestamptz, ?::jsonb, ?::jsonb, 'ALIGNED', 'MANUAL')""",
+                dataset, externalId, "Question " + externalId, asOf, evidence, conversation);
+    }
+
+    private static AssistantMessage.ToolCall ask(String id, String question) {
+        return call(id, AskUserTool.NAME, "{\"missingFields\": [\"environment\"], \"question\": \"" + question + "\"}");
     }
 
     private static String evidence(List<UUID> chunks, String... records) {

@@ -4,6 +4,7 @@ import com.thinkxecai.agent.AgentRunner;
 import com.thinkxecai.agent.AgentRuntime;
 import com.thinkxecai.agent.tool.RunClock;
 import com.thinkxecai.converter.ChatMessageConverter;
+import com.thinkxecai.evaluation.conversation.SimulatedUser;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.AgentMapper;
 import com.thinkxecai.mapper.ChatMessageMapper;
@@ -30,12 +31,15 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 /**
- * Asks one case of an Agentic evaluation run (ADR 097): its question once, the first message only of a case with
- * several turns, in a chat session of its own that belongs to the run, through the same path as a chat's run. What the
- * session then holds is scored and stored with the run's count, in one transaction.
+ * Asks one case of an agent evaluation run (ADR 097, ADR 100): its question, in a chat session of its
+ * own that belongs to the run, through the same path as a chat's run of the agent's mode. In a case that holds facts
+ * back, each time the agent asks the user, the simulated user's reply is posted as the next user message and the agent
+ * runs again, until it answers or the case's turns are spent. What the session then holds, over all its turns, is
+ * scored and stored with the run's count, in one transaction: the sections its knowledge tools or its fixed retrieval
+ * returned, and the records its data tools returned.
  */
 @Component
-class AgenticCaseRunner {
+class AgentCaseRunner {
 
     private final AgentRunner agentRunner;
     private final AgentMapper agentMapper;
@@ -53,7 +57,7 @@ class AgenticCaseRunner {
     private record Asked(UUID sessionId, UUID messageId) {
     }
 
-    AgenticCaseRunner(AgentRunner agentRunner, AgentMapper agentMapper, ChatSessionMapper sessionMapper,
+    AgentCaseRunner(AgentRunner agentRunner, AgentMapper agentMapper, ChatSessionMapper sessionMapper,
                       ChatMessageMapper messageMapper, ChatMessageConverter messageConverter,
                       RetrievalLogService retrievalLog, RankingScorer scorer, EvalResultMapper resultMapper,
                       EvalAgentCaseMapper agentCaseMapper, EvalRunMapper runMapper,
@@ -79,20 +83,56 @@ class AgenticCaseRunner {
      * @param runStart the clock of a case without a moment of its own
      * @return false when a stop ended the case: nothing of it is kept
      */
-    boolean run(EvalRunner.Plan plan, EvalCaseEntity evalCase, RunClock runStart, BooleanSupplier stopRequested) {
+    boolean run(EvalRunner.Plan plan, EvalCaseEntity evalCase, RunClock runStart,
+                BooleanSupplier stopRequested) {
         Asked asked = transaction.execute(status -> ask(plan, evalCase));
         RunClock clock = evalCase.getAsOf() == null ? runStart
                 : RunClock.fixed(evalCase.getAsOf().toInstant(), runStart.zone());
-        AgentRunner.Ending ending = agentRunner.runForEvaluation(plan.agentId(), asked.sessionId(), asked.messageId(),
-                clock, stopRequested);
-        // A model call that fails while a stop waits ends the run before the stop is seen: it is stopped all the same.
-        if (ending.outcome() == AgentRuntime.Outcome.STOPPED
-                || ending.outcome() == null && stopRequested.getAsBoolean()) {
-            sessionMapper.deleteById(asked.sessionId());
-            return false;
+        // A case without a script gives every fact in its first message: nobody answers when its agent asks.
+        SimulatedUser user = evalCase.getConversation() == null || plan.userKeywords() == null ? null
+                : SimulatedUser.of(evalCase.getConversation(), plan.userKeywords());
+        UUID message = asked.messageId();
+        while (true) {
+            AgentRunner.Ending ending = agentRunner.runForEvaluation(plan.agentId(), asked.sessionId(), message,
+                    clock, stopRequested);
+            // A model call that fails while a stop waits ends the run before the stop is seen: it is stopped all the
+            // same.
+            if (ending.outcome() == AgentRuntime.Outcome.STOPPED
+                    || ending.outcome() == null && stopRequested.getAsBoolean()) {
+                sessionMapper.deleteById(asked.sessionId());
+                return false;
+            }
+            if (ending.outcome() != AgentRuntime.Outcome.ASKED_USER || user == null || !user.hasTurnsLeft()) {
+                store(plan, evalCase, asked.sessionId(), ending, user == null ? 0 : user.turns());
+                return true;
+            }
+            if (stopRequested.getAsBoolean()) {
+                sessionMapper.deleteById(asked.sessionId());
+                return false;
+            }
+            String reply = user.answer(lastQuestion(asked.sessionId()));
+            message = transaction.execute(status -> reply(asked.sessionId(), reply));
         }
-        store(plan, evalCase, asked.sessionId(), ending);
-        return true;
+    }
+
+    /** What the agent asked: a run that asked the user saved its question as its reply (ADR 096). */
+    private String lastQuestion(UUID sessionId) {
+        List<ChatMessageEntity> messages = messageMapper.listBySessionId(sessionId);
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            ChatMessageEntity message = messages.get(i);
+            if (ChatMessageRole.ASSISTANT.toJson().equals(message.getRole()) && message.getContent() != null) {
+                return message.getContent();
+            }
+        }
+        return "";
+    }
+
+    /** Posts the simulated user's reply as the session's next user message. */
+    private UUID reply(UUID sessionId, String reply) {
+        ChatMessageEntity message = ChatMessageEntity.builder()
+                .sessionId(sessionId).role(ChatMessageRole.USER.toJson()).content(reply).build();
+        messageMapper.insert(message);
+        return message.getId();
     }
 
     private Asked ask(EvalRunner.Plan plan, EvalCaseEntity evalCase) {
@@ -109,7 +149,8 @@ class AgenticCaseRunner {
         return new Asked(session.getId(), question.getId());
     }
 
-    private void store(EvalRunner.Plan plan, EvalCaseEntity evalCase, UUID sessionId, AgentRunner.Ending ending) {
+    private void store(EvalRunner.Plan plan, EvalCaseEntity evalCase, UUID sessionId,
+                       AgentRunner.Ending ending, int turns) {
         List<ChatMessageDTO> messages = messageMapper.listBySessionId(sessionId).stream()
                 .map(messageConverter::toDTO).toList();
         AgenticCaseScore score = AgenticCaseScore.of(messages, retrievalLog.listBySession(sessionId), ending.notice());
@@ -117,7 +158,7 @@ class AgenticCaseRunner {
         boolean failed = failure != null;
         Set<String> expectedRecords = CaseEvidence.records(evalCase);
         EvalAgentCaseEntity row = EvalAgentCaseEntity.builder()
-                .runId(plan.runId()).caseId(evalCase.getId()).sessionId(sessionId)
+                .runId(plan.runId()).caseId(evalCase.getId()).sessionId(sessionId).turns(turns)
                 .outcome(failed ? AgentCaseOutcome.FAILED.name() : ending.outcome().name())
                 .reason(failure)
                 .modelCalls(score.modelCalls()).toolCalls(score.toolCalls())

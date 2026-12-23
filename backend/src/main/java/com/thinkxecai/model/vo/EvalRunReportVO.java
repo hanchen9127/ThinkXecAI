@@ -12,7 +12,7 @@ import java.util.Map;
  * overall and by question type, computed from the stored results only. {@code status} is COMPLETED or STOPPED; a
  * stopped run's report covers the cases it finished.
  *
- * @param agentic how an Agentic run's cases went (ADR 097); null for a retrieval run
+ * @param agentic how an agent run's cases went (ADR 097, ADR 100); null for a retrieval run
  */
 public record EvalRunReportVO(String runId, EvalRunVO.Status status, List<StrategyReportVO> strategies,
                               @Nullable AgenticReportVO agentic) {
@@ -38,7 +38,7 @@ public record EvalRunReportVO(String runId, EvalRunVO.Status status, List<Strate
                                     @Nullable Map<String, Double> metrics) {
     }
 
-    /** An Agentic run's figures: over all its cases, and for each question type that has cases, in the enum's order. */
+    /** An agent run's figures: over all its cases, and for each question type that has cases, in the enum's order. */
     public record AgenticReportVO(AgenticFiguresVO overall, List<AgenticQuestionTypeVO> byQuestionType) {
     }
 
@@ -52,11 +52,13 @@ public record EvalRunReportVO(String runId, EvalRunVO.Status status, List<Strate
      *
      * @param cases           the cases stored, failed ones too
      * @param outcomes        how the cases that did not fail ended: each outcome but FAILED, 0 when none ended so
+     * @param turns           the mean turns a case played with the simulated user; 0 for one that gives every fact
      * @param maxPromptTokens the mean of each case's largest prompt
      * @param sections        over every section a case's knowledge tools returned, whatever its rank
      * @param records         over every record a case's data tools returned
      */
-    public record AgenticFiguresVO(int cases, int failed, List<OutcomeCountVO> outcomes, @Nullable Double modelCalls,
+    public record AgenticFiguresVO(int cases, int failed, List<OutcomeCountVO> outcomes, @Nullable Double turns,
+                                   @Nullable Double modelCalls,
                                    @Nullable Double toolCalls, @Nullable Double maxPromptTokens,
                                    @Nullable Double totalTokens, @Nullable Double toolResultChars, SetMeansVO sections,
                                    SetMeansVO records) {

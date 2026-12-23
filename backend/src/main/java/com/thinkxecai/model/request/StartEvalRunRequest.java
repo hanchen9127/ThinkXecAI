@@ -14,8 +14,8 @@ import java.util.UUID;
 
 /**
  * An evaluation run: the dataset, optional filters, and either the strategies and k values of a retrieval run (ADR
- * 079) or the agent of an Agentic run (ADR 097); the service checks that exactly one of the two is given. A filter left
- * out (null) does not restrict; given, it must name at least one value. Distinct strategies and k values, and
+ * 079) or the agent of an agent run (ADR 097, ADR 100); the service checks that exactly one of the two is given. A
+ * filter left out (null) does not restrict; given, it must name at least one value. Distinct strategies and k values, and
  * registered strategies, are checked by the service. A record, so each constraint is checked once, on its component
  * (Lombok would copy the element constraints to a getter, which the validator checks again).
  */

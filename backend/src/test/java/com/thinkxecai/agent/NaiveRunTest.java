@@ -51,7 +51,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(OutputCaptureExtension.class)
 class NaiveRunTest extends ServiceTestSupport {
 
-    private static final String MODEL = "deepseek-chat";
+    private static final String MODEL = "deepseek-flash";
     private static final BooleanSupplier NOT_STOPPED = () -> false;
     /** How long the embedding takes in the logged-run test, so its duration cannot be 0. */
     private static final int SLOW_EMBEDDING_MS = 50;

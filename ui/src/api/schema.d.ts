@@ -674,7 +674,7 @@ export interface components {
             description: string | null;
             id: string;
             /** @enum {string} */
-            model: "deepseek-chat" | "gemini-3.8-flash" | "qwen3.8-flash";
+            model: "deepseek-flash" | "gemini-3.8-flash" | "qwen3.8-flash";
             name: string;
             ragMode: string;
             systemPrompt: string | null;
@@ -700,6 +700,8 @@ export interface components {
             toolResultChars: number;
             /** Format: int32 */
             totalTokens: number | null;
+            /** Format: int32 */
+            turns: number;
         };
         AgenticFiguresVO: {
             /** Format: int32 */
@@ -719,6 +721,8 @@ export interface components {
             toolResultChars: number | null;
             /** Format: double */
             totalTokens: number | null;
+            /** Format: double */
+            turns: number | null;
         };
         AgenticQuestionTypeVO: {
             figures: components["schemas"]["AgenticFiguresVO"];
@@ -1051,6 +1055,11 @@ export interface components {
             supported: boolean;
             text: string;
         };
+        ClaimVO: {
+            relevant: boolean;
+            supported: boolean;
+            text: string;
+        };
         ConditionChangeVO: {
             /** @enum {string} */
             action: "SET" | "CLEAR";
@@ -1071,7 +1080,7 @@ export interface components {
             chatOptions?: components["schemas"]["ChatOptionsInput"];
             description?: string;
             /** @enum {string} */
-            model: "deepseek-chat" | "gemini-3.8-flash" | "qwen3.8-flash";
+            model: "deepseek-flash" | "gemini-3.8-flash" | "qwen3.8-flash";
             name: string;
             ragMode?: string;
             systemPrompt?: string;
@@ -1196,11 +1205,12 @@ export interface components {
         EvalRunAgentVO: {
             id: string;
             /** Format: int32 */
-            maxModelCalls: number;
+            maxModelCalls: number | null;
             /** Format: int32 */
-            maxToolCalls: number;
+            maxToolCalls: number | null;
             model: string;
             name: string;
+            ragMode: string;
             toolPacks: string[];
         };
         EvalRunFiltersVO: {
@@ -1229,7 +1239,7 @@ export interface components {
             id: string;
             kValues: number[];
             /** @enum {string} */
-            kind: "RETRIEVAL" | "AGENTIC";
+            kind: "RETRIEVAL" | "AGENT";
             knowledgeBases: components["schemas"]["KbChunkCountVO"][] | null;
             manifestSha256: string | null;
             reason: string | null;
@@ -1247,19 +1257,21 @@ export interface components {
         };
         EvalScoredCaseVO: {
             answered: boolean;
-            callsWasted: components["schemas"]["ShareVO"];
+            callsWasted: components["schemas"]["ShareVO"] | null;
             caseId: string;
+            claims: components["schemas"]["ClaimVO"][] | null;
             externalId: string;
             faithfulness: components["schemas"]["ShareVO"] | null;
             judgedBy: string | null;
             onlySupportCases: boolean | null;
             passes: boolean | null;
+            question: string;
             /** @enum {string} */
             questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
             relevancy: components["schemas"]["ShareVO"] | null;
             statements: components["schemas"]["StatementVO"][];
             steps: components["schemas"]["ShareVO"] | null;
-            toolsUsed: components["schemas"]["ShareVO"];
+            toolsUsed: components["schemas"]["ShareVO"] | null;
             waits: boolean;
         };
         EvalScoringReportVO: {
@@ -1507,6 +1519,7 @@ export interface components {
             /** Format: int32 */
             position: number;
             reason: string | null;
+            text: string;
         };
         StrategyReportVO: {
             byK: components["schemas"]["KReportVO"][];
@@ -1565,7 +1578,7 @@ export interface components {
             chatOptions?: components["schemas"]["ChatOptionsInput"];
             description?: string;
             /** @enum {string} */
-            model?: "deepseek-chat" | "gemini-3.8-flash" | "qwen3.8-flash";
+            model?: "deepseek-flash" | "gemini-3.8-flash" | "qwen3.8-flash";
             name?: string;
             ragMode?: string;
             systemPrompt?: string;

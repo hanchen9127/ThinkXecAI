@@ -23,7 +23,7 @@ Agentic chat keeps the case conditions the user gives, such as the account and e
 the user for what is missing. An evaluation run can ask the benchmark's cases of an Agentic agent and report how they
 ended, what they cost and what evidence they found, and a scoring checks the answers such a run stored and the agent's
 tool use by rule, and lists each answer for a judge outside the application, with a second judge for disputes. The
-decisions are ADR 068–099 in
+decisions are ADR 068–100 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -65,6 +65,8 @@ decisions are ADR 068–099 in
   Agentic runs (`eval_agent_case`, ADR 097). Stored runs become retrieval runs, and stored chats stay chats.
 - `V20` adds answer scorings (`eval_scoring`, `eval_answer_score`, `eval_verdict`, ADR 099); stored runs are kept,
   unscored.
+- `V21` makes every agent run kind `AGENT`, adds each case's turns, and lets a scored answer have no trajectory
+  (ADR 100). Stored Agentic runs become agent runs, their cases with 0 turns.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -268,6 +270,13 @@ decisions are ADR 068–099 in
 - An Agentic run's report and per-case results have an `agentic` part, null for retrieval runs: how the cases ended,
   the mean model calls, tool calls, tokens and characters of tool results, and recall and precision over every
   section and every record the tools returned.
+- An agent run takes an agent in any mode (ADR 100): its strategy is the mode's name, and it asks each case once,
+  in a session of its own. A Naive or Hybrid case's ranking is what its retrieval returned, and its first reply is its
+  answer. Per-case results give each case's `turns`, and the run's agent its `ragMode`.
+- A case that holds facts back is played as a conversation (ADR 100): each time an Agentic agent asks the user, a
+  simulated user gives the facts whose category the question names by keyword, each once, from a private file named
+  by `THINKXECAI_SIMULATED_USER`, up to the case's clarification turns; then the case has no answer. A case's counts
+  are summed over its turns.
 - The Agentic results on the test split are recorded in
   [docs/evaluation/agentic-vs-hybrid.md](docs/evaluation/agentic-vs-hybrid.md): evidence, outcomes and cost. Its first 10
   sections hold 0.403 of a question's evidence on average, against Hybrid's 0.530; everything it retrieved in a case,
@@ -289,17 +298,26 @@ decisions are ADR 068–099 in
   its runs with a form to start one and its cases with filters and evidence; on a run's page, its
   progress with Stop, then the means by question type and each case's ranking, with only the misses on
   request. The pages are laid out for a wide screen only.
-- The form to start a run offers the two kinds, and for an Agentic run the agents in Agentic mode. An Agentic run's page
-  names its agent, model, packs and limits, and adds one table by question type that switches between Outcomes, Cost
-  and Evidence. An open case shows its figures above its ranking and records, and links to its trace, a read-only chat.
-- A completed Agentic run's answers can be scored (ADR 099): `POST /api/eval/runs/{id}/scorings` scores each answer
+- The form to start a run offers the two kinds, and for an agent run every agent, grouped by mode. An agent run's page
+  names its mode, agent, model, packs and limits, and adds one table by question type that switches between Outcomes,
+  Cost (the mean turns with the simulated user first) and Evidence. An open case shows its figures, such as "Answered
+  after 2 turns", above its ranking and records, and links to its trace, a read-only chat. The list of runs names an
+  agent run's agent and mode.
+- A completed agent run's answers can be scored (ADR 099, 100): `POST /api/eval/runs/{id}/scorings` scores each answer
   in the background by rule, calling no model. Word overlap checks the required statements, and the agent's tool use
   is scored: required tools used, expected steps completed, wasted calls, and answers resting only on the corpus
   `THINKXECAI_SUPPORT_CORPUS` names. A scoring can be stopped and resumed, runs alone like a run, and has its report by
   question type and its results per case. Each answer then waits for a judge outside the application:
   `GET /api/eval/scorings/{id}/waiting` lists it, and one `POST` gives a verdict on each required and forbidden
   statement and the answer's claims, for faithfulness and relevancy. A required statement judged against word overlap
-  waits for a second judge, who sees neither verdict and whose verdict is final. No screen shows scorings yet.
+  waits for a second judge, who sees neither verdict and whose verdict is final. A conversation's last reply is its
+  answer, judged against the tool results of every turn; a Naive or Hybrid answer is judged against its retrieved
+  sections and has no tool-use figures. A scoring's results give each statement's text, the judge's claims and the
+  case's question.
+- A completed agent run's page lists its scorings, latest first, with their progress and pass rate, and starts one.
+  A scoring's page says what still waits for a judge, then shows its figures by question type in three views
+  (Answers, Quality, Tool use) and its cases; an opened case shows its scores, each statement with its verdict,
+  reason and judge, and the answer's claims.
 
 ### Chat
 
@@ -355,6 +373,10 @@ decisions are ADR 068–099 in
 
 ### Agents
 
+- The DeepSeek chat model is `deepseek-flash`, the name DeepSeek lists, instead of `deepseek-chat`, an alias it
+  may point at another model (ADR 100). Agents take and show the new name; `V22` moves stored agents to it, and a
+  run's stored agent keeps the name it was asked under. `deepseek-chat` is refused with `400`. Every DeepSeek
+  request is sent with thinking disabled, as `deepseek-chat` answered; DeepSeek then ignores the agent's top-p.
 - Temperature must be at least 0 and below 2, and top-p above 0 and at most 1 (ADR 076): Qwen refuses a
   temperature of 2 and DeepSeek a top-p of 0. Other values are refused with `400`. The form's sliders run
   0–1.9 and 0.05–1, and the form and profile no longer say the values are unused.
@@ -405,7 +427,7 @@ decisions are ADR 068–099 in
 
 ### Quality
 
-- 1707 backend tests and 527 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1729 backend tests and 540 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

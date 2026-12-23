@@ -25,6 +25,7 @@ import com.thinkxecai.model.vo.EvalScoredCaseVO;
 import com.thinkxecai.model.vo.EvalScoringReportVO;
 import com.thinkxecai.model.vo.EvalScoringVO;
 import com.thinkxecai.model.vo.EvalWaitingItemVO;
+import com.thinkxecai.rag.mode.AgenticRag;
 import com.thinkxecai.service.EvalScoringFacadeService;
 import jakarta.annotation.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -303,8 +304,8 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
         if (run == null) {
             throw new BizException(404, "Evaluation run not found: " + runId);
         }
-        if (!EvalRunVO.Kind.AGENTIC.name().equals(run.getKind())) {
-            throw new BizException(409, "Only an Agentic run's answers can be scored; this is a "
+        if (!EvalRunVO.Kind.AGENT.name().equals(run.getKind())) {
+            throw new BizException(409, "Only an agent run's answers can be scored; this is a "
                     + run.getKind().toLowerCase() + " run.");
         }
         if (!EvalRunVO.Status.COMPLETED.name().equals(run.getStatus())) {
@@ -412,7 +413,8 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
                 .filter(pack -> agent.toolPacks().contains(pack.name()))
                 .flatMap(pack -> pack.tools().stream())
                 .toList();
-        return new AnswerScorer.Plan(scoringId, run.getId(), searchTools, supportKbs, tools);
+        return new AnswerScorer.Plan(scoringId, run.getId(), searchTools, supportKbs, tools,
+                !AgenticRag.NAME.equals(agent.ragMode()));
     }
 
     /** The support cases' knowledge bases in the run's dataset; null when the setting is empty. */

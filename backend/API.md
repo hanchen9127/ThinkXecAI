@@ -385,11 +385,13 @@ A run measures how well the evidence of a dataset's cases is found. There are tw
 - A **retrieval run** (`kind` `RETRIEVAL`, ADR 079) scores retrieval strategies, without calling a chat model.
   `POST` takes `{ datasetId, strategies, kValues, questionTypes?, splits?, difficulties? }`: one or more distinct
   registered strategies (today `hybrid` and `naive`) and one or more distinct k values from 1 to 20.
-- An **Agentic run** (`kind` `AGENTIC`, ADR 097) asks each case of an agent and scores what its tools returned. It
-  calls the agent's model several times per case. `POST` takes `{ datasetId, agentId, questionTypes?, splits?,
-  difficulties? }`, without `strategies` and `kValues`: the run's strategy is `agentic` and its k values are 3, 5
-  and 10. The agent must be in `AGENTIC` mode, with exactly the dataset's knowledge bases and no optional tools
-  (`allowedTools`), which could act outside the chat, as the email tool does.
+- An **agent run** (`kind` `AGENT`, ADR 097, ADR 100) asks each case of an agent, in any mode, and scores what it
+  retrieved. It calls the agent's model at least once per case. `POST` takes `{ datasetId, agentId,
+  questionTypes?, splits?, difficulties? }`, without `strategies` and `kValues`: the run's one strategy is the
+  agent's mode in lower case (`naive`, `hybrid` or `agentic`) and its k values are 3, 5 and 10. Each case is asked
+  once: how steady the answers are is not measured (ADR 100). The agent must have
+  exactly the dataset's knowledge bases and no optional tools (`allowedTools`), which could act outside the chat, as
+  the email tool does.
 
 The filters are optional and the same for both. A filter left out does not restrict; given, it lists at least one value, from
 `SIMPLE_RETRIEVAL`, `MULTI_DOCUMENT`, `MULTI_HOP`, `TEMPORAL_VERSIONED`, `TOOL_USE_DIAGNOSTIC`,
@@ -404,11 +406,15 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   dataset's cases that match the filters, in order of their external id. For each case and each strategy it
   retrieves the question once, with the largest k, over every knowledge base of the dataset and with no
   metadata filter, and scores every k from that one ranking. It creates no chat and no retrieval-log entry.
-- **What an Agentic run does.** It rebuilds the keyword index and takes the cases in the same way. Each case is asked
-  once, in a chat session of its own, as its question; of a case with several turns that is the first message, and
-  nothing answers when the agent asks the user. The agent works as in a chat, with its limits on model and tool
-  calls, at the case's own moment (`asOf`), or at the run's start for a case without one. The sections its knowledge
-  tools returned, each once and in the order first returned, are scored at each k as a ranking is. The record ids
+- **What an agent run does.** It rebuilds the keyword index and takes the cases in the same way. Each case is asked
+  once, in a chat session of its own, as its question. In a case that holds facts back, each time an Agentic agent asks the user (`ask_user`), the simulated
+  user (`THINKXECAI_SIMULATED_USER`) answers: every fact not given yet whose category has a keyword in the question,
+  else its fallback reply, posted as the next user message, and the agent runs again. When the case's clarification
+  turns are spent and it asks again, the case ends `ASKED_USER` without an answer. A case that gives every fact is
+  asked once, and nothing answers it. The agent works as in a chat of its mode, with Agentic's limits on model and tool calls for each turn, and each turn loads the whole session, at the case's own
+  moment (`asOf`), or at the run's start for a case without one. A Naive or Hybrid agent's first reply is the case's
+  answer. The sections its knowledge tools, or a fixed pipeline's retrieval, returned, each once and in the order
+  first returned, are scored at each k as a ranking is. The record ids
   its data tools returned are compared with those the case expects. The run judges evidence, outcomes and cost, not
   the answers; a scoring judges those afterwards (see Answer scorings). The sessions are kept, read-only (see Chat
   sessions).
@@ -423,8 +429,9 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
 - **A run.** `id`, `kind`, `datasetId`, the dataset's `releaseId` and `manifestSha256` when it started (null for a
   dataset not imported), `strategies`, `strategySettings` (each strategy's settings when the run was accepted, by
   strategy name: `candidates` and `rerankCandidates` for `hybrid`, and for `agentic`, whose searches are Hybrid's;
-  none for `naive`; null for a run from before they were recorded), `agent` (Agentic runs only, else null: the agent
-  when the run was accepted, as `id`, `name`, `model`, `toolPacks`, `maxModelCalls`, `maxToolCalls`), `kValues` (ascending), `filters` (`questionTypes`, `splits`,
+  none for `naive`; null for a run from before they were recorded), `agent` (agent runs only, else null: the agent
+  when the run was accepted, as `id`, `name`, `ragMode` (`AGENTIC` for a run stored before ADR 100), `model`,
+  `toolPacks`, `maxModelCalls`, `maxToolCalls`; the two limits are null for a Naive or Hybrid agent), `kValues` (ascending), `filters` (`questionTypes`, `splits`,
   `difficulties`, each null when not given), `embeddingIdentity` (`provider`, `model`, `digest`,
   `dimensions`, `input`: the identity the run searched with), `knowledgeBases` (`kbId`, `kbName`, `chunks`
   when it started), `status`, `reason` (why it failed, else null), `casesTotal` (the cases chosen),
@@ -433,15 +440,16 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
 - **Failure.** When the keyword index cannot be rebuilt, the run ends `FAILED` before its first case, with a reason
   naming it. In a retrieval run, the first case whose retrieval fails, for example because the embedding service or
   the re-ranker does not answer or a knowledge base was embedded with another identity, ends the run `FAILED` with
-  `Case <external id>: <cause>`; no further case is retrieved. In an Agentic run, a case whose agent run ends with an
+  `Case <external id>: <cause>`; no further case is
+  retrieved. In an agent run, a case whose agent run ends with an
   error, such as a model service that does not answer, is stored as `FAILED` with its reason, and the run goes on to
   the next case. So is a case in which a tool broke (`TOOL_ERROR`, for example because the re-ranker did not answer)
   and did not work again: what it would have found is unknown. Any other error, such as a result that cannot be
   stored, ends the run `FAILED` as above.
 - **Stop.** `POST …/stop` stops a running run before its next case; it ends `STOPPED` and keeps the
-  results it finished. An Agentic run also stops its running case between two steps, and keeps nothing of that case.
+  results it finished. An agent run also stops its running case between two steps, and keeps nothing of that case.
   The answer is the run as it is at that moment. A run that is not running is returned unchanged.
-- **The agent stays as it was.** While an Agentic run runs, changing or deleting its agent, or changing or deleting a
+- **The agent stays as it was.** While an agent run runs, changing or deleting its agent, or changing or deleting a
   knowledge base the agent uses, is refused with `409`. Uploading or deleting documents and re-embedding are not, and
   change what later cases find, as in a retrieval run.
 - **One at a time.** A second run while one runs, or a run while a benchmark import or an answer scoring runs, is
@@ -458,7 +466,8 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   - `cases`, and `failed`, how many of them failed. A failed case is left out of every other figure.
   - `outcomes`: `{ outcome, cases }` for each way a case can end, 0 included: `ANSWERED`, `TERMINATED` (the agent
     ended the run itself), `ASKED_USER`, `MAX_STEPS`, and `MODEL_CALLS` (it used its model calls without finishing).
-  - The means `modelCalls`, `toolCalls`, `maxPromptTokens` (the largest prompt of one model call), `totalTokens`, and
+  - The means `turns` (played with the simulated user, 0 for a case that gives every fact), `modelCalls`, `toolCalls`,
+    `maxPromptTokens` (the largest prompt of one model call), `totalTokens`, and
     `toolResultChars`, to 4 decimals. The tokens are the provider's own, over the cases it reported any for; a mean
     is null when no case has a value. The call that reads the question's case conditions before the run (ADR 096) is
     in neither `modelCalls` nor the tokens.
@@ -478,12 +487,14 @@ goes on in the background, and `GET` reads it until `status` is `COMPLETED`, `FA
   (why it failed, else null), `modelCalls`, `toolCalls`, `maxPromptTokens` and `totalTokens` (null when the provider
   reported none), `toolResultChars`, `sections` and `records` (each `{ recall, precision }` over all of them, or null
   when not measured), `returnedRecords` (`{ id, expected }`, in the order first returned), `expectedRecords`, and
-  `sessionId`, the session to read its trace from (null once it is gone). A failed case is listed as not measured,
+  `sessionId`, the session to read its trace from (null once it is gone), and `turns`, how many replies the
+  simulated user gave (0 for a case asked once). The counts and what was returned are over all its turns, with the
+  largest prompt of one model call. A failed case is listed as not measured,
   with nothing ranked, and is never a miss.
 
 | `code` | When                                                                                         |
 |--------|----------------------------------------------------------------------------------------------|
-| `400`  | A field is missing or out of range, a strategy is not registered or repeated, a k value is repeated, the dataset has no knowledge bases, or no case matches the filters; `agentId` with `strategies` or `kValues`, or neither kind given in full; an agent that is not in `AGENTIC` mode, whose knowledge bases are not exactly the dataset's, or that has optional tools; per-case results without `strategy` or `k`, or with one the run did not use |
+| `400`  | A field is missing or out of range, a strategy is not registered or repeated, a k value is repeated, the dataset has no knowledge bases, or no case matches the filters; `agentId` with `strategies` or `kValues`, or neither kind given in full; an agent run that chooses a case holding facts back while `THINKXECAI_SIMULATED_USER` names no usable file; an agent whose knowledge bases are not exactly the dataset's, or that has optional tools; per-case results without `strategy` or `k`, or with one the run did not use |
 | `404`  | An unknown dataset, agent, or run                                                            |
 | `409`  | A run, a scoring or an import is running; the report or per-case results of a run that is running or failed |
 
@@ -501,17 +512,18 @@ GET    /eval/scorings/{scoringId}/waiting
 POST   /eval/scorings/{scoringId}/waiting/{itemId}
 ```
 
-A scoring scores the answers a completed Agentic run stored (ADR 099). It reads the run's sessions and never asks the
+A scoring scores the answers a completed agent run stored (ADR 099, 100), whatever its agent's mode. It reads the run's sessions and never asks the
 agent again, so a run can be scored several times. The run's own rows never change. The application calls no model to
 score: it checks each answer by rule, and lists each answer for a judge outside the application, who gives its
 verdicts through this API.
 
 - **Starting.** `POST /eval/runs/{runId}/scorings`, without a body, answers at once with the scoring, `RUNNING`; `GET
-  /eval/scorings/{scoringId}` reads it until it is `COMPLETED`, `FAILED` or `STOPPED`. Only a `COMPLETED` Agentic run
+  /eval/scorings/{scoringId}` reads it until it is `COMPLETED`, `FAILED` or `STOPPED`. Only a `COMPLETED` agent run
   can be scored. Scorings run one at a time, never with a run or an import (see Evaluation runs), and a scoring left
   `RUNNING` by a backend that stopped is marked `FAILED` by the next run or scoring.
 - **What is scored.** Every case of the run that did not fail, by external id. A case that ended `ANSWERED` or
-  `TERMINATED` has an answer: the run's last reply that is not a question to the user. One that ended otherwise
+  `TERMINATED` has an answer: the conversation's last reply that is not a question to the user, after every turn
+  with the simulated user. One that ended otherwise
   (`ASKED_USER`, `MAX_STEPS`, `MODEL_CALLS`) has none, is counted as without an answer, and is not judged. A case that
   cannot be scored ends the scoring `FAILED`, naming the case.
 - **Word overlap** checks each required statement: it is supported when, with whitespace removed, the answer holds the
@@ -521,7 +533,9 @@ verdicts through this API.
   `steps`: the case's expected steps completed: its searches, its lookups, and its conclusion, complete when every
   required statement is supported. `callsWasted`: knowledge and data tool calls that returned no section or record
   not already returned, failed and refused ones included. `onlySupportCases`: whether the answer rests only on
-  sections of the support cases' corpus, named by `THINKXECAI_SUPPORT_CORPUS`; null when that is not set.
+  sections of the support cases' corpus, named by `THINKXECAI_SUPPORT_CORPUS`; null when that is not set. The
+  trajectory is not measured for a Naive or Hybrid case, whose retrieval is fixed, so all four are null for it, and
+  it is in none of their means.
 - **Completed, then judged.** A scoring is `COMPLETED` once every case is scored by rule. Each answer then waits for
   the judge, and a required statement the judge decided against word overlap waits for a second judge.
 - **Stop and resume.** `POST …/stop` stops a running scoring before its next case; it ends `STOPPED` and keeps the
@@ -538,21 +552,23 @@ verdicts through this API.
   `relevancy`, `toolsUsed`, `steps` and `callsWasted`. A mean is null when no case has the value. `onlySupportCases`
   is the share of answers so flagged, null when not measured. A case passes when every required statement is
   supported and no forbidden one is made; one unsupported or made decides it, even while another statement waits.
-- **Per-case results.** `GET …/results` gives each case, by external id: `caseId`, `externalId`, `questionType`,
-  `answered`, `passes` (null without an answer, or while it waits), `waits` (whether anything of it waits), `judgedBy`
-  (the judge of its answer, null until judged), `statements` (the required, then the forbidden ones, each `{ kind,
-  position, holds, reason, decidedBy }`, `holds` null while it waits), and `faithfulness`, `relevancy`, `toolsUsed`,
+- **Per-case results.** `GET …/results` gives each case, by external id: `caseId`, `externalId`, `question`,
+  `questionType`, `answered`, `passes` (null without an answer, or while it waits), `waits` (whether anything of it
+  waits), `judgedBy` (the judge of its answer, null until judged), `statements` (the required, then the forbidden
+  ones, each `{ kind, position, text, holds, reason, decidedBy }`, `holds` null while it waits), `claims` (the
+  answer's claims as its judge gave them, each `{ text, relevant, supported }`; null until judged), and `faithfulness`, `relevancy`, `toolsUsed`,
   `steps` and `callsWasted`, each `{ counted, total, share }` or null (`faithfulness` and `relevancy` until judged or
   without claims, `steps` while the conclusion waits), and `onlySupportCases`. Both the report and the results are
   read from the verdicts given so far, and are refused with `409` until the scoring is `COMPLETED`.
 - **The waiting list.** `GET …/waiting` lists what waits: first each answer not yet judged, by case, then each
   disputed statement. Each item is `{ id, kind, question, answer, required, forbidden, toolResults, statement }`.
-  `kind` `ANSWER` (its `id` is the case's) lists the required and forbidden statements and the tool results of the
-  session, `statement` null. `kind` `REQUIRED` (its `id` is the statement's) gives only the `statement`, the others
+  `kind` `ANSWER` (its `id` is the case's) lists the required and forbidden statements and what the answer was given,
+  `statement` null: an Agentic case's tool results, of every turn, oldest first; a Naive or Hybrid case's retrieved
+  sections, each its title and then its text (what one of its fixed tools, such as the date, returned is not listed). `kind` `REQUIRED` (its `id` is the statement's) gives only the `statement`, the others
   null. No earlier verdict, and nothing of why an item waits, is listed.
 - **A judgement.** `POST …/waiting/{itemId}` with an answer's id takes `{ required, forbidden, claims, judge }`: one
   `{ holds, reason }` for each statement, in the listed order, and the answer's claims, each `{ text, relevant,
-  supported }`, an empty list when it makes none. Faithfulness is the share of claims supported by the tool results,
+  supported }`, an empty list when it makes none. Faithfulness is the share of claims supported by what was given,
   relevancy the share relevant to the question. With a disputed statement's id it takes `{ holds, reason, judge }`,
   from a judge other than the answer's (names compared ignoring case). `judge` names who decided and is stored with each verdict, which is final. It
   answers with the item's case as the results give it.
@@ -561,7 +577,7 @@ verdicts through this API.
 |--------|----------------------------------------------------------------------------------------------|
 | `400`  | `THINKXECAI_SUPPORT_CORPUS` names no corpus of the run's dataset; a judgement without `judge`, with a verdict missing, extra or without `reason`, without `claims` or with a claim without text, with a claim supported when the session returned nothing, or with `holds` or `reason` for an answer; a verdict on a disputed statement without `holds` or `reason`, with the answer's lists, or from the answer's own judge |
 | `404`  | An unknown run, scoring, or waiting item                                                     |
-| `409`  | The run is not a completed Agentic run; a run, a scoring or an import is running; a resume of a running or completed scoring; the report or results of a scoring not completed; a judgement of an answer already judged, or a verdict on a statement already settled |
+| `409`  | The run is not a completed agent run; a run, a scoring or an import is running; a resume of a running or completed scoring; the report or results of a scoring not completed; a judgement of an answer already judged, or a verdict on a statement already settled |
 
 ## Outside `/api`
 

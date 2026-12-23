@@ -66,7 +66,7 @@ class ChatModelConfigurationTest {
 
     @Test
     void eachChatModelUsesTheModelNamedInTheSpec() {
-        assertThat(deepSeekChatModel.getDefaultOptions().getModel()).isEqualTo("deepseek-chat");
+        assertThat(deepSeekChatModel.getDefaultOptions().getModel()).isEqualTo("deepseek-flash");
         assertThat(geminiChatModel.getDefaultOptions().getModel()).isEqualTo("gemini-3.8-flash");
         assertThat(qwenChatModel.getDefaultOptions().getModel()).isEqualTo("qwen3.8-flash");
     }

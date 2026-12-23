@@ -144,7 +144,7 @@ class AgentToolPacksTest extends ServiceTestSupport {
     private static CreateAgentRequest createRequest(String name) {
         CreateAgentRequest request = new CreateAgentRequest();
         request.setName(name);
-        request.setModel("deepseek-chat");
+        request.setModel("deepseek-flash");
         return request;
     }
 

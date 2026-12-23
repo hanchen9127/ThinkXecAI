@@ -190,6 +190,6 @@ public class EvalResultServiceImpl implements EvalResultService {
                 read(row.getSectionMetrics(), new TypeReference<>() { }),
                 read(row.getRecordMetrics(), new TypeReference<>() { }),
                 returned.stream().map(id -> new ReturnedRecordVO(id, expected.contains(id))).toList(), expected,
-                row.getSessionId() == null ? null : row.getSessionId().toString());
+                row.getSessionId() == null ? null : row.getSessionId().toString(), row.getTurns());
     }
 }

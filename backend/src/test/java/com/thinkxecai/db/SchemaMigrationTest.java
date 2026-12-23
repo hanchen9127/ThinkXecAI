@@ -181,7 +181,7 @@ class SchemaMigrationTest {
 
         flyway().migrate();
 
-        throwawayJdbc.update("INSERT INTO agent (name, model) VALUES ('after', 'deepseek-chat')");
+        throwawayJdbc.update("INSERT INTO agent (name, model) VALUES ('after', 'deepseek-flash')");
         assertThat(throwawayJdbc.queryForList("SELECT rag_mode FROM agent ORDER BY name DESC", String.class))
                 .containsExactly("NAIVE", "HYBRID");
     }
@@ -276,7 +276,7 @@ class SchemaMigrationTest {
                 INSERT INTO eval_run (dataset_id, strategies, k_values, filters, status, cases_total, finished_at)
                 VALUES (?, '["naive"]', '[3]', '{}', 'COMPLETED', 1, now()) RETURNING id""", UUID.class, dataset);
 
-        flyway().migrate();
+        Flyway.configure().configuration(flyway().getConfiguration()).target("19").load().migrate();
 
         assertThat(throwawayJdbc.queryForMap("SELECT kind, agent_id, agent FROM eval_run WHERE id = ?", earlier))
                 .containsEntry("kind", "RETRIEVAL").containsEntry("agent_id", null).containsEntry("agent", null);
@@ -336,7 +336,7 @@ class SchemaMigrationTest {
                 + "tool_result_chars, records_returned, records_relevant) VALUES (?, ?, 'ANSWERED', 1, 0, 0, '[]', '[]')",
                 run, evalCase);
 
-        flyway().migrate();
+        Flyway.configure().configuration(flyway().getConfiguration()).target("20").load().migrate();
 
         assertThat(throwawayJdbc.queryForObject("SELECT status FROM eval_run WHERE id = ?", String.class, run))
                 .isEqualTo("COMPLETED");
@@ -396,6 +396,70 @@ class SchemaMigrationTest {
         for (String table : List.of("eval_scoring", "eval_answer_score", "eval_verdict")) {
             assertThat(throwawayJdbc.queryForObject("SELECT count(*) FROM " + table, Long.class)).as(table).isZero();
         }
+    }
+
+    // Scenario: A run from Phase 18 (agent runs, ADR 100)
+    @Test
+    void storedAgenticRunsBecomeAgentRunsAndAnAnswerMayHaveNoTrajectory() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("20").load().migrate();
+        UUID agent = insertAgent();
+        UUID dataset = throwawayJdbc.queryForObject(
+                "INSERT INTO eval_dataset (name, source) VALUES ('kept', 'MANUAL') RETURNING id", UUID.class);
+        UUID retrieval = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_run (dataset_id, strategies, k_values, filters, status, cases_total, finished_at)
+                VALUES (?, '["naive"]', '[3]', '{}', 'COMPLETED', 1, now()) RETURNING id""", UUID.class, dataset);
+        UUID run = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status,
+                                      cases_total, finished_at)
+                VALUES (?, 'AGENTIC', ?, '{}', '["agentic"]', '[3]', '{}', 'COMPLETED', 1, now()) RETURNING id""",
+                UUID.class, dataset, agent);
+        UUID evalCase = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_case (dataset_id, external_id, question, question_type, difficulty, split,
+                                       alignment_status, source)
+                VALUES (?, 'Q-1', 'q', 'MULTI_HOP', 1, 'DEV', 'ALIGNED', 'MANUAL') RETURNING id""", UUID.class, dataset);
+        throwawayJdbc.update("INSERT INTO eval_result (run_id, case_id, strategy, retrieved, relevant) "
+                + "VALUES (?, ?, 'agentic', '[]', '[]')", run, evalCase);
+        throwawayJdbc.update("INSERT INTO eval_agent_case (run_id, case_id, outcome, model_calls, tool_calls, "
+                + "tool_result_chars, records_returned, records_relevant) VALUES (?, ?, 'ANSWERED', 1, 0, 0, '[]', '[]')",
+                run, evalCase);
+        UUID scoring = throwawayJdbc.queryForObject("INSERT INTO eval_scoring (run_id, status, cases_total, "
+                + "finished_at) VALUES (?, 'COMPLETED', 1, now()) RETURNING id", UUID.class, run);
+        throwawayJdbc.update("INSERT INTO eval_answer_score (scoring_id, case_id, answered, tools_used, steps, "
+                + "calls_wasted) VALUES (?, ?, true, '{}', '{}', '{}')", scoring, evalCase);
+        throwawayJdbc.update("INSERT INTO eval_verdict (scoring_id, case_id, kind, position) "
+                + "VALUES (?, ?, 'FORBIDDEN', 0)", scoring, evalCase);
+
+        flyway().migrate();
+
+        assertThat(throwawayJdbc.queryForObject("SELECT kind FROM eval_run WHERE id = ?", String.class, run))
+                .isEqualTo("AGENT");
+        assertThat(throwawayJdbc.queryForObject("SELECT kind FROM eval_run WHERE id = ?", String.class, retrieval))
+                .isEqualTo("RETRIEVAL");
+        assertThat(throwawayJdbc.queryForObject("SELECT turns FROM eval_agent_case WHERE run_id = ?", Integer.class,
+                run)).isZero();
+
+        String insertRun = "INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, "
+                + "filters, status, cases_total) VALUES (?, ?, ?, ?::jsonb, '[]', '[]', '{}', 'RUNNING', 1)";
+        Object[][] refusedRuns = {
+                {"AGENTIC", agent, "{}"},                                      // the old kind
+                {"AGENT", null, null}};                                        // an agent run without its agent
+        for (Object[] refused : refusedRuns) {
+            assertThatThrownBy(() -> throwawayJdbc.update(insertRun, dataset, refused[0], refused[1], refused[2]))
+                    .as(refused[0] + " " + refused[1]).isInstanceOf(DataIntegrityViolationException.class);
+        }
+        throwawayJdbc.update("DELETE FROM eval_agent_case WHERE run_id = ?", run);
+        assertThatThrownBy(() -> throwawayJdbc.update("INSERT INTO eval_agent_case (run_id, case_id, turns, outcome, "
+                + "model_calls, tool_calls, tool_result_chars, records_returned, records_relevant) "
+                + "VALUES (?, ?, -1, 'ANSWERED', 1, 0, 0, '[]', '[]')", run, evalCase))
+                .as("negative turns").isInstanceOf(DataIntegrityViolationException.class);
+
+        // A Naive or Hybrid answer has no trajectory, but never part of one.
+        throwawayJdbc.update("DELETE FROM eval_answer_score WHERE scoring_id = ?", scoring);
+        String insertScore = "INSERT INTO eval_answer_score (scoring_id, case_id, answered, tools_used, steps, "
+                + "calls_wasted) VALUES (?, ?, true, ?::jsonb, ?::jsonb, ?::jsonb)";
+        assertThatThrownBy(() -> throwawayJdbc.update(insertScore, scoring, evalCase, "{}", null, null))
+                .as("part of a trajectory").isInstanceOf(DataIntegrityViolationException.class);
+        throwawayJdbc.update(insertScore, scoring, evalCase, null, null, null);
     }
 
     // Scenario: Upgrading a database with chats (retrieval-log)
@@ -605,6 +669,33 @@ class SchemaMigrationTest {
         assertThat(throwawayJdbc.queryForObject("SELECT strategy_settings FROM eval_run", String.class)).isNull();
     }
 
+    // Scenario: An agent stored on the old DeepSeek name (ADR 100)
+    @Test
+    void agentsOnDeepSeekChatMoveToDeepSeekFlashAndNothingElseChanges() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("21").load().migrate();
+        String at = "TIMESTAMP '2026-11-01 10:00:00'";
+        UUID deepSeek = insertAgentWithOptions("{\"temperature\": 0.3}", at);
+        UUID qwen = throwawayJdbc.queryForObject("INSERT INTO agent (name, model, created_at, updated_at) "
+                + "VALUES ('other', 'qwen3.8-flash', " + at + ", " + at + ") RETURNING id", UUID.class);
+        UUID dataset = throwawayJdbc.queryForObject(
+                "INSERT INTO eval_dataset (name, source) VALUES ('kept', 'MANUAL') RETURNING id", UUID.class);
+        UUID run = throwawayJdbc.queryForObject("""
+                INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status,
+                                      cases_total, finished_at)
+                VALUES (?, 'AGENT', ?, '{"model": "deepseek-chat"}', '["agentic"]', '[3]', '{}', 'COMPLETED', 1,
+                        now()) RETURNING id""", UUID.class, dataset, deepSeek);
+
+        flyway().migrate();
+
+        String row = "SELECT model || ' ' || updated_at::text FROM agent WHERE id = ?";
+        assertThat(throwawayJdbc.queryForObject(row, String.class, deepSeek))
+                .isEqualTo("deepseek-flash 2026-11-01 10:00:00");
+        assertThat(throwawayJdbc.queryForObject(row, String.class, qwen))
+                .isEqualTo("qwen3.8-flash 2026-11-01 10:00:00");
+        assertThat(throwawayJdbc.queryForObject("SELECT agent->>'model' FROM eval_run WHERE id = ?", String.class,
+                run)).as("the run's snapshot keeps the name it was asked under").isEqualTo("deepseek-chat");
+    }
+
     // Scenarios: An agent at the old edges; An agent within range (ADR 076)
     @Test
     void storedChatOptionsMoveIntoTheNarrowerRangesAndNothingElseChanges() {
@@ -637,7 +728,7 @@ class SchemaMigrationTest {
             Map<String, Object> row = throwawayJdbc.queryForMap(
                     "SELECT name, model, updated_at::text AS updated FROM agent WHERE id = ?", agent);
             assertThat(row).containsEntry("name", "kept")
-                    .containsEntry("model", "deepseek-chat")
+                    .containsEntry("model", "deepseek-flash")
                     .containsEntry("updated", "2026-11-01 10:00:00");
         }
     }

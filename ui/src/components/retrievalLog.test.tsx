@@ -13,7 +13,7 @@ const agent = {
   id: 'a1',
   name: 'Store helper',
   description: null,
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   allowedTools: [],
   allowedToolPacks: [],
   allowedKbs: ['kb1', 'kb2'],

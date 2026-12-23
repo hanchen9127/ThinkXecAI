@@ -113,7 +113,7 @@ class EvalResultServiceTest extends ServiceTestSupport {
     @Test
     void anAgenticRunsCasesSayHowTheyWentAndAFailedOneIsListed() {
         UUID session = insertChatSession(insertAgent("Support"), "Q-1");
-        jdbcTemplate.update("UPDATE eval_run SET kind = 'AGENTIC', agent_id = gen_random_uuid(), agent = '{}' "
+        jdbcTemplate.update("UPDATE eval_run SET kind = 'AGENT', agent_id = gen_random_uuid(), agent = '{}' "
                 + "WHERE id = ?", run);
         jdbcTemplate.update("DELETE FROM eval_result WHERE run_id = ? AND case_id = "
                 + "(SELECT id FROM eval_case WHERE dataset_id = ? AND external_id = 'Q-2')", run, dataset);
@@ -129,7 +129,7 @@ class EvalResultServiceTest extends ServiceTestSupport {
         assertThat(cases.get(0).agentic()).isEqualTo(new AgenticCaseVO(AgentCaseOutcome.ANSWERED, null, 2, 3, 1900, 3400,
                 812, new SetScores(1.0, 0.25), new SetScores(0.5, 0.75),
                 List.of(new ReturnedRecordVO("r:2", true), new ReturnedRecordVO("r:9", false)), List.of("r:1", "r:2"),
-                session.toString()));
+                session.toString(), 0));
         CaseResultVO failed = cases.get(1);
         assertThat(failed.question()).isEqualTo("q Q-2");
         assertThat(failed.questionType()).isEqualTo(QuestionType.SIMPLE_RETRIEVAL);
@@ -140,11 +140,32 @@ class EvalResultServiceTest extends ServiceTestSupport {
         assertThat(failed.ranked()).isEmpty();
         assertThat(failed.relevant()).isEmpty();
         assertThat(failed.agentic()).isEqualTo(new AgenticCaseVO(AgentCaseOutcome.FAILED, "The model is down", 2, 3, null,
-                null, 812, null, null, List.of(new ReturnedRecordVO("r:7", false)), List.of(), session.toString()));
+                null, 812, null, null, List.of(new ReturnedRecordVO("r:7", false)), List.of(), session.toString(), 0));
         assertThat(cases.get(2).agentic().sessionId()).isNull();
         // A failed case was not measured, so it is no miss.
         assertThat(results.getCaseResults(run, "naive", 1, true).cases()).extracting(CaseResultVO::externalId)
                 .containsExactly("Q-1");
+    }
+
+    // A case lists the turns it took (ADR 100)
+    @Test
+    void anAgentRunsCaseListsItsTurns() {
+        jdbcTemplate.update("UPDATE eval_run SET kind = 'AGENT', agent_id = gen_random_uuid(), agent = '{}' WHERE id = ?",
+                run);
+        agentCase("Q-2", null, "ANSWERED", null, null, null, "[]", "[]", null, null);
+        agentCase("Q-3", null, "ANSWERED", null, null, null, "[]", "[]", null, null);
+        jdbcTemplate.update("""
+                INSERT INTO eval_agent_case (run_id, case_id, turns, outcome, model_calls, tool_calls,
+                                             tool_result_chars, records_returned, records_relevant)
+                SELECT ?, id, 2, 'ASKED_USER', 1, 1, 0, '[]', '[]'
+                FROM eval_case WHERE dataset_id = ? AND external_id = 'Q-1'""", run, dataset);
+
+        List<CaseResultVO> cases = results.getCaseResults(run, "naive", 3, false).cases();
+
+        assertThat(cases).extracting(CaseResultVO::externalId).containsExactly("Q-1", "Q-2", "Q-3");
+        assertThat(cases.get(0).agentic().outcome()).isEqualTo(AgentCaseOutcome.ASKED_USER);
+        assertThat(cases.get(0).agentic().turns()).isEqualTo(2);
+        assertThat(cases.get(1).agentic().turns()).isZero();
     }
 
     // Scenario: A section found only beyond k

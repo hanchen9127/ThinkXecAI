@@ -1,0 +1,9 @@
+{
+  "categories": {
+    "account": ["account", "acct"],
+    "station": ["station", "dock"],
+    "environment": ["environment", "sandbox"],
+    "time": ["when", "time"]
+  },
+  "fallback": "I have nothing more to add."
+}

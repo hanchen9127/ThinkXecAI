@@ -3,6 +3,7 @@ package com.thinkxecai.evaluation;
 import com.thinkxecai.agent.RunClockFactory;
 import com.thinkxecai.agent.tool.RunClock;
 import com.thinkxecai.common.FailureReason;
+import com.thinkxecai.evaluation.conversation.UserKeywords;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.mapper.EvalDatasetMapper;
 import com.thinkxecai.mapper.EvalResultMapper;
@@ -16,6 +17,7 @@ import com.thinkxecai.rag.retrieval.MetadataFilter;
 import com.thinkxecai.rag.retrieval.RetrievalRequest;
 import com.thinkxecai.rag.retrieval.RetrievalStrategyRegistry;
 import com.thinkxecai.rag.retrieval.RetrievedChunk;
+import jakarta.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -38,8 +40,8 @@ import java.util.function.BooleanSupplier;
  * is called and nothing is logged as a chat's retrieval: the strategies are called directly. The search runs no
  * transaction of the runner's, as the agent runtime's retrieval does. The first failing case fails the run.
  * <p>
- * In an Agentic run (ADR 097) the {@link AgenticCaseRunner} asks each case of the agent. A stop also ends the case that
- * is running, and a case whose agent run fails is stored as failed, and the run goes on.
+ * In an agent run (ADR 097, ADR 100) the {@link AgentCaseRunner} asks each case of the agent, once. A stop also ends
+ * the case that is running, and a case whose agent run fails is stored as failed, and the run goes on.
  */
 @Slf4j
 @Component
@@ -47,7 +49,7 @@ public class EvalRunner {
 
     private final RetrievalStrategyRegistry strategies;
     private final RankingScorer scorer;
-    private final AgenticCaseRunner agenticCases;
+    private final AgentCaseRunner agentCases;
     private final RunClockFactory runClocks;
     private final EmbeddingIdentitySource identitySource;
     private final EvalRunMapper runMapper;
@@ -61,22 +63,24 @@ public class EvalRunner {
      *
      * @param kbIds      every knowledge base of the dataset
      * @param cases      the chosen cases, by external id
-     * @param agentId    the agent of an Agentic run (ADR 097); null for a retrieval run
-     * @param strategies registered strategy names, in the request's order; the one Agentic name for an Agentic run
+     * @param agentId    the agent of an agent run (ADR 097); null for a retrieval run
+     * @param strategies registered strategy names, in the request's order; the agent's mode's name for an agent run
      * @param kValues    distinct, ascending
+     * @param userKeywords what the simulated user listens for (ADR 100 §4); null when no chosen case holds facts back
      */
     public record Plan(UUID runId, UUID datasetId, List<UUID> kbIds, List<EvalCaseEntity> cases,
-                       UUID agentId, List<String> strategies, List<Integer> kValues) {
+                       UUID agentId, List<String> strategies, List<Integer> kValues,
+                       @Nullable UserKeywords userKeywords) {
     }
 
     public EvalRunner(RetrievalStrategyRegistry strategies, RankingScorer scorer,
-                      AgenticCaseRunner agenticCases, RunClockFactory runClocks,
+                      AgentCaseRunner agentCases, RunClockFactory runClocks,
                       EmbeddingIdentitySource identitySource, EvalRunMapper runMapper, EvalResultMapper resultMapper,
                       EvalDatasetMapper datasetMapper, ChunkMapper chunkMapper,
                       PlatformTransactionManager transactionManager) {
         this.strategies = strategies;
         this.scorer = scorer;
-        this.agenticCases = agenticCases;
+        this.agentCases = agentCases;
         this.runClocks = runClocks;
         this.identitySource = identitySource;
         this.runMapper = runMapper;
@@ -118,7 +122,7 @@ public class EvalRunner {
             try {
                 if (plan.agentId() == null) {
                     retrieve(plan, evalCase, largestK);
-                } else if (!agenticCases.run(plan, evalCase, runStart, stopRequested)) {
+                } else if (!agentCases.run(plan, evalCase, runStart, stopRequested)) {
                     runMapper.stop(runId);
                     return;
                 }

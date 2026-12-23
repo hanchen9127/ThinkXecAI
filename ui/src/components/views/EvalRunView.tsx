@@ -2,8 +2,9 @@ import { Button } from 'antd'
 import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { type EvalRun, getEvalRun, getEvalRunReport, stopEvalRun } from '../../api/api'
-import { ApiError, path } from '../../api/http'
+import { path } from '../../api/http'
 import { useEvalDatasets } from '../../hooks/useEvalDatasets'
+import { useRagModes } from '../../hooks/useRagModes'
 import { laterState, usePolling } from '../../hooks/usePolling'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { COLUMN } from '../../layout/column'
@@ -11,9 +12,12 @@ import { cx } from '../../utils/cx'
 import { errorMessage } from '../../utils/text'
 import { formatApiTimestamp } from '../../utils/time'
 import AgenticReport from '../evaluation/AgenticReport'
+import CasesProgress from '../evaluation/CasesProgress'
 import CaseResults from '../evaluation/CaseResults'
 import { RUN_STATUSES, describeFilters, describeStrategies } from '../evaluation/evaluation'
 import RunReport from '../evaluation/RunReport'
+import PageState from '../evaluation/PageState'
+import RunScorings from '../evaluation/RunScorings'
 import LoadError from '../LoadError'
 
 /** `/evaluation/run/:runId`: what a run measured, its progress, and its results. */
@@ -23,23 +27,7 @@ export default function EvalRunView() {
   const { data, error, reload } = useRemoteData(load)
 
   if (!data) {
-    const notFound = error instanceof ApiError && error.code === 404
-    return (
-      <div className={cx(COLUMN, 'flex flex-col gap-3 py-9')}>
-        {notFound ? (
-          <>
-            <h1 className="m-0 text-xl font-semibold">Run not found</h1>
-            <Link to="/evaluation" className="text-ink underline">
-              Back to evaluation
-            </Link>
-          </>
-        ) : error !== undefined ? (
-          <LoadError what="the run" error={error} onRetry={reload} />
-        ) : (
-          <p className="m-0 text-muted">Loading the run…</p>
-        )}
-      </div>
-    )
+    return <PageState what="run" error={error} onRetry={reload} />
   }
   // A new page per run: its polling, choices, and opened cases belong to one.
   return <RunPage key={data.id} first={data} />
@@ -98,6 +86,7 @@ function RunPage({ first }: { first: EvalRun }) {
         </section>
       )}
       {(run.status === 'COMPLETED' || run.status === 'STOPPED') && <RunResults run={run} />}
+      {run.status === 'COMPLETED' && run.kind === 'AGENT' && <RunScorings runId={run.id} />}
     </div>
   )
 }
@@ -150,11 +139,11 @@ function RunHeader({
       </div>
       {running && (
         <div className="flex flex-col gap-1.5">
-          <progress
-            aria-label="Cases done"
-            value={run.casesDone}
-            max={Math.max(run.casesTotal, 1)}
-            className="run-progress h-1.5 w-full"
+          <CasesProgress
+            label="Cases done"
+            done={run.casesDone}
+            total={run.casesTotal}
+            className="w-full"
           />
           <span className="text-sm">{done}</span>
         </div>
@@ -195,17 +184,26 @@ function RunHeader({
   )
 }
 
-/** The agent as it was when the run started; it may have been changed or deleted since. */
+/** The agent as it was when the run started, its mode first; it may have been changed or deleted since. */
 function AgentFacts({ agent }: { agent: NonNullable<EvalRun['agent']> }) {
+  const mode = useRagModes().find(agent.ragMode)
   const facts: [string, string][] = [
+    ['Mode', mode?.label ?? agent.ragMode],
     ['Agent', agent.name],
     ['Model', agent.model],
     ['Tool packs', agent.toolPacks.join(', ') || 'None'],
-    ['Model calls a case', `at most ${agent.maxModelCalls}`],
-    ['Tool calls a case', `at most ${agent.maxToolCalls}`],
+    // Agentic's limits hold for each turn; a fixed pipeline (Naive, Hybrid) has none beyond the step limit.
+    [
+      'Model calls a turn',
+      agent.maxModelCalls === null ? 'No limit' : `at most ${agent.maxModelCalls}`,
+    ],
+    [
+      'Tool calls a turn',
+      agent.maxToolCalls === null ? 'No limit' : `at most ${agent.maxToolCalls}`,
+    ],
   ]
   return (
-    <dl className="m-0 grid grid-cols-5 gap-3 border-t border-line pt-3">
+    <dl className="m-0 grid grid-cols-6 gap-3 border-t border-line pt-3">
       {facts.map(([label, value]) => (
         <div key={label} className="flex flex-col-reverse justify-end">
           <dt className="text-xs text-muted">{label}</dt>
@@ -216,7 +214,7 @@ function AgentFacts({ agent }: { agent: NonNullable<EvalRun['agent']> }) {
   )
 }
 
-/** An Agentic run's own figures, the switch (element 11 A), the report by question type, and each case's results. */
+/** An agent run's own figures, the switch (element 11 A), the report by question type, and each case's results. */
 function RunResults({ run }: { run: EvalRun }) {
   const load = useCallback(() => getEvalRunReport(run.id), [run.id])
   const report = useRemoteData(load)
@@ -231,7 +229,7 @@ function RunResults({ run }: { run: EvalRun }) {
     <>
       {report.data?.agentic && <AgenticReport report={report.data.agentic} />}
       <div className="flex items-center gap-5 text-sm">
-        {/* An Agentic run has one strategy, the agent itself. */}
+        {/* An agent run has one strategy, its agent's mode. */}
         {run.kind === 'RETRIEVAL' && (
           <label className="flex items-center gap-2">
             <span className="text-muted">Strategy</span>
@@ -278,7 +276,7 @@ function RunResults({ run }: { run: EvalRun }) {
         ) : !byK ? (
           <p className="m-0 text-muted">Loading the report…</p>
         ) : (
-          <RunReport report={byK} agentic={run.kind === 'AGENTIC'} />
+          <RunReport report={byK} agentic={run.kind === 'AGENT'} />
         )}
       </section>
 

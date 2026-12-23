@@ -36,7 +36,7 @@ class ClientTextInLogsTest {
                 new BizException(400, "allowedTools: not an optional tool: x\n2026-10-17 ERROR forged line"));
 
         mockMvc.perform(post("/api/agents").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"a\", \"model\": \"deepseek-chat\"}"))
+                        .content("{\"name\": \"a\", \"model\": \"deepseek-flash\"}"))
                 .andExpect(jsonPath("$.code").value(400));
 
         assertThat(output.getOut()).contains("x\\n2026-10-17 ERROR forged line").doesNotContain("\n2026-10-17 ERROR forged");

@@ -11,7 +11,7 @@ const storeAnalyst = {
   id: 'a1',
   name: 'Store analyst',
   description: 'Answers questions about orders and stock.',
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   ragMode: 'NAIVE',
   allowedTools: ['dataBaseTool', 'emailTool'],
   allowedToolPacks: [],
@@ -188,7 +188,7 @@ describe('agent profile', () => {
     ).toBeInTheDocument()
     const setup = screen.getByRole('region', { name: 'Setup' })
     const row = (term: string) => within(setup).getByText(term).nextElementSibling
-    expect(row('Model')).toHaveTextContent('deepseek-chat')
+    expect(row('Model')).toHaveTextContent('deepseek-flash')
     // chosen tools first, then every agent's, all by label (ADR 065)
     expect(row('Tools')).toHaveTextContent('DatabaseEmailSample cityDateSample weather')
     expect(within(row('Tools') as HTMLElement).getByText('Database')).not.toHaveAttribute(

@@ -5,13 +5,14 @@ import type { EvalCaseResult, EvalRun, EvalRunReport } from '../api/api'
 import { completedRun, fixtureCases, fixtureDataset } from '../test/evaluation'
 import { type Route, fakeApi } from '../test/fakeApi'
 import { FakeEventSource } from '../test/fakeEventSource'
+import { RAG_MODES } from '../test/ragModes'
 import { renderApp } from '../test/renderApp'
 
 const agent = (id: string, name: string, ragMode: string, more: object = {}) => ({
   id,
   name,
   description: null,
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   ragMode,
   allowedTools: [],
   allowedToolPacks: [],
@@ -28,11 +29,12 @@ const plain = agent('a3', 'Plain agent', 'HYBRID')
 
 const agenticRun: EvalRun = {
   ...completedRun,
-  kind: 'AGENTIC',
+  kind: 'AGENT',
   agent: {
     id: 'a1',
     name: 'Support agent',
-    model: 'deepseek-chat',
+    ragMode: 'AGENTIC',
+    model: 'deepseek-flash',
     toolPacks: ['orders'],
     maxModelCalls: 12,
     maxToolCalls: 20,
@@ -75,6 +77,7 @@ const report: EvalRunReport = {
       cases: 3,
       failed: 1,
       outcomes: outcomes(1, 1),
+      turns: 1.5,
       modelCalls: 2.5,
       toolCalls: 3,
       maxPromptTokens: 1900,
@@ -90,6 +93,7 @@ const report: EvalRunReport = {
           cases: 2,
           failed: 0,
           outcomes: outcomes(1, 1),
+          turns: 1.5,
           modelCalls: 2.5,
           toolCalls: 3,
           maxPromptTokens: 1900,
@@ -105,6 +109,7 @@ const report: EvalRunReport = {
           cases: 1,
           failed: 1,
           outcomes: outcomes(0, 0),
+          turns: null,
           modelCalls: null,
           toolCalls: null,
           maxPromptTokens: null,
@@ -151,6 +156,7 @@ const answered: EvalCaseResult = {
     ],
     expectedRecords: ['order:1', 'order:3'],
     sessionId: 's7',
+    turns: 0,
   },
 }
 const failedCase: EvalCaseResult = {
@@ -174,6 +180,7 @@ const failedCase: EvalCaseResult = {
     returnedRecords: [],
     expectedRecords: [],
     sessionId: null,
+    turns: 0,
   },
 }
 
@@ -198,6 +205,7 @@ const evaluationSession = {
 function backend(routes: Record<string, Route> = {}) {
   return fakeApi({
     'GET /agents': [plain, support, second],
+    'GET /rag-modes': RAG_MODES,
     'GET /knowledge-bases': [
       {
         id: 'k1',
@@ -241,30 +249,42 @@ async function openAgenticForm() {
   renderApp('/evaluation/d1')
   await screen.findByRole('heading', { level: 1, name: 'fixture-2026.1' })
   await screen.findByRole('checkbox', { name: 'naive' })
-  await userEvent.click(within(form()).getByRole('radio', { name: 'Agentic' }))
+  await userEvent.click(within(form()).getByRole('radio', { name: 'Agent' }))
 }
 
-describe('starting an Agentic run', () => {
-  it('offers only agents in Agentic mode, with what the chosen one uses', async () => {
+describe('starting an agent run', () => {
+  // Scenario: A run is started from a dataset's page, with an agent of any mode
+  it('offers every agent grouped by mode, with what the chosen one uses', async () => {
     backend()
     await openAgenticForm()
 
     const select = await within(form()).findByRole('combobox', { name: 'Agent' })
+    await waitFor(() =>
+      expect(
+        within(select)
+          .getAllByRole('group')
+          .map((group) => group.getAttribute('label')),
+      ).toEqual(['Hybrid', 'Agentic']),
+    )
     expect(
       within(select)
         .getAllByRole('option')
         .map((option) => option.textContent),
-    ).toEqual(['Support agent', 'Second agent'])
+    ).toEqual(['Plain agent', 'Support agent', 'Second agent'])
     await waitFor(() =>
       expect(select).toHaveAccessibleDescription(
-        'deepseek-chat; tool packs: orders; knowledge bases: handbook',
+        'Hybrid mode; deepseek-flash; tool packs: none; knowledge bases: handbook',
       ),
     )
     expect(within(form()).queryByRole('checkbox', { name: 'naive' })).toBeNull()
 
+    await userEvent.selectOptions(select, 'Support agent')
+    expect(select).toHaveAccessibleDescription(
+      'Agentic mode; deepseek-flash; tool packs: orders; knowledge bases: handbook',
+    )
     await userEvent.selectOptions(select, 'Second agent')
     expect(select).toHaveAccessibleDescription(
-      'qwen3.8-flash; tool packs: none; knowledge bases: none',
+      'Agentic mode; qwen3.8-flash; tool packs: none; knowledge bases: none',
     )
   })
 
@@ -308,7 +328,7 @@ describe('starting an Agentic run', () => {
     expect(await within(form()).findByRole('alert')).toHaveTextContent(
       "Couldn't start the run. agentId: its knowledge bases are not the dataset's",
     )
-    expect(within(form()).getByRole('radio', { name: 'Agentic' })).toBeChecked()
+    expect(within(form()).getByRole('radio', { name: 'Agent' })).toBeChecked()
     expect(select).toHaveValue('a2')
   })
 
@@ -324,18 +344,18 @@ describe('starting an Agentic run', () => {
 
     const alert = await within(form()).findByRole('alert')
     expect(alert).toHaveTextContent("Couldn't load agents.")
-    expect(within(form()).queryByText(/No agent uses the Agentic mode/)).toBeNull()
+    expect(within(form()).queryByText(/There is no agent yet/)).toBeNull()
     fails = false
     await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
 
     expect(await within(form()).findByRole('combobox', { name: 'Agent' })).toHaveValue('a1')
   })
 
-  it('cannot start without an agent in Agentic mode, and says so', async () => {
-    backend({ 'GET /agents': [plain] })
+  it('cannot start without an agent, and says so', async () => {
+    backend({ 'GET /agents': [] })
     await openAgenticForm()
 
-    expect(await within(form()).findByText(/No agent uses the Agentic mode/)).toBeInTheDocument()
+    expect(await within(form()).findByText(/There is no agent yet/)).toBeInTheDocument()
     expect(within(form()).getByRole('link', { name: 'Go to agents' })).toHaveAttribute(
       'href',
       '/agent',
@@ -362,29 +382,51 @@ const bar = (label: string) =>
 
 describe("an Agentic run's page", () => {
   // Scenario: An Agentic run in the list
-  it("is listed by its agent's name", async () => {
+  it("is listed by its agent's name and mode", async () => {
     backend()
     renderApp('/evaluation/d1')
 
     const row = (
       await within(await screen.findByRole('region', { name: 'Runs' })).findAllByRole('row')
     )[1]
-    expect(within(row).getByRole('cell', { name: 'Support agent' })).toBeInTheDocument()
+    expect(
+      await within(row).findByRole('cell', { name: 'Support agent, Agentic' }),
+    ).toBeInTheDocument()
     expect(within(row).queryByText('agentic')).toBeNull()
   })
 
   // Scenario: An Agentic run names its agent
-  it('shows the agent, model, packs, and limits the run started with', async () => {
+  it('shows the mode, agent, model, packs, and limits the run started with', async () => {
     backend()
     await openRun()
 
     const fact = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling
+    await waitFor(() => expect(fact('Mode')).toHaveTextContent('Agentic'))
     expect(fact('Agent')).toHaveTextContent('Support agent')
-    expect(fact('Model')).toHaveTextContent('deepseek-chat')
+    expect(fact('Model')).toHaveTextContent('deepseek-flash')
     expect(fact('Tool packs')).toHaveTextContent('orders')
-    expect(fact('Model calls a case')).toHaveTextContent('at most 12')
-    expect(fact('Tool calls a case')).toHaveTextContent('at most 20')
+    expect(fact('Model calls a turn')).toHaveTextContent('at most 12')
+    expect(fact('Tool calls a turn')).toHaveTextContent('at most 20')
     expect(screen.getByText(/^Release/)).toHaveTextContent('at k 3, 5, 10; filters: none.')
+  })
+
+  // A fixed pipeline has no limits on calls (ADR 100)
+  it("says a Hybrid agent's run has no call limits", async () => {
+    const hybrid = {
+      ...agenticRun.agent!,
+      ragMode: 'HYBRID',
+      toolPacks: [],
+      maxModelCalls: null,
+      maxToolCalls: null,
+    }
+    backend({ 'GET /eval/runs/r1': { ...agenticRun, agent: hybrid } })
+    await openRun()
+
+    const fact = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling
+    await waitFor(() => expect(fact('Mode')).toHaveTextContent('Hybrid'))
+    expect(fact('Model calls a turn')).toHaveTextContent('No limit')
+    expect(fact('Tool calls a turn')).toHaveTextContent('No limit')
+    expect(fact('Tool packs')).toHaveTextContent('None')
   })
 
   // Scenario: A run with a failed case
@@ -397,8 +439,9 @@ describe("an Agentic run's page", () => {
     expect(cells('Multi-hop')).toEqual(['1', '1', '0', '0', '0', '0', '0'])
 
     await userEvent.click(figures().getByRole('button', { name: 'Cost' }))
-    expect(cells('All cases')).toEqual(['2.5', '3.0', '1,900', '13,419', '812'])
-    expect(cells('Multi-hop')).toEqual(['–', '–', '–', '–', '–'])
+    expect(figures().getAllByRole('columnheader')[1]).toHaveTextContent('Turns')
+    expect(cells('All cases')).toEqual(['1.5', '2.5', '3.0', '1,900', '13,419', '812'])
+    expect(cells('Multi-hop')).toEqual(['–', '–', '–', '–', '–', '–'])
     expect(figures().getByText(/^Means per case, without the failed case\./)).toBeInTheDocument()
 
     await userEvent.click(figures().getByRole('button', { name: 'Evidence' }))
@@ -500,6 +543,32 @@ describe("an Agentic run's cases", () => {
     expect(screen.getByText('9,412 characters of tool results')).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Top 3' })).toHaveTextContent('Tracking')
     expect(screen.getByRole('link', { name: 'Open its trace' })).toHaveAttribute('href', '/chat/s7')
+  })
+
+  // Scenario: An agent case links to its trace, after turns with the simulated user
+  it('says after how many turns with the simulated user a case ended', async () => {
+    const results = (turns: number) => ({
+      runId: 'r1',
+      strategy: 'agentic',
+      k: 3,
+      missesOnly: false,
+      cases: [{ ...answered, agentic: { ...answered.agentic!, turns } }],
+    })
+    const ended = () =>
+      within(screen.getByLabelText("The agent's run")).getAllByRole('definition')[0]
+    for (const [turns, text] of [
+      [2, 'Answered after 2 turns'],
+      [1, 'Answered after 1 turn'],
+      [0, 'Answered'],
+    ] as const) {
+      backend({
+        'GET /eval/runs/r1/results?strategy=agentic&k=3&missesOnly=false': results(turns),
+      })
+      const { unmount } = renderApp('/evaluation/run/r1')
+      await userEvent.click(await screen.findByRole('button', { name: 'Where is my order?' }))
+      expect(ended()).toHaveTextContent(new RegExp(`^${text}$`))
+      unmount()
+    }
   })
 
   it('says when a case ended without retrieving a section', async () => {

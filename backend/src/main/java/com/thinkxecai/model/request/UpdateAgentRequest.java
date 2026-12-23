@@ -24,7 +24,7 @@ public class UpdateAgentRequest {
     @Size(max = RequestLimits.TEXT)
     private String systemPrompt;
     @Pattern(regexp = ChatModelNames.PATTERN, message = ChatModelNames.PATTERN_MESSAGE)
-    @Schema(allowableValues = {ChatModelNames.DEEPSEEK_CHAT, ChatModelNames.GEMINI_FLASH, ChatModelNames.QWEN_FLASH})
+    @Schema(allowableValues = {ChatModelNames.DEEPSEEK_FLASH, ChatModelNames.GEMINI_FLASH, ChatModelNames.QWEN_FLASH})
     private String model;
     /** A registered RAG mode name, matched exactly (checked by the service); omitted keeps the stored mode (ADR 071). */
     @Size(max = RequestLimits.NAME)

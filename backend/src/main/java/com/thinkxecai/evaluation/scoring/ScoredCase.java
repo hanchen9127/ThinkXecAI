@@ -14,11 +14,14 @@ import java.util.Objects;
  * @param forbidden    by position: whether the answer makes each forbidden statement; null while one waits
  * @param faithfulness supported of all claims; null until judged, or without claims
  * @param relevancy    relevant of all claims; null until judged, or without claims
+ * @param tools        required tools used; null, with {@code steps} and {@code calls}, for a Naive or Hybrid case,
+ *                     whose trajectory is not measured
  * @param waits        whether it waits for its judge, or a statement of it for the second judge
  */
 public record ScoredCase(String externalId, String questionType, boolean answered, List<Boolean> required,
                          List<Boolean> forbidden, @Nullable Count faithfulness, @Nullable Count relevancy,
-                         Count tools, Trajectory.Steps steps, Count calls, @Nullable Boolean onlySupportCases,
+                         @Nullable Count tools, @Nullable Trajectory.Steps steps, @Nullable Count calls,
+                         @Nullable Boolean onlySupportCases,
                          boolean waits) {
 
     public ScoredCase {
@@ -60,10 +63,10 @@ public record ScoredCase(String externalId, String questionType, boolean answere
         return required.stream().anyMatch(Objects::isNull) ? null : true;
     }
 
-    /** The steps completed; null while the conclusion waits. */
+    /** The steps completed; null while the conclusion waits, and for a case without a trajectory. */
     @Nullable
     public Count stepsCount() {
-        return steps.count(concluded());
+        return steps == null ? null : steps.count(concluded());
     }
 
 }

@@ -12,7 +12,7 @@ const agent = {
   id: 'a1',
   name: 'Investigator',
   description: null,
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   ragMode: 'AGENTIC',
   allowedTools: [],
   allowedToolPacks: ['payment_platform'],

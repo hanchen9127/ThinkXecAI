@@ -1,5 +1,7 @@
 package com.thinkxecai.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.genai.Client;
 import com.google.genai.types.HttpOptions;
 import com.google.genai.types.HttpRetryOptions;
@@ -27,6 +29,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.util.StringUtils;
@@ -103,6 +106,21 @@ public class ChatModelConfig {
         return chatModel;
     }
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    /**
+     * DeepSeek's deepseek-flash thinks unless told not to, and Spring AI's DeepSeek options have no field for it, so
+     * every chat completion sent to DeepSeek gets {@code "thinking": {"type": "disabled"}} (ADR 100): the agent then
+     * answers as the old deepseek-chat name did, and no reasoning tokens are billed.
+     */
+    private static final ClientHttpRequestInterceptor WITHOUT_THINKING = (request, body, execution) -> {
+        if (body.length > 0 && JSON.readTree(body) instanceof ObjectNode completion) {
+            completion.putObject("thinking").put("type", "disabled");
+            body = JSON.writeValueAsBytes(completion);
+        }
+        return execution.execute(request, body);
+    };
+
     @Bean
     public DeepSeekChatModel deepSeekChatModel(
             DeepSeekConnectionProperties connectionProperties, DeepSeekChatProperties chatProperties,
@@ -120,7 +138,10 @@ public class ChatModelConfig {
                 .apiKey(firstSet(chatProperties.getApiKey(), connectionProperties.getApiKey()))
                 .completionsPath(chatProperties.getCompletionsPath())
                 .betaPrefixPath(chatProperties.getBetaPrefixPath())
-                .restClientBuilder(restClientBuilder.getIfAvailable(RestClient::builder).requestFactory(requestFactory))
+                // A copy, so the interceptor stays DeepSeek's even if the builder bean is ever made shared.
+                .restClientBuilder(restClientBuilder.getIfAvailable(RestClient::builder).clone()
+                        .requestFactory(requestFactory)
+                        .requestInterceptor(WITHOUT_THINKING))
                 .responseErrorHandler(responseErrorHandler)
                 .build();
         DeepSeekChatModel chatModel = DeepSeekChatModel.builder()
@@ -178,7 +199,7 @@ public class ChatModelConfig {
         return chatModel;
     }
 
-    @Bean(ChatModelNames.DEEPSEEK_CHAT)
+    @Bean(ChatModelNames.DEEPSEEK_FLASH)
     public ChatClient deepSeekChatClient(DeepSeekChatModel deepSeekChatModel) {
         return chatClient(deepSeekChatModel);
     }

@@ -32,6 +32,8 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
@@ -583,7 +585,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
         }
     }
 
-    // Scenarios: An Agentic run starts in the background; An Agentic run names its agent
+    // Scenarios: An Agentic run starts in the background; An Agentic run names its agent (ADR 097, ADR 100)
     @Test
     void anAgenticRunIsAcceptedAndKeepsItsAgentAsItWas() {
         UUID agent = agent("AGENTIC", kbB, kbA);
@@ -592,10 +594,10 @@ class EvalRunServiceTest extends ServiceTestSupport {
 
         EvalRunVO started = service.startRun(agenticRequest(agent));
 
-        EvalRunAgentVO asStarted = new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "deepseek-chat",
+        EvalRunAgentVO asStarted = new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "AGENTIC", "deepseek-flash",
                 List.of("payment_platform"), maxModelCalls, maxToolCalls);
         assertThat(started.getStatus()).isEqualTo(Status.RUNNING);
-        assertThat(started.getKind()).isEqualTo(EvalRunVO.Kind.AGENTIC);
+        assertThat(started.getKind()).isEqualTo(EvalRunVO.Kind.AGENT);
         assertThat(started.getStrategies()).containsExactly("agentic");
         assertThat(started.getKValues()).containsExactly(3, 5, 10);
         assertThat(started.getStrategySettings()).isEqualTo(Map.of("agentic",
@@ -614,14 +616,74 @@ class EvalRunServiceTest extends ServiceTestSupport {
         assertThat(service.getRun(UUID.fromString(started.getId())).getAgent()).isEqualTo(asStarted);
     }
 
-    // Scenarios: An agent in another mode is refused; An agent over other knowledge bases is refused
+    // Scenario: An agent run starts in the background (a Hybrid agent)
+    @Test
+    void aHybridAgentRunIsAccepted() {
+        UUID agent = agent("HYBRID", kbA, kbB);
+        gate = new CountDownLatch(1);
+        when(chatClientRegistry.get(anyString())).thenAnswer(invocation -> {
+            gate.await(30, TimeUnit.SECONDS);
+            throw new IllegalArgumentException("no such model");
+        });
+
+        EvalRunVO started = service.startRun(agenticRequest(agent));
+
+        assertThat(started.getStatus()).isEqualTo(Status.RUNNING);
+        assertThat(started.getKind()).isEqualTo(EvalRunVO.Kind.AGENT);
+        assertThat(started.getStrategies()).containsExactly("hybrid");
+        assertThat(started.getKValues()).containsExactly(3, 5, 10);
+        assertThat(started.getStrategySettings()).isEqualTo(Map.of("hybrid",
+                Map.of("candidates", candidates, "rerankCandidates", rerankCandidates)));
+        // A fixed pipeline is offered no data tool packs and has no limits on calls.
+        assertThat(started.getAgent()).isEqualTo(new EvalRunAgentVO(agent.toString(), PREFIX + "agent", "HYBRID",
+                "deepseek-flash", List.of(), null, null));
+        assertThat(started.getCasesTotal()).isEqualTo(4);
+        service.stopRun(UUID.fromString(started.getId()));
+        gate.countDown();
+        awaitFinished(started);
+    }
+
+    // Scenarios: The file is not set; Only cases that give every fact
+    @Test
+    void aRunOfACaseThatHoldsFactsBackNeedsTheSimulatedUsersFile() {
+        UUID agent = agent("AGENTIC", kbA, kbB);
+        jdbcTemplate.update("UPDATE eval_case SET conversation = '{\"max_clarification_turns\": 2}'::jsonb "
+                + "WHERE dataset_id = ? AND external_id = 'Q-4'", dataset);
+        Object target = AopTestUtils.getTargetObject(service);
+        Object file = ReflectionTestUtils.getField(target, "simulatedUserFile");
+        try {
+            ReflectionTestUtils.setField(target, "simulatedUserFile", "");
+            assertRefused(agenticRequest(agent), 400,
+                    "A chosen case holds facts back, and THINKXECAI_SIMULATED_USER names no file");
+            ReflectionTestUtils.setField(target, "simulatedUserFile", "src/test/resources/no-such-file.json");
+            assertRefused(agenticRequest(agent), 400, "A chosen case holds facts back, and the file "
+                    + "THINKXECAI_SIMULATED_USER names cannot be used: the file cannot be read.");
+            // A value that is no path is refused without being repeated: the setting is private.
+            ReflectionTestUtils.setField(target, "simulatedUserFile", "private-keywords\u0000.json");
+            assertThatThrownBy(() -> service.startRun(agenticRequest(agent)))
+                    .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400))
+                    .hasMessage("A chosen case holds facts back, and THINKXECAI_SIMULATED_USER is not a path.");
+            // A retrieval run never meets the simulated user.
+            awaitFinished(service.startRun(request(List.of(3))));
+
+            ReflectionTestUtils.setField(target, "simulatedUserFile", "");
+            when(chatClientRegistry.get(anyString())).thenThrow(new IllegalArgumentException("no such model"));
+            EvalRunVO started = service.startRun(agenticRequest(agent).toBuilder()
+                    .questionTypes(List.of(QuestionType.SIMPLE_RETRIEVAL)).build());
+            assertThat(started.getCasesTotal()).isEqualTo(1);
+            awaitFinished(started);
+        } finally {
+            ReflectionTestUtils.setField(target, "simulatedUserFile", file);
+        }
+    }
+
+    // Scenario: An agent over other knowledge bases is refused
     @Test
     void anAgentThatDoesNotFitTheDatasetIsRefused() {
         UUID other = insertKnowledgeBase(PREFIX + "other");
         UUID unknown = UUID.randomUUID();
 
         assertRefused(agenticRequest(unknown), 404, "Agent not found: " + unknown);
-        assertRefused(agenticRequest(agent("HYBRID", kbA, kbB)), 400, "agentId: the agent is in HYBRID mode");
         for (UUID[] kbs : new UUID[][] {{}, {kbA}, {kbA, kbB, other}, {kbA, other}}) {
             assertRefused(agenticRequest(agent("AGENTIC", kbs)), 400,
                     "agentId: the agent's knowledge bases must be exactly the dataset's");
@@ -696,7 +758,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
         UUID agent = agent("AGENTIC", kbA, kbB);
         jdbcTemplate.update("""
                 INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status, cases_total)
-                VALUES (?, 'AGENTIC', ?, '{}', '["agentic"]', '[3]', '{}', 'RUNNING', 1)""", dataset, agent);
+                VALUES (?, 'AGENT', ?, '{}', '["agentic"]', '[3]', '{}', 'RUNNING', 1)""", dataset, agent);
 
         agents.deleteAgent(agent);
 
@@ -720,7 +782,7 @@ class EvalRunServiceTest extends ServiceTestSupport {
     private UUID agent(String mode, UUID... kbs) {
         return jdbcTemplate.queryForObject("""
                 INSERT INTO agent (name, model, rag_mode, allowed_tool_packs, allowed_kbs)
-                VALUES ('evalrun-agent', 'deepseek-chat', ?, '["payment_platform"]', to_jsonb(?::text[]))
+                VALUES ('evalrun-agent', 'deepseek-flash', ?, '["payment_platform"]', to_jsonb(?::text[]))
                 RETURNING id""", UUID.class, mode,
                 "{" + String.join(",", Stream.of(kbs).map(UUID::toString).toList()) + "}");
     }

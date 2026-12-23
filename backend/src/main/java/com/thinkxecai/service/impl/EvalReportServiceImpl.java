@@ -82,7 +82,7 @@ public class EvalReportServiceImpl implements EvalReportService {
             }
             byStrategy.add(new StrategyReportVO(strategy, byK));
         }
-        boolean agentic = EvalRunVO.Kind.valueOf(run.getKind()) == EvalRunVO.Kind.AGENTIC;
+        boolean agentic = EvalRunVO.Kind.valueOf(run.getKind()) == EvalRunVO.Kind.AGENT;
         return new EvalRunReportVO(runId.toString(), status, byStrategy,
                 agentic ? AgenticReport.of(agentCaseMapper.listByRunId(runId)) : null);
     }

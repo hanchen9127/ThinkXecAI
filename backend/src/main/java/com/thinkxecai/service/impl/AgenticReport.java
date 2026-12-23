@@ -18,7 +18,7 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * The {@code agentic} part of an Agentic run's report (ADR 097), from its stored cases alone. A failed case is counted
+ * The {@code agentic} part of an agent run's report (ADR 097), from its stored cases alone. A failed case is counted
  * and left out of every mean: what it had used by then says nothing about a run that worked.
  */
 final class AgenticReport {
@@ -44,7 +44,8 @@ final class AgenticReport {
                         (int) ended.stream().filter(row -> outcome(row) == outcome).count()))
                 .toList();
         return new AgenticFiguresVO(cases.size(), cases.size() - ended.size(), outcomes,
-                mean(ended, EvalAgentCaseEntity::getModelCalls), mean(ended, EvalAgentCaseEntity::getToolCalls),
+                mean(ended, EvalAgentCaseEntity::getTurns), mean(ended, EvalAgentCaseEntity::getModelCalls),
+                mean(ended, EvalAgentCaseEntity::getToolCalls),
                 mean(ended, EvalAgentCaseEntity::getMaxPromptTokens), mean(ended, EvalAgentCaseEntity::getTotalTokens),
                 mean(ended, EvalAgentCaseEntity::getToolResultChars),
                 scores(ended, EvalAgentCaseEntity::getSectionMetrics),

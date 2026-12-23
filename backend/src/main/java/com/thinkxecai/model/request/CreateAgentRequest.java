@@ -26,7 +26,7 @@ public class CreateAgentRequest {
     private String systemPrompt;
     @NotNull
     @Pattern(regexp = ChatModelNames.PATTERN, message = ChatModelNames.PATTERN_MESSAGE)
-    @Schema(allowableValues = {ChatModelNames.DEEPSEEK_CHAT, ChatModelNames.GEMINI_FLASH, ChatModelNames.QWEN_FLASH})
+    @Schema(allowableValues = {ChatModelNames.DEEPSEEK_FLASH, ChatModelNames.GEMINI_FLASH, ChatModelNames.QWEN_FLASH})
     private String model;
     /** A registered RAG mode name, matched exactly (checked by the service); omitted takes the column default (ADR 071). */
     @Size(max = RequestLimits.NAME)

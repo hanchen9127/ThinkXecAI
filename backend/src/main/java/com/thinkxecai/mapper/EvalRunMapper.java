@@ -13,7 +13,7 @@ import java.util.UUID;
 public interface EvalRunMapper {
 
     /**
-     * Inserts a RUNNING run with its dataset, release, kind, agent (AGENTIC only), strategies and their settings, k
+     * Inserts a RUNNING run with its dataset, release, kind, agent (AGENT only), strategies and their settings, k
      * values, filters and case count; fills in the generated id and startedAt. JSON fields are raw JSON text.
      */
     int insertRunning(EvalRunEntity entity);

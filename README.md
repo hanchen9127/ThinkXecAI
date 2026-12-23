@@ -42,14 +42,15 @@ progress ([status](#project-status)).
   its documents become knowledge bases and its questions evaluation cases, each pointing at the chunks
   that answer it, and its business and runtime records fill typed tables that the data tools read (ADR 092, 094). A retrieval-only run scores each strategy's ranking against those chunks (recall,
   precision, MRR, and nDCG at several k), overall and by question type, in a report computed only from its stored results.
-  An Agentic run asks each case of an agent instead, and reports how the cases ended, their model and tool calls and
-  tokens, and the sections and records the agent's tools found (ADR 097).
+  An agent run asks each case of a Naive, Hybrid or Agentic agent instead, playing a case that holds facts back with a
+  simulated user, and reports how the cases ended, their turns, model and tool calls and tokens, and the sections and
+  records the agent found (ADR 097, 100).
   The Evaluation section of the UI imports a release and shows its alignment report, lists each dataset's
   cases with their evidence, starts and stops runs, and shows a run's report with each case's ranking and
-  only the misses on request (ADR 080), and for an Agentic run the read-only trace of each case. A scoring checks an
-  Agentic run's stored answers and the agent's tool use by rule, and lists each answer for a judge outside the
-  application, with a second judge for what the first decided against word overlap (ADR 099); it is read through the
-  API for now.
+  only the misses on request (ADR 080), and for an agent run the read-only trace of each case. A scoring checks an
+  agent run's stored answers, and an Agentic agent's tool use, by rule, and lists each answer for a judge outside the
+  application, with a second judge for what the first decided against word overlap (ADR 099); a run's page starts its
+  scorings, and a scoring's page shows its report and each case's verdicts and claims.
 - **Observability.** Every retrieval is stored with the sections the model saw and how each was ranked,
   and every model reply stores the prompt, completion, and total tokens its provider reported. The chat shows
   how each section reached its place (its rank in each search, its fused and re-rank scores) and its
@@ -76,7 +77,7 @@ document formats other than Markdown, and a phone layout.
 | Layer     | Technology                                                                 |
 |-----------|-----------------------------------------------------------------------------|
 | Backend   | Java 21, Spring Boot 3.5.16, Spring AI 1.1.8, MyBatis, PostgreSQL JDBC      |
-| AI models | Spring AI `ChatClient` over DeepSeek (`deepseek-chat`), Qwen (`qwen3.8-flash`, through its OpenAI-compatible API), and Google Gemini (`gemini-3.8-flash`) |
+| AI models | Spring AI `ChatClient` over DeepSeek (`deepseek-flash`), Qwen (`qwen3.8-flash`, through its OpenAI-compatible API), and Google Gemini (`gemini-3.8-flash`) |
 | Database  | PostgreSQL 18 on ParadeDB (`paradedb/paradedb:0.27.2-pg18`) with the `vector` and `pg_search` (BM25) extensions; schema migrations with Flyway |
 | Embeddings| Local Ollama, model `bge-m3`, 1024-dim vectors                              |
 | Re-ranker | `bge-reranker-v2-m3` on Text Embeddings Inference 1.9.4, on an NVIDIA GPU (for Hybrid) |

@@ -18,7 +18,8 @@ export function sectionOf(pathname: string): Section | null {
   if (path === '/agent' || /^\/agent\/[^/]+$/.test(path)) return 'agents'
   if (path === '/' || path === '/chat' || /^\/chat\/[^/]+$/.test(path)) return 'chats'
   if (path === '/knowledge-base' || /^\/knowledge-base\/[^/]+$/.test(path)) return 'knowledgeBases'
-  if (path === '/evaluation' || /^\/evaluation\/(run\/)?[^/]+$/.test(path)) return 'evaluation'
+  if (path === '/evaluation' || /^\/evaluation\/(run\/|scoring\/)?[^/]+$/.test(path))
+    return 'evaluation'
   return null
 }
 

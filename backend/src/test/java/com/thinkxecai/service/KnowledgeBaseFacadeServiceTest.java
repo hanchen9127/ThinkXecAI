@@ -99,7 +99,7 @@ class KnowledgeBaseFacadeServiceTest extends ServiceTestSupport {
 
     private UUID insertAgentWithAllowedKbs(String allowedKbs) {
         return jdbcTemplate.queryForObject(
-                "INSERT INTO agent (name, model, allowed_kbs) VALUES ('agent', 'deepseek-chat', ?::jsonb) RETURNING id",
+                "INSERT INTO agent (name, model, allowed_kbs) VALUES ('agent', 'deepseek-flash', ?::jsonb) RETURNING id",
                 UUID.class, allowedKbs);
     }
 

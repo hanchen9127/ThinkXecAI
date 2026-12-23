@@ -39,7 +39,7 @@ class ConverterTimestampTest {
 
         CreateAgentRequest create = new CreateAgentRequest();
         create.setName("agent");
-        create.setModel("deepseek-chat");
+        create.setModel("deepseek-flash");
         AgentDTO created = converter.fromCreateRequest(create);
         assertThat(created.getCreatedAt()).isNull();
         assertThat(created.getUpdatedAt()).isNull();

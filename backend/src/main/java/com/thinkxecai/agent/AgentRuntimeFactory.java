@@ -133,11 +133,20 @@ public class AgentRuntimeFactory {
      * @throws AgentRunFailure if the agent no longer exists or its model is not registered
      */
     public AgentRuntime create(UUID agentId, UUID sessionId, UUID triggerId) {
-        return create(agentId, sessionId, triggerId, runClocks.startRun());
+        return create(agentId, sessionId, triggerId, runClocks.startRun(), false);
     }
 
-    /** As {@link #create(UUID, UUID, UUID)}, at the time of {@code runClock}: an evaluation case's moment (ADR 097). */
+    /**
+     * As {@link #create(UUID, UUID, UUID)}, at the time of {@code runClock}: an evaluation case's moment (ADR 097).
+     * The run loads the whole session, whatever the agent's message length: a case played with the simulated user
+     * keeps its question and every earlier turn's evidence (ADR 100).
+     */
     public AgentRuntime create(UUID agentId, UUID sessionId, UUID triggerId, RunClock runClock) {
+        return create(agentId, sessionId, triggerId, runClock, true);
+    }
+
+    private AgentRuntime create(UUID agentId, UUID sessionId, UUID triggerId, RunClock runClock,
+                                boolean wholeSession) {
         AgentEntity entity = agentMapper.selectById(agentId);
         if (entity == null) {
             throw new AgentRunFailure(AgentNotices.AGENT_GONE, "Agent not found: " + agentId, null);
@@ -193,7 +202,9 @@ public class AgentRuntimeFactory {
         AskUserTool askUser = callbacks.stream().filter(AskUserTool.class::isInstance).map(AskUserTool.class::cast)
                 .findFirst().orElse(null);
         ChatMemory memory = AgentMemoryWindow.create(sessionId.toString(), systemMessage,
-                MemoryMessages.toSpringAi(MemorySanitizer.sanitize(storedTurn(sessionId, triggerId, messageLength))),
+                MemoryMessages.toSpringAi(MemorySanitizer.sanitize(wholeSession
+                        ? wholeSession(sessionId, triggerId)
+                        : storedTurn(sessionId, triggerId, messageLength))),
                 messageLength);
 
         return new AgentRuntime(agentId, sessionId, chatClient, memory, options, answerOnlyOptions, toolCallingManager, outcomes,
@@ -245,6 +256,19 @@ public class AgentRuntimeFactory {
                 .temperature(temperature)
                 .topP(topP)
                 .build();
+    }
+
+    /**
+     * Every row of the session, ending with the message the run answers when it is still stored. Today that message is
+     * the session's last row, posted just before the turn runs; the lookup keeps it last should a row ever follow it.
+     */
+    private List<ChatMessageDTO> wholeSession(UUID sessionId, UUID triggerId) {
+        List<ChatMessageDTO> session = toDTOs(chatMessageMapper.listBySessionId(sessionId));
+        ChatMessageDTO trigger = session.stream()
+                .filter(message -> message.getId().equals(triggerId) && message.getRole() == ChatMessageRole.USER)
+                .findFirst()
+                .orElse(null);
+        return RunTurn.endWith(session, trigger);
     }
 
     /**

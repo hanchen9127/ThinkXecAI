@@ -147,22 +147,30 @@ class EvalReportServiceTest extends ServiceTestSupport {
         agentCase(run, first, "ANSWERED", 2, 3, 1000, 1500, 400, "0.5, 1.0", "1.0, 0.25");
         // The same case in another run is not this run's.
         agentCase(agenticRun(), first, "MAX_STEPS", 20, 20, 5000, 9000, 7000, "1.0, 1.0", "1.0, 1.0");
-        agentCase(run, insertCase("Q-2", QuestionType.MULTI_HOP), "ASKED_USER", 1, 1, null, null, 101, null, "0.0, 0.0");
+        UUID second = insertCase("Q-2", QuestionType.MULTI_HOP);
+        agentCase(run, second, "ASKED_USER", 1, 1, null, null, 101, null, "0.0, 0.0");
         agentCase(run, insertCase("Q-3", QuestionType.SIMPLE_RETRIEVAL), "ANSWERED", 2, 0, 2001, 2500, 0,
                 "0.16666, 0.33333", "0.0, 0.0");
-        agentCase(run, insertCase("Q-4", QuestionType.TEMPORAL_VERSIONED), "FAILED", 9, 9, 9000, 9000, 9000, null, null);
+        UUID fourth = insertCase("Q-4", QuestionType.TEMPORAL_VERSIONED);
+        agentCase(run, fourth, "FAILED", 9, 9, 9000, 9000, 9000, null, null);
+        // Turns with the simulated user: Q-1 played 1, Q-2 2, Q-3 none; the failed Q-4's 5 is in no mean.
+        for (Object[] turns : List.of(new Object[] {1, first}, new Object[] {2, second}, new Object[] {5, fourth})) {
+            jdbcTemplate.update("UPDATE eval_agent_case SET turns = ? WHERE run_id = ? AND case_id = ?", turns[0], run,
+                    turns[1]);
+        }
 
         AgenticReportVO agentic = service.getReport(run).agentic();
 
-        assertThat(agentic.overall()).isEqualTo(new AgenticFiguresVO(4, 1, outcomes(2, 1), 1.6667, 1.3333, 1500.5,
+        assertThat(agentic.overall()).isEqualTo(new AgenticFiguresVO(4, 1, outcomes(2, 1), 1.0, 1.6667, 1.3333, 1500.5,
                 2000.0, 167.0, new SetMeansVO(2, 0.3333, 0.6667), new SetMeansVO(3, 0.3333, 0.0833)));
         assertThat(agentic.byQuestionType()).containsExactly(
-                new AgenticQuestionTypeVO(QuestionType.SIMPLE_RETRIEVAL, new AgenticFiguresVO(1, 0, outcomes(1, 0), 2.0,
-                        0.0, 2001.0, 2500.0, 0.0, new SetMeansVO(1, 0.1667, 0.3333), new SetMeansVO(1, 0.0, 0.0))),
-                new AgenticQuestionTypeVO(QuestionType.MULTI_HOP, new AgenticFiguresVO(2, 0, outcomes(1, 1), 1.5, 2.0,
+                new AgenticQuestionTypeVO(QuestionType.SIMPLE_RETRIEVAL, new AgenticFiguresVO(1, 0, outcomes(1, 0), 0.0,
+                        2.0, 0.0, 2001.0, 2500.0, 0.0, new SetMeansVO(1, 0.1667, 0.3333), new SetMeansVO(1, 0.0, 0.0))),
+                new AgenticQuestionTypeVO(QuestionType.MULTI_HOP, new AgenticFiguresVO(2, 0, outcomes(1, 1), 1.5, 1.5,
+                        2.0,
                         1000.0, 1500.0, 250.5, new SetMeansVO(1, 0.5, 1.0), new SetMeansVO(2, 0.5, 0.125))),
                 new AgenticQuestionTypeVO(QuestionType.TEMPORAL_VERSIONED, new AgenticFiguresVO(1, 1, outcomes(0, 0),
-                        null, null, null, null, null, new SetMeansVO(0, null, null), new SetMeansVO(0, null, null))));
+                        null, null, null, null, null, null, new SetMeansVO(0, null, null), new SetMeansVO(0, null, null))));
     }
 
     @Test
@@ -232,7 +240,7 @@ class EvalReportServiceTest extends ServiceTestSupport {
         return jdbcTemplate.queryForObject("""
                 INSERT INTO eval_run (dataset_id, kind, agent_id, agent, strategies, k_values, filters, status, cases_total,
                                       finished_at)
-                VALUES (?, 'AGENTIC', gen_random_uuid(), '{}', '["agentic"]', '[3]', '{}', 'COMPLETED', 4, now())
+                VALUES (?, 'AGENT', gen_random_uuid(), '{}', '["agentic"]', '[3]', '{}', 'COMPLETED', 4, now())
                 RETURNING id""", UUID.class, dataset);
     }
 

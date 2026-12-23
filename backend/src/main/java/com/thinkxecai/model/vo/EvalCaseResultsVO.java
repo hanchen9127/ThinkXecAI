@@ -40,12 +40,13 @@ public record EvalCaseResultsVO(String runId, String strategy, int k, boolean mi
      * @param returnedRecords the records its data tools returned, in the order first returned
      * @param expectedRecords the ids of the records the case expects
      * @param sessionId       the session it was asked in, which shows its trace; null when that is gone
+     * @param turns           how many replies the simulated user gave (ADR 100); 0 for a case asked once
      */
     public record AgenticCaseVO(AgentCaseOutcome outcome, @Nullable String reason, int modelCalls, int toolCalls,
                                 @Nullable Integer maxPromptTokens, @Nullable Integer totalTokens, int toolResultChars,
                                 @Nullable SetScores sections, @Nullable SetScores records,
                                 List<ReturnedRecordVO> returnedRecords, List<String> expectedRecords,
-                                @Nullable String sessionId) {
+                                @Nullable String sessionId, int turns) {
     }
 
     /** A record a data tool returned, and whether the case expects it. */
