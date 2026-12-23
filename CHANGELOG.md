@@ -313,7 +313,8 @@ decisions are ADR 068–100 in
   waits for a second judge, who sees neither verdict and whose verdict is final. A conversation's last reply is its
   answer, judged against the tool results of every turn; a Naive or Hybrid answer is judged against its retrieved
   sections and has no tool-use figures. A scoring's results give each statement's text, the judge's claims and the
-  case's question.
+  case's question. Its report also gives the figures by difficulty, and how often word overlap matched the final
+  verdict on the required statements (ADR 101).
 - A completed agent run's page lists its scorings, latest first, with their progress and pass rate, and starts one.
   A scoring's page says what still waits for a judge, then shows its figures by question type in three views
   (Answers, Quality, Tool use) and its cases; an opened case shows its scores, each statement with its verdict,
@@ -427,7 +428,7 @@ decisions are ADR 068–100 in
 
 ### Quality
 
-- 1729 backend tests and 540 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1731 backend tests and 540 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

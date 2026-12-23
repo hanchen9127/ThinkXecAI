@@ -544,13 +544,16 @@ verdicts through this API.
 - **A scoring.** `id`, `runId`, `supportCorpusSet` (whether `onlySupportCases` was measured), `status`, `reason` (why
   it failed, else null), `casesTotal` (the run's cases that did not fail), `casesDone`, `startedAt` and `finishedAt`
   (null while it runs). `GET /eval/runs/{runId}/scorings` lists a run's scorings, the latest started first.
-- **The report.** `GET …/report` gives `{ scoringId, overall, byQuestionType }`, with `{ questionType, figures }` for
-  each type with cases. `overall` and each `figures` have `cases`, `answered`, `noAnswer`, `judged` (answered cases
+- **The report.** `GET …/report` gives `{ scoringId, overall, byQuestionType, byDifficulty }`, with
+  `{ questionType, figures }` for each type with cases and `{ difficulty, figures }` for each difficulty with cases,
+  from 1 to 5. `overall` and each `figures` have `cases`, `answered`, `noAnswer`, `judged` (answered cases
   whose pass is decided), `passed`, `waiting` (answered cases whose pass waits; a case that already fails is judged,
   even while a disputed statement of it is still listed as waiting), `passRate` (passed of judged),
   `passRateAllCases` (passed of all cases), and the means of each case's share, to 4 decimals: `faithfulness`,
   `relevancy`, `toolsUsed`, `steps` and `callsWasted`. A mean is null when no case has the value. `onlySupportCases`
-  is the share of answers so flagged, null when not measured. A case passes when every required statement is
+  is the share of answers so flagged, null when not measured. `overlapAgreement` is, over the settled required
+  statements of answered cases, the share where word overlap matched the final verdict (the judge's, or the second
+  judge's when disputed), pooled over the statements; null when there is none. A case passes when every required statement is
   supported and no forbidden one is made; one unsupported or made decides it, even while another statement waits.
 - **Per-case results.** `GET …/results` gives each case, by external id: `caseId`, `externalId`, `question`,
   `questionType`, `answered`, `passes` (null without an answer, or while it waits), `waits` (whether anything of it

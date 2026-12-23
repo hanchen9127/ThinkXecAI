@@ -1108,6 +1108,11 @@ export interface components {
             kbId: string;
             kbName: string;
         };
+        DifficultyFiguresVO: {
+            /** Format: int32 */
+            difficulty: number;
+            figures: components["schemas"]["FiguresVO"];
+        };
         DocumentMetadataVO: {
             apiVersions: string[];
             docType: string | null;
@@ -1275,6 +1280,7 @@ export interface components {
             waits: boolean;
         };
         EvalScoringReportVO: {
+            byDifficulty: components["schemas"]["DifficultyFiguresVO"][];
             byQuestionType: components["schemas"]["QuestionTypeFiguresVO"][];
             overall: components["schemas"]["FiguresVO"];
             scoringId: string;
@@ -1327,6 +1333,8 @@ export interface components {
             noAnswer: number;
             /** Format: double */
             onlySupportCases: number | null;
+            /** Format: double */
+            overlapAgreement: number | null;
             /** Format: double */
             passRate: number | null;
             /** Format: double */

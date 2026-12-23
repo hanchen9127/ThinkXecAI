@@ -15,6 +15,7 @@ public class EvalScoredCaseEntity extends EvalAnswerScoreEntity {
 
     private String externalId;
     private String questionType;
+    private Integer difficulty;
     private String question;
     private String requiredAssertions;
     private String negativeAssertions;

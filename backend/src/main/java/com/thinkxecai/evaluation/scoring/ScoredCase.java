@@ -17,12 +17,15 @@ import java.util.Objects;
  * @param tools        required tools used; null, with {@code steps} and {@code calls}, for a Naive or Hybrid case,
  *                     whose trajectory is not measured
  * @param waits        whether it waits for its judge, or a statement of it for the second judge
+ * @param difficulty   the case's difficulty, 1 to 5
+ * @param overlap      of its settled required statements that word overlap checked, those it got right; null when
+ *                     there is none
  */
 public record ScoredCase(String externalId, String questionType, boolean answered, List<Boolean> required,
                          List<Boolean> forbidden, @Nullable Count faithfulness, @Nullable Count relevancy,
                          @Nullable Count tools, @Nullable Trajectory.Steps steps, @Nullable Count calls,
                          @Nullable Boolean onlySupportCases,
-                         boolean waits) {
+                         boolean waits, int difficulty, @Nullable Count overlap) {
 
     public ScoredCase {
         // Stream.toList keeps the nulls of what waits; List.copyOf would refuse them.

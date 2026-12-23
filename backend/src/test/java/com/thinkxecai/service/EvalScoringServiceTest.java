@@ -13,6 +13,7 @@ import com.thinkxecai.model.vo.EvalScoredCaseVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.ClaimVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.ShareVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.StatementVO;
+import com.thinkxecai.model.vo.EvalScoringReportVO.DifficultyFiguresVO;
 import com.thinkxecai.model.vo.EvalScoringReportVO.FiguresVO;
 import com.thinkxecai.model.vo.EvalScoringVO;
 import com.thinkxecai.model.vo.EvalScoringVO.Status;
@@ -211,6 +212,10 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(overall.passed()).isZero();
         assertThat(overall.waiting()).isEqualTo(3);
         assertThat(overall.judged()).isZero();
+        // Scenario: Nothing judged
+        assertThat(overall.overlapAgreement()).as("no statement is settled yet").isNull();
+        assertThat(service.getReport(scoring).byDifficulty()).as("every case is of difficulty 1")
+                .extracting(DifficultyFiguresVO::difficulty, row -> row.figures().cases()).containsExactly(tuple(1, 4));
     }
 
     // Scenarios: A case fails on one missing statement; A forbidden statement fails the case; Scores by hand;
@@ -287,7 +292,8 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(service.listWaiting(scoring)).isEmpty();
 
         FiguresVO overall = service.getReport(scoring).overall();
-        assertThat(overall).isEqualTo(new FiguresVO(4, 3, 1, 3, 1, 0, 0.3333, 0.25, 0.875, 0.75, 0.5, 0.5, 0.0, null));
+        assertThat(overall).isEqualTo(new FiguresVO(4, 3, 1, 3, 1, 0, 0.3333, 0.25, 0.875, 0.75, 0.5, 0.5, 0.0, null,
+                1.0));
         assertThatThrownBy(() -> service.settle(scoring, cases.get("Q-3"), judgement(List.of(), List.of(), List.of())))
                 .as("a case without an answer").isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.getCode()).isEqualTo(404));
@@ -389,6 +395,7 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(before.waiting()).isEqualTo(1);
         assertThat(before.passRate()).isEqualTo(1.0);
         assertThat(before.passRateAllCases()).isEqualTo(0.5);
+        assertThat(before.overlapAgreement()).as("Q-1's and Q-4's two each; Q-2's two wait").isEqualTo(1.0);
 
         List<EvalWaitingItemVO> waiting = service.listWaiting(scoring);
 
@@ -433,12 +440,19 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(after.passed()).isEqualTo(2);
         assertThat(after.waiting()).isZero();
         assertThat(after.passRate()).isEqualTo(0.6667);
+        // Scenario: A disputed statement
+        assertThat(after.overlapAgreement()).as("the second judge sided with word overlap: 5 of 5").isEqualTo(1.0);
 
         assertThatThrownBy(() -> service.settle(scoring, itemId, second(true, "third judge")))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409));
         assertThat(scoringMapper.settle(itemId, true, "again", "another")).isZero();
         assertThat(service.listResults(scoring).get(1).statements().get(0).holds()).as("the first verdict stays")
                 .isFalse();
+
+        service.settle(scoring, UUID.fromString(service.listWaiting(scoring).get(0).id()), second(true,
+                "second judge"));
+        assertThat(service.getReport(scoring).overall().overlapAgreement())
+                .as("the second judge sided with the judge on the last one: 5 of 6").isEqualTo(0.8333);
     }
 
     // Scenario: Two scorings of one run

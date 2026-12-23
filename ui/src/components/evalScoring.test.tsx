@@ -64,12 +64,14 @@ const figures = (more: Partial<Figures> = {}): Figures => ({
   steps: 0.6667,
   callsWasted: 0.25,
   onlySupportCases: null,
+  overlapAgreement: null,
   ...more,
 })
 const report = (overall: Figures = figures()): EvalScoringReport => ({
   scoringId: 's1',
   overall,
   byQuestionType: [{ questionType: 'MULTI_HOP', figures: overall }],
+  byDifficulty: [{ difficulty: 3, figures: overall }],
 })
 
 const failedCase: EvalScoredCase = {
