@@ -452,6 +452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/eval/scorings/{scoringId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportEvalScoring"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/eval/scorings/{scoringId}/report": {
         parameters: {
             query?: never;
@@ -825,6 +841,12 @@ export interface components {
             /** Format: int32 */
             code: number;
             data: components["schemas"]["EvalScoredCaseVO"];
+            message: string;
+        };
+        ApiResponseEvalScoringExportVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalScoringExportVO"];
             message: string;
         };
         ApiResponseEvalScoringReportVO: {
@@ -1326,6 +1348,12 @@ export interface components {
             toolsUsed: components["schemas"]["ShareVO"] | null;
             waits: boolean;
         };
+        EvalScoringExportVO: {
+            cases: components["schemas"]["ExportedCaseVO"][];
+            ragMode: string;
+            runId: string;
+            scoringId: string;
+        };
         EvalScoringReportVO: {
             byDifficulty: components["schemas"]["DifficultyFiguresVO"][];
             byQuestionType: components["schemas"]["QuestionTypeFiguresVO"][];
@@ -1364,6 +1392,20 @@ export interface components {
             evidenceId: string;
             reason: string | null;
             section: string;
+        };
+        ExportedCaseVO: {
+            answer: string;
+            caseId: string;
+            /** Format: int32 */
+            difficulty: number;
+            externalId: string;
+            faithfulness: components["schemas"]["ShareVO"] | null;
+            question: string;
+            /** @enum {string} */
+            questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
+            relevancy: components["schemas"]["ShareVO"] | null;
+            sources: string[];
+            statements: components["schemas"]["StatementVO"][];
         };
         FiguresVO: {
             /** Format: int32 */
@@ -2524,6 +2566,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseEvalScoringVO"];
+                };
+            };
+        };
+    };
+    exportEvalScoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scoringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalScoringExportVO"];
                 };
             };
         };

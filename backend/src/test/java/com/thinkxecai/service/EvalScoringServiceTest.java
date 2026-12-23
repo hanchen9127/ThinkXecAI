@@ -5,6 +5,7 @@ import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.benchmark.BenchmarkFixture;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.EvalScoringMapper;
+import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.RetrievalLogEntry;
 import com.thinkxecai.model.request.SettleVerdictRequest;
 import com.thinkxecai.model.request.StartEvalRunRequest;
@@ -13,6 +14,8 @@ import com.thinkxecai.model.vo.EvalScoredCaseVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.ClaimVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.ShareVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.StatementVO;
+import com.thinkxecai.model.vo.EvalScoringExportVO;
+import com.thinkxecai.model.vo.EvalScoringExportVO.ExportedCaseVO;
 import com.thinkxecai.model.vo.EvalScoringReportVO.DifficultyFiguresVO;
 import com.thinkxecai.model.vo.EvalScoringReportVO.FiguresVO;
 import com.thinkxecai.model.vo.EvalScoringVO;
@@ -453,6 +456,48 @@ class EvalScoringServiceTest extends ServiceTestSupport {
                 "second judge"));
         assertThat(service.getReport(scoring).overall().overlapAgreement())
                 .as("the second judge sided with the judge on the last one: 5 of 6").isEqualTo(0.8333);
+    }
+
+    // Scenarios: An export; Something waits
+    @Test
+    void aScoringIsExportedOnceNothingWaitsWithEachJudgedAnswerAsItsJudgeReadIt() throws Exception {
+        jdbcTemplate.update("UPDATE chat_message SET content = 'Nothing to report.' WHERE session_id = ? "
+                + "AND role = 'assistant' AND content = ?", sessions.get("Q-2"), ANSWER);
+        UUID scoring = completedScoring();
+        assertThatThrownBy(() -> service.export(scoring)).as("every answer waits for its judge")
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409));
+        service.settle(scoring, cases.get("Q-1"), judgement(List.of(true, true), List.of(false), claims(2, 1, 2)));
+        service.settle(scoring, cases.get("Q-2"), judgement(List.of(true, true), List.of(false), claims(1, 1, 1)));
+        service.settle(scoring, cases.get("Q-4"), judgement(List.of(true, true), List.of(false), claims(1, 1, 1)));
+        assertThatThrownBy(() -> service.export(scoring)).as("Q-2's statements wait for the second judge")
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409));
+        for (EvalWaitingItemVO item : service.listWaiting(scoring)) {
+            service.settle(scoring, UUID.fromString(item.id()), second(false, "second judge"));
+        }
+
+        EvalScoringExportVO export = service.export(scoring);
+
+        assertThat(export.scoringId()).isEqualTo(scoring.toString());
+        assertThat(export.runId()).isEqualTo(run.toString());
+        assertThat(export.ragMode()).isEqualTo("AGENTIC");
+        assertThat(export.cases()).as("Q-3 has no answer; Q-5 failed").extracting(ExportedCaseVO::externalId)
+                .containsExactly("Q-1", "Q-2", "Q-4");
+        ExportedCaseVO first = export.cases().get(0);
+        assertThat(first.caseId()).isEqualTo(cases.get("Q-1").toString());
+        assertThat(first.questionType()).isEqualTo(QuestionType.MULTI_SOURCE);
+        assertThat(first.difficulty()).isEqualTo(1);
+        assertThat(first.question()).isEqualTo("Question Q-1");
+        assertThat(first.answer()).isEqualTo(ANSWER);
+        assertThat(first.sources()).containsExactly(SECTION);
+        assertThat(first.faithfulness()).isEqualTo(new ShareVO(1, 2, 0.5));
+        assertThat(first.relevancy()).isEqualTo(new ShareVO(2, 2, 1.0));
+        ExportedCaseVO disputed = export.cases().get(1);
+        assertThat(disputed.answer()).isEqualTo("Nothing to report.");
+        assertThat(disputed.statements()).extracting(StatementVO::kind, StatementVO::holds, StatementVO::decidedBy)
+                .containsExactly(tuple("REQUIRED", false, "second judge"), tuple("REQUIRED", false, "second judge"),
+                        tuple("FORBIDDEN", false, "judge"));
+        assertThatThrownBy(() -> service.export(UUID.randomUUID()))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(404));
     }
 
     // Scenario: Two scorings of one run

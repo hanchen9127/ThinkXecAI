@@ -3,6 +3,7 @@ package com.thinkxecai.controller;
 import com.thinkxecai.common.ApiResponse;
 import com.thinkxecai.model.request.SettleVerdictRequest;
 import com.thinkxecai.model.vo.EvalScoredCaseVO;
+import com.thinkxecai.model.vo.EvalScoringExportVO;
 import com.thinkxecai.model.vo.EvalScoringReportVO;
 import com.thinkxecai.model.vo.EvalScoringVO;
 import com.thinkxecai.model.vo.EvalWaitingItemVO;
@@ -70,6 +71,15 @@ public class EvalScoringController {
     @GetMapping("/scorings/{scoringId}/results")
     public ApiResponse<List<EvalScoredCaseVO>> listEvalScoringResults(@PathVariable UUID scoringId) {
         return ApiResponse.success(evalScoringFacadeService.listResults(scoringId));
+    }
+
+    /**
+     * A completed scoring's judged answers with their question, sources, final verdicts and scores, for the
+     * cross-check; 409 until it is completed with nothing waiting. It holds the benchmark's text: keep it private.
+     */
+    @GetMapping("/scorings/{scoringId}/export")
+    public ApiResponse<EvalScoringExportVO> exportEvalScoring(@PathVariable UUID scoringId) {
+        return ApiResponse.success(evalScoringFacadeService.export(scoringId));
     }
 
     /** What waits: each answer not yet judged, then each disputed statement, without an earlier verdict. */

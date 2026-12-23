@@ -508,6 +508,7 @@ POST   /eval/scorings/{scoringId}/stop
 POST   /eval/scorings/{scoringId}/resume
 GET    /eval/scorings/{scoringId}/report
 GET    /eval/scorings/{scoringId}/results
+GET    /eval/scorings/{scoringId}/export
 GET    /eval/scorings/{scoringId}/waiting
 POST   /eval/scorings/{scoringId}/waiting/{itemId}
 ```
@@ -563,6 +564,12 @@ verdicts through this API.
   `steps` and `callsWasted`, each `{ counted, total, share }` or null (`faithfulness` and `relevancy` until judged or
   without claims, `steps` while the conclusion waits), and `onlySupportCases`. Both the report and the results are
   read from the verdicts given so far, and are refused with `409` until the scoring is `COMPLETED`.
+- **The export.** `GET …/export` gives `{ scoringId, runId, ragMode, cases }` for the cross-check outside the
+  application (ADR 101): each judged case, by external id, as `{ caseId, externalId, questionType, difficulty,
+  question, answer, sources, statements, faithfulness, relevancy }`. `sources` are what its judge was shown: the tool
+  results, or a Naive or Hybrid run's retrieved sections. `statements` are as in the results, with final verdicts. A
+  case without an answer is left out. It is `409` until the scoring is completed with nothing waiting. It holds the
+  benchmark's text, so keep it out of the repository.
 - **The waiting list.** `GET …/waiting` lists what waits: first each answer not yet judged, by case, then each
   disputed statement. Each item is `{ id, kind, question, answer, required, forbidden, toolResults, statement }`.
   `kind` `ANSWER` (its `id` is the case's) lists the required and forbidden statements and what the answer was given,
@@ -580,7 +587,7 @@ verdicts through this API.
 |--------|----------------------------------------------------------------------------------------------|
 | `400`  | `THINKXECAI_SUPPORT_CORPUS` names no corpus of the run's dataset; a judgement without `judge`, with a verdict missing, extra or without `reason`, without `claims` or with a claim without text, with a claim supported when the session returned nothing, or with `holds` or `reason` for an answer; a verdict on a disputed statement without `holds` or `reason`, with the answer's lists, or from the answer's own judge |
 | `404`  | An unknown run, scoring, or waiting item                                                     |
-| `409`  | The run is not a completed agent run; a run, a scoring or an import is running; a resume of a running or completed scoring; the report or results of a scoring not completed; a judgement of an answer already judged, or a verdict on a statement already settled |
+| `409`  | The run is not a completed agent run; a run, a scoring or an import is running; a resume of a running or completed scoring; the report or results of a scoring not completed; its export while it is not completed or anything waits; a judgement of an answer already judged, or a verdict on a statement already settled |
 
 ## Scoring comparisons
 

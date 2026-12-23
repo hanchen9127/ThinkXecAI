@@ -71,6 +71,7 @@ class OpenApiExportTest {
             Map.entry("/api/eval/scorings/{scoringId}", List.of("get")),
             Map.entry("/api/eval/scorings/{scoringId}/report", List.of("get")),
             Map.entry("/api/eval/scorings/{scoringId}/results", List.of("get")),
+            Map.entry("/api/eval/scorings/{scoringId}/export", List.of("get")),
             Map.entry("/api/eval/scorings/{scoringId}/waiting", List.of("get")),
             Map.entry("/api/eval/scorings/{scoringId}/waiting/{itemId}", List.of("post")),
             Map.entry("/api/eval/scorings/{scoringId}/stop", List.of("post")),
