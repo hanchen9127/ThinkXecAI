@@ -7,8 +7,9 @@ benchmark's text, so they and the results stay in a private folder outside the r
                          [--limit N]
     python crosscheck.py summarize PRIVATE_DIR
 
-``run`` appends one line per answer to PRIVATE_DIR/results.jsonl and skips answers already there, so it can be stopped
-and run again. ``summarize`` writes PRIVATE_DIR/summary.json and prints it: figures only.
+``run`` appends one line per answer to PRIVATE_DIR/results.jsonl and skips answers already judged there, so it can be
+stopped and run again; an answer that failed is tried again. ``summarize`` keeps the latest line of each answer, writes
+PRIVATE_DIR/summary.json and prints it: figures only.
 """
 
 from __future__ import annotations
@@ -29,9 +30,16 @@ CONTEXT = 32768
 
 
 def load(path: Path) -> dict:
-    """An export as the API gives it, with or without its response envelope."""
+    """An export as the API gives it, with or without its response envelope; refused when it holds no export.
+
+    A response saved from a refused request (a 409 while answers wait, say) has ``data: null`` and its reason.
+    """
     body = json.loads(path.read_text(encoding="utf-8"))
-    return body["data"] if "data" in body and "cases" not in body else body
+    export = body.get("data") if "cases" not in body else body
+    if not isinstance(export, dict) or not isinstance(export.get("cases"), list):
+        reason = body.get("message") or "no cases"
+        raise SystemExit(f"{path} holds no export: {reason}.")
+    return export
 
 
 def private(out: Path) -> Path:
@@ -43,11 +51,16 @@ def private(out: Path) -> Path:
 
 
 def items(exports: list[dict], chosen: list[str]) -> list[dict]:
-    """Each chosen case of each export, in the order chosen, then by export."""
+    """Each chosen case of each export, in the order chosen, then by export, with its export's mode and scoring."""
     wanted = set(chosen)
     by_export = [{case["caseId"]: case for case in export["cases"] if case["caseId"] in wanted} for export in exports]
-    return [dict(by_export[i][case_id], mode=exports[i]["ragMode"]) for case_id in chosen
-            for i in range(len(exports))]
+    return [dict(by_export[i][case_id], mode=exports[i]["ragMode"], scoringId=exports[i]["scoringId"])
+            for case_id in chosen for i in range(len(exports))]
+
+
+def key(row: dict) -> tuple:
+    """One answer: its case in its scoring, so two exports of one mode never mix."""
+    return row["scoringId"], row["caseId"]
 
 
 def share(value: dict | None) -> float | None:
@@ -55,7 +68,7 @@ def share(value: dict | None) -> float | None:
 
 
 def result(item: dict, verdicts: dict) -> dict:
-    """What is kept of one answer: its mode and case, and paired scores; no text.
+    """What is kept of one answer: its mode, scoring and case, and paired scores; no text.
 
     ``verdicts`` is ``{faithfulness, relevancy, statements}`` from DeepEval: two scores (or None) and, for each of the
     case's statements in order, whether it holds by DeepEval.
@@ -64,7 +77,7 @@ def result(item: dict, verdicts: dict) -> dict:
     statements = [[statement["holds"], held] for statement, held in zip(item["statements"], verdicts["statements"])
                   if statement["holds"] is not None and held is not None]
     return {
-        "mode": item["mode"], "caseId": item["caseId"], "failed": False,
+        "mode": item["mode"], "scoringId": item["scoringId"], "caseId": item["caseId"], "failed": False,
         "faithfulness": None if app_faith is None or verdicts["faithfulness"] is None
         else [app_faith, verdicts["faithfulness"]],
         "relevancy": None if app_relevancy is None or verdicts["relevancy"] is None
@@ -75,9 +88,10 @@ def result(item: dict, verdicts: dict) -> dict:
 
 def run(exports: list[dict], cases: int, out: Path, judge: Callable[[dict], dict],
         limit: int | None = None) -> int:
-    """Judges each chosen answer not yet in the results with ``judge`` and appends it; returns how many it judged.
+    """Judges each chosen answer not yet judged in the results with ``judge`` and appends it; returns how many it tried.
 
-    An answer ``judge`` fails on is kept as failed, with only the kind of error, so it is counted and left out.
+    An answer ``judge`` fails on is kept as failed, with only the kind of error, so it is counted and left out; the
+    next run tries it again, and ``summarize`` keeps its latest line.
     """
     out = private(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -86,18 +100,19 @@ def run(exports: list[dict], cases: int, out: Path, judge: Callable[[dict], dict
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():
             row = json.loads(line)
-            done.add((row["mode"], row["caseId"]))
+            if not row["failed"]:
+                done.add(key(row))
     judged = 0
     with path.open("a", encoding="utf-8") as results:
         for item in items(exports, agreement.sample(exports, cases)):
-            if (item["mode"], item["caseId"]) in done:
+            if key(item) in done:
                 continue
             if limit is not None and judged >= limit:
                 break
             try:
                 row = result(item, judge(item))
             except Exception as error:  # noqa: BLE001 - any failure of the local model counts the answer as failed
-                row = {"mode": item["mode"], "caseId": item["caseId"], "failed": True,
+                row = {"mode": item["mode"], "scoringId": item["scoringId"], "caseId": item["caseId"], "failed": True,
                        "error": type(error).__name__, "faithfulness": None, "relevancy": None, "statements": []}
             results.write(json.dumps(row) + "\n")
             results.flush()
@@ -107,8 +122,11 @@ def run(exports: list[dict], cases: int, out: Path, judge: Callable[[dict], dict
 
 def summarize(out: Path) -> dict:
     out = private(out)
-    rows = [json.loads(line) for line in (out / RESULTS).read_text(encoding="utf-8").splitlines()]
-    summary = agreement.summary(rows)
+    latest = {}
+    for line in (out / RESULTS).read_text(encoding="utf-8").splitlines():
+        row = json.loads(line)
+        latest[key(row)] = row  # a later line of an answer, after a retry, replaces the earlier
+    summary = agreement.summary(list(latest.values()))
     (out / SUMMARY).write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
 

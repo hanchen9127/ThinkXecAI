@@ -52,6 +52,33 @@ def test_a_failed_answer_is_kept_as_failed_with_only_the_kind_of_error(tmp_path)
     assert "MADE-UP" not in json.dumps(row)
 
 
+def test_a_failed_answer_is_tried_again_and_its_latest_line_counts(tmp_path):
+    exports = [export("HYBRID", case("a"), case("b"))]
+
+    def down(item):
+        raise ConnectionError("the local model is not running")
+
+    assert crosscheck.run(exports, 2, tmp_path, down) == 2
+    assert crosscheck.summarize(tmp_path)["overall"]["failed"] == 2
+
+    assert crosscheck.run(exports, 2, tmp_path, agreeing) == 2
+    summary = crosscheck.summarize(tmp_path)
+    assert summary["overall"]["answers"] == 2
+    assert summary["overall"]["failed"] == 0
+    assert crosscheck.run(exports, 2, tmp_path, lambda item: pytest.fail("judged again")) == 0
+
+
+def test_two_exports_of_one_mode_are_kept_apart(tmp_path):
+    first = export("AGENTIC", case("a"))
+    second = dict(export("AGENTIC", case("a")), scoringId="s-AGENTIC-2")
+
+    assert crosscheck.run([first, second], 1, tmp_path, agreeing) == 2
+    rows = [json.loads(line) for line in (tmp_path / crosscheck.RESULTS).read_text().splitlines()]
+    assert sorted(r["scoringId"] for r in rows) == ["s-AGENTIC", "s-AGENTIC-2"]
+    assert crosscheck.run([first, second], 1, tmp_path, agreeing) == 0
+    assert crosscheck.summarize(tmp_path)["overall"]["answers"] == 2
+
+
 def test_a_limit_stops_the_run_and_the_next_run_goes_on(tmp_path):
     exports = [export("NAIVE", case("a"), case("b"), case("c"))]
 
@@ -60,7 +87,7 @@ def test_a_limit_stops_the_run_and_the_next_run_goes_on(tmp_path):
 
 
 def test_waiting_statements_and_missing_scores_are_left_out_of_the_pairs():
-    item = dict(case("a", holds=(True, None), faithfulness=None), mode="NAIVE")
+    item = dict(case("a", holds=(True, None), faithfulness=None), mode="NAIVE", scoringId="s-NAIVE")
 
     row = crosscheck.result(item, {"faithfulness": 0.9, "relevancy": None, "statements": [False, True]})
 
@@ -81,6 +108,17 @@ def test_an_export_is_read_with_or_without_its_envelope(tmp_path):
 
     assert crosscheck.load(tmp_path / "bare.json") == body
     assert crosscheck.load(tmp_path / "wrapped.json") == body
+
+
+def test_a_saved_refusal_is_not_read_as_an_export(tmp_path):
+    (tmp_path / "refused.json").write_text(json.dumps(
+        {"code": 409, "message": "Answers still wait for a judge", "data": None}))
+
+    with pytest.raises(SystemExit, match="refused.json holds no export: Answers still wait for a judge"):
+        crosscheck.load(tmp_path / "refused.json")
+    (tmp_path / "empty.json").write_text(json.dumps({"code": 200, "data": {"scoringId": "s-NAIVE", "mode": "NAIVE"}}))
+    with pytest.raises(SystemExit, match="empty.json holds no export: no cases"):
+        crosscheck.load(tmp_path / "empty.json")
 
 
 def test_the_summary_is_written_beside_the_results(tmp_path):

@@ -564,11 +564,12 @@ verdicts through this API.
   `steps` and `callsWasted`, each `{ counted, total, share }` or null (`faithfulness` and `relevancy` until judged or
   without claims, `steps` while the conclusion waits), and `onlySupportCases`. Both the report and the results are
   read from the verdicts given so far, and are refused with `409` until the scoring is `COMPLETED`.
-- **The export.** `GET …/export` gives `{ scoringId, runId, ragMode, cases }` for the cross-check outside the
+- **The export.** `GET …/export` gives `{ scoringId, runId, ragMode, cases, leftOut }` for the cross-check outside the
   application (ADR 101): each judged case, by external id, as `{ caseId, externalId, questionType, difficulty,
   question, answer, sources, statements, faithfulness, relevancy }`. `sources` are what its judge was shown: the tool
   results, or a Naive or Hybrid run's retrieved sections. `statements` are as in the results, with final verdicts. A
-  case without an answer is left out. It is `409` until the scoring is completed with nothing waiting. It holds the
+  case without an answer is left out, and so is a judged case whose chat session was deleted since: `leftOut`
+  counts those, so the cross-check knows its sample is smaller than what was judged. It is `409` until the scoring is completed with nothing waiting. It holds the
   benchmark's text, so keep it out of the repository.
 - **The waiting list.** `GET …/waiting` lists what waits: first each answer not yet judged, by case, then each
   disputed statement. Each item is `{ id, kind, question, answer, required, forbidden, toolResults, statement }`.

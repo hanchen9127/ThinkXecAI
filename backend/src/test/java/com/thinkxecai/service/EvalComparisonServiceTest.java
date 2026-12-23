@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -113,7 +114,14 @@ class EvalComparisonServiceTest extends ServiceTestSupport {
     // Scenarios: Scorings of two datasets; A scoring still running
     @Test
     void aComparisonThatCannotBeMadeIsRefused() {
+        // Each refusal below would otherwise be a comparison that can be made, so only its own check refuses it.
         UUID secondOfNaiveRun = insertScoring(naiveRun, "COMPLETED");
+        insertScore(secondOfNaiveRun, q1, false, true);
+        insertScore(secondOfNaiveRun, q2, false, true);
+        UUID fourthRun = insertRun(dataset, "HYBRID", "Fourth");
+        insertAgentCase(fourthRun, q1, "ANSWERED", 1);
+        UUID fourth = insertScoring(fourthRun, "COMPLETED");
+        insertScore(fourth, q1, false, true);
         UUID otherDataset = insertDataset("comparison-other");
         UUID otherRun = insertRun(otherDataset, "NAIVE", "Other");
         UUID other = insertScoring(otherRun, "COMPLETED");
@@ -122,12 +130,24 @@ class EvalComparisonServiceTest extends ServiceTestSupport {
         UUID empty = insertScoring(emptyRun, "COMPLETED");
         UUID running = insertScoring(insertRun(dataset, "HYBRID", "Running"), "RUNNING");
 
-        for (List<UUID> refused : List.of(List.of(naive), List.of(naive, hybrid, agentic, other),
-                List.of(naive, naive), List.of(naive, secondOfNaiveRun), List.of(naive, other),
-                List.of(naive, empty))) {
-            assertThatThrownBy(() -> service.compare(refused)).as(refused.toString())
-                    .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400));
+        List<Map.Entry<List<UUID>, String>> refusals = List.of(
+                Map.entry(List.of(naive), "Compare two or three scorings."),
+                Map.entry(List.of(naive, hybrid, agentic, fourth), "Compare two or three scorings."),
+                Map.entry(List.of(naive, naive), "A scoring is named twice; compare different scorings."),
+                Map.entry(List.of(naive, secondOfNaiveRun),
+                        "Two scorings are of one run; compare scorings of different runs."),
+                Map.entry(List.of(naive, other),
+                        "The scorings are of runs on different datasets; compare one dataset's."),
+                Map.entry(List.of(naive, empty), "The scorings share no scored case."));
+        for (Map.Entry<List<UUID>, String> refusal : refusals) {
+            assertThatThrownBy(() -> service.compare(refusal.getKey())).as(refusal.getValue())
+                    .isInstanceOfSatisfying(BizException.class, e -> {
+                        assertThat(e.getCode()).isEqualTo(400);
+                        assertThat(e.getMessage()).isEqualTo(refusal.getValue());
+                    });
         }
+        assertThat(service.compare(List.of(naive, fourth)).sharedCases()).as("the fourth alone is comparable")
+                .isEqualTo(1);
         assertThatThrownBy(() -> service.compare(null))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(400));
         assertThatThrownBy(() -> service.compare(List.of(naive, running)))

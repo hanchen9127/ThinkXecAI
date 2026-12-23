@@ -105,9 +105,9 @@ const OUTCOME_COLUMNS: Column[] = [
 ]
 
 const COSTS = [
-  { name: 'turns', label: 'Turns', digits: 1 },
-  { name: 'modelCalls', label: 'Model calls', digits: 1 },
-  { name: 'toolCalls', label: 'Tool calls', digits: 1 },
+  { name: 'turns', label: 'Turns', digits: 2 },
+  { name: 'modelCalls', label: 'Model calls', digits: 2 },
+  { name: 'toolCalls', label: 'Tool calls', digits: 2 },
   { name: 'maxPromptTokens', label: 'Largest prompt', digits: 0 },
   { name: 'totalTokens', label: 'Total tokens', digits: 0 },
   { name: 'toolResultChars', label: 'Characters', digits: 0 },

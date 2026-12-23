@@ -134,10 +134,16 @@ function backend(routes: Record<string, Route> = {}) {
       agentRun('r1', 'Support desk', 'NAIVE'),
       agentRun('r2', 'Support desk', 'HYBRID'),
       agentRun('r3', 'Support desk', 'AGENTIC'),
+      { ...agentRun('r5', 'Support desk', 'AGENTIC'), status: 'RUNNING' },
       completedRun,
     ],
     'GET /eval/runs/r1/scorings': [scoring('s1', 'r1', '2026-12-23T01:00:00')],
-    'GET /eval/runs/r2/scorings': [scoring('s2', 'r2', '2026-12-23T02:00:00')],
+    'GET /eval/runs/r2/scorings': [
+      scoring('s2', 'r2', '2026-12-23T02:00:00'),
+      scoring('s5', 'r2', '2026-12-22T02:00:00'),
+    ],
+    // A run still running has no scoring to compare; this one would show if it were asked.
+    'GET /eval/runs/r5/scorings': [scoring('s9', 'r5', '2026-12-23T05:00:00')],
     'GET /eval/runs/r3/scorings': [
       scoring('s3', 'r3', '2026-12-23T03:00:00'),
       { ...scoring('s4', 'r3', '2026-12-23T04:00:00'), status: 'RUNNING' },
@@ -145,6 +151,8 @@ function backend(routes: Record<string, Route> = {}) {
     'GET /eval/scorings/s1/report': report(0.3),
     'GET /eval/scorings/s2/report': report(0.3667),
     'GET /eval/scorings/s3/report': report(0.6333),
+    'GET /eval/scorings/s5/report': report(0.25),
+    'GET /eval/scorings/s9/report': report(0.9),
     'GET /eval/comparisons?scorings=s1&scorings=s2&scorings=s3': comparison,
     ...routes,
   })
@@ -164,6 +172,7 @@ describe("a dataset's page", () => {
       'Agentic',
       'Hybrid',
       'Naive',
+      'Hybrid',
     ])
     await waitFor(() => expect(within(rows[0]).getAllByRole('cell')[4]).toHaveTextContent('0.63'))
 
@@ -172,9 +181,16 @@ describe("a dataset's page", () => {
     expect(compare().getByText('Pick two or three scorings to compare.')).toBeInTheDocument()
     await userEvent.click(within(rows[2]).getByRole('checkbox'))
     expect(compare().getByRole('button', { name: 'Compare' })).toBeDisabled()
+    expect(compare().getByText('Pick two or three scorings to compare.')).toBeInTheDocument()
 
     await userEvent.click(within(rows[1]).getByRole('checkbox'))
     await userEvent.click(within(rows[0]).getByRole('checkbox'))
+    await userEvent.click(within(rows[3]).getByRole('checkbox'))
+    expect(compare().getByRole('button', { name: 'Compare' })).toBeDisabled()
+    expect(compare().getByText('Pick at most three scorings.')).toBeInTheDocument()
+
+    await userEvent.click(within(rows[3]).getByRole('checkbox'))
+    expect(compare().queryByText(/^Pick (two|at most)/)).toBeNull()
     await userEvent.click(compare().getByRole('button', { name: 'Compare 3 scorings' }))
 
     expect(
@@ -211,6 +227,14 @@ describe('the comparison page', () => {
     expect(cells('Model calls')).toEqual(['1.00', '1.00', '6.40'])
     expect(cells('Tokens')).toEqual(['4,012', '4,012', '4,012'])
 
+    const bold = (label: string) =>
+      within(table.getByRole('rowheader', { name: label }).closest('tr')!)
+        .getAllByRole('cell')
+        .map((cell) => cell.classList.contains('font-semibold'))
+    expect(bold('Pass rate')).toEqual([false, false, true])
+    expect(bold('Model calls')).toEqual([true, true, false])
+    expect(bold('Tokens')).toEqual([false, false, false])
+
     await userEvent.click(table.getByRole('button', { name: '▾ Trajectory' }))
     expect(table.queryByRole('rowheader', { name: 'Steps' })).toBeNull()
 
@@ -228,8 +252,53 @@ describe('the comparison page', () => {
     )
   })
 
+  it('reads a missing Agentic figure as a dash, and tells scorings of one agent and mode apart', async () => {
+    const waiting = compared('s3', 'r3', 'Support desk', 'AGENTIC', figures({ passRate: 0.5 }))
+    const rerun = compared('s6', 'r6', 'Support desk', 'AGENTIC', figures({ passRate: 0.6 }))
+    backend({
+      'GET /eval/comparisons?scorings=s3&scorings=s6': {
+        datasetId: 'd1',
+        sharedCases: 3,
+        scorings: [waiting, { ...rerun, model: 'qwen3.8-flash' }],
+      },
+    })
+    renderApp('/evaluation/compare?scorings=s3,s6')
+    await screen.findByRole('heading', { level: 1, name: /Comparing 2 scorings/ })
+
+    const table = within(screen.getByRole('region', { name: 'All shared cases' }))
+    expect(table.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'Figure',
+      'Support desk, Agentic, deepseek-flash',
+      'Support desk, Agentic, qwen3.8-flash',
+    ])
+    expect(
+      within(table.getByRole('rowheader', { name: 'Steps' }).closest('tr')!)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['–', '–'])
+  })
+
+  it('numbers two scorings that share agent, mode and model', async () => {
+    const one = compared('s3', 'r3', 'Support desk', 'AGENTIC', figures())
+    backend({
+      'GET /eval/comparisons?scorings=s3&scorings=s7': {
+        datasetId: 'd1',
+        sharedCases: 3,
+        scorings: [one, { ...one, scoringId: 's7', runId: 'r7' }],
+      },
+    })
+    renderApp('/evaluation/compare?scorings=s3,s7')
+    const table = within(await screen.findByRole('region', { name: 'All shared cases' }))
+
+    expect(table.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'Figure',
+      'Support desk, Agentic, deepseek-flash, scoring 1',
+      'Support desk, Agentic, deepseek-flash, scoring 2',
+    ])
+  })
+
   // Scenario: A comparison that is refused
-  it("shows the refusal's message", async () => {
+  it("shows the refusal's message, with nothing to try again", async () => {
     backend({
       'GET /eval/comparisons?scorings=s1&scorings=s9': () => {
         throw { code: 400, message: 'The scorings are of different datasets.' }
@@ -238,7 +307,19 @@ describe('the comparison page', () => {
     renderApp('/evaluation/compare?scorings=s1,s9')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      /can't be compared.*The scorings are of different datasets\./,
+      "Couldn't load the comparison. The scorings are of different datasets.",
     )
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
+  it('offers to try again when the server could not answer', async () => {
+    backend({
+      'GET /eval/comparisons?scorings=s1&scorings=s2': () => {
+        throw { code: 500, message: 'Boom' }
+      },
+    })
+    renderApp('/evaluation/compare?scorings=s1,s2')
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 })

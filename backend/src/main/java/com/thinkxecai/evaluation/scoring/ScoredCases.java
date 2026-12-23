@@ -43,13 +43,14 @@ public class ScoredCases {
     }
 
     /**
-     * Of the required statements that word overlap checked and that are settled, how many it got right: the final
-     * verdict is the judge's, or the second judge's when they disputed. Null when the case has none such.
+     * Of the required statements that are settled, how many word overlap got right: the final verdict is the
+     * judge's, or the second judge's when they disputed. Every required verdict has a word-overlap value (V20 checks
+     * it), so only the settled ones are chosen. Null when the case has none such.
      */
     @Nullable
     private static Count overlap(List<EvalVerdictEntity> verdicts) {
         List<EvalVerdictEntity> settled = ofKind(verdicts, EvalVerdictEntity.Kind.REQUIRED).stream()
-                .filter(verdict -> verdict.getOverlap() != null && verdict.getVerdict() != null).toList();
+                .filter(verdict -> verdict.getVerdict() != null).toList();
         if (settled.isEmpty()) {
             return null;
         }

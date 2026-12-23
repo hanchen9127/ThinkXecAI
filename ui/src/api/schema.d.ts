@@ -1350,6 +1350,8 @@ export interface components {
         };
         EvalScoringExportVO: {
             cases: components["schemas"]["ExportedCaseVO"][];
+            /** Format: int32 */
+            leftOut: number;
             ragMode: string;
             runId: string;
             scoringId: string;

@@ -6,14 +6,14 @@ import {
   type EvalComparison,
   getEvalComparison,
 } from '../../api/api'
-import { path } from '../../api/http'
+import { ApiError, path } from '../../api/http'
 import { useEvalDatasets } from '../../hooks/useEvalDatasets'
 import { useRagModes } from '../../hooks/useRagModes'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { COLUMN } from '../../layout/column'
 import { cx } from '../../utils/cx'
-import { errorMessage } from '../../utils/text'
 import { QUESTION_TYPES, formatCount, formatMetric } from '../evaluation/evaluation'
+import LoadError from '../LoadError'
 
 const HEAD = 'border-b border-line px-3 py-2 font-medium'
 const CELL = 'border-b border-hairline px-3 py-2.5 text-right font-mono text-xs'
@@ -151,20 +151,52 @@ const FIGURES: Figure[] = [
 
 const GROUPS: Group[] = ['Answers', 'Trajectory', 'Retrieval', 'Cost']
 
-/** The trajectory of a Naive or Hybrid run is not measured; any other missing figure has no value. */
-function format(figure: Figure, value: number | null): string {
-  if (value === null) return figure.group === 'Trajectory' ? 'not measured' : '–'
+/** Whether a scoring's run is a fixed pipeline, Naive or Hybrid, whose trajectory is not measured. */
+function fixedPipeline(scoring: ComparedScoring): boolean {
+  return scoring.ragMode !== 'AGENTIC'
+}
+
+/**
+ * A figure of one scoring. A fixed pipeline's trajectory reads "not measured"; any other missing figure, such as
+ * an Agentic scoring's steps while its conclusions wait for a judge, reads as a dash.
+ */
+function format(figure: Figure, value: number | null, scoring: ComparedScoring): string {
+  if (value === null) {
+    return figure.group === 'Trajectory' && fixedPipeline(scoring) ? 'not measured' : '–'
+  }
   if (figure.kind === 'share') return formatMetric(value)
   return formatCount(value, figure.kind === 'mean' ? 2 : 0)
 }
 
-/** The index of the best value of a row, or -1 when fewer than two scorings have one or none is best. */
-function best(figure: Figure, values: (number | null)[]): number {
-  if (figure.higher === undefined) return -1
+/**
+ * The indexes of a row's best value, every one when tied; none when fewer than two scorings have a value or all
+ * are equal, since then nothing stands out.
+ */
+function best(figure: Figure, values: (number | null)[]): Set<number> {
   const known = values.filter((value): value is number => value !== null)
-  if (known.length < 2) return -1
+  if (figure.higher === undefined || known.length < 2) return new Set()
   const top = figure.higher ? Math.max(...known) : Math.min(...known)
-  return known.every((value) => value === top) ? -1 : values.indexOf(top)
+  if (known.every((value) => value === top)) return new Set()
+  return new Set(values.flatMap((value, index) => (value === top ? [index] : [])))
+}
+
+/**
+ * Each scoring's name: its agent and mode, then its model when another scoring has the same name, then its place
+ * when that still does not tell them apart.
+ */
+function scoringNames(scorings: ComparedScoring[], modeLabel: (mode: string) => string): string[] {
+  const base = scorings.map((scoring) => `${scoring.agentName}, ${modeLabel(scoring.ragMode)}`)
+  const withModel = base.map((name, index) =>
+    base.filter((other) => other === name).length > 1 ? `${name}, ${scorings[index].model}` : name,
+  )
+  return withModel.map((name, index) =>
+    withModel.filter((other) => other === name).length > 1 ? `${name}, scoring ${index + 1}` : name,
+  )
+}
+
+/** A refusal (400, 404, 409) says why; trying it again gives the same answer. */
+function refused(error: unknown): boolean {
+  return error instanceof ApiError && error.code >= 400 && error.code < 500
 }
 
 /** `/evaluation/compare?scorings=a,b[,c]`: two or three completed scorings of one dataset (ADR 101). */
@@ -182,22 +214,16 @@ export default function EvalComparisonView() {
       {data ? (
         <Comparison comparison={data} />
       ) : error !== undefined ? (
-        <section role="alert" className="flex flex-col gap-2">
-          <h1 className="m-0 text-xl font-semibold">These scorings can't be compared</h1>
-          <p className="m-0">{errorMessage(error)}</p>
-          <div className="flex gap-4">
-            <button
-              type="button"
-              onClick={reload}
-              className="cursor-pointer border-0 bg-transparent p-0 text-ink underline"
-            >
-              Try again
-            </button>
-            <Link to="/evaluation" className="text-ink underline">
-              Back to evaluation
-            </Link>
-          </div>
-        </section>
+        <>
+          <LoadError
+            what="the comparison"
+            error={error}
+            onRetry={refused(error) ? undefined : reload}
+          />
+          <Link to="/evaluation" className="text-ink underline">
+            Back to evaluation
+          </Link>
+        </>
       ) : (
         <p className="m-0 text-muted">Loading the comparison…</p>
       )}
@@ -209,9 +235,7 @@ function Comparison({ comparison }: { comparison: EvalComparison }) {
   const { datasets } = useEvalDatasets()
   const dataset = datasets.find((d) => d.id === comparison.datasetId)
   const modes = useRagModes()
-  const names = comparison.scorings.map(
-    (scoring) => `${scoring.agentName}, ${modes.find(scoring.ragMode)?.label ?? scoring.ragMode}`,
-  )
+  const names = scoringNames(comparison.scorings, (mode) => modes.find(mode)?.label ?? mode)
 
   return (
     <>
@@ -280,8 +304,8 @@ function AllFigures({ scorings, names }: { scorings: ComparedScoring[]; names: s
             <th className={HEAD}>
               <span className="sr-only">Figure</span>
             </th>
-            {names.map((name) => (
-              <th key={name} className={cx(HEAD, 'text-right')}>
+            {names.map((name, index) => (
+              <th key={scorings[index].scoringId} className={cx(HEAD, 'text-right')}>
                 {name}
               </th>
             ))}
@@ -324,11 +348,11 @@ function AllFigures({ scorings, names }: { scorings: ComparedScoring[]; names: s
                           key={scorings[index].scoringId}
                           className={cx(
                             CELL,
-                            index === top && 'font-semibold',
+                            top.has(index) && 'font-semibold',
                             value === null && 'text-muted',
                           )}
                         >
-                          {format(figure, value)}
+                          {format(figure, value, scorings[index])}
                         </td>
                       ))}
                     </tr>
@@ -415,7 +439,7 @@ function FigureBars({ scorings, names }: { scorings: ComparedScoring[]; names: s
       </div>
       <ul aria-label="Scorings" className="m-0 flex list-none gap-4 p-0 text-xs text-muted">
         {names.map((name, index) => (
-          <li key={name} className="flex items-center gap-1.5">
+          <li key={scorings[index].scoringId} className="flex items-center gap-1.5">
             <span aria-hidden="true" className={cx('h-2 w-3.5 rounded-sm', SHADES[index])} />
             {name}
           </li>
@@ -436,7 +460,7 @@ function FigureBars({ scorings, names }: { scorings: ComparedScoring[]; names: s
                 <div key={scoring.scoringId} className="flex items-center gap-2 text-xs">
                   <span className="w-30 shrink-0 truncate text-muted">{names[index]}</span>
                   {value === null ? (
-                    <span className="text-muted">{format(figure, value)}</span>
+                    <span className="text-muted">{format(figure, value, scoring)}</span>
                   ) : (
                     <>
                       <div aria-hidden="true" className="h-2 flex-1 bg-hairline">
@@ -445,7 +469,9 @@ function FigureBars({ scorings, names }: { scorings: ComparedScoring[]; names: s
                           style={{ width: `${scale > 0 ? (value / scale) * 100 : 0}%` }}
                         />
                       </div>
-                      <span className="min-w-13 text-right font-mono">{format(figure, value)}</span>
+                      <span className="min-w-13 text-right font-mono">
+                        {format(figure, value, scoring)}
+                      </span>
                     </>
                   )}
                 </div>

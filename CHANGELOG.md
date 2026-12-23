@@ -23,7 +23,7 @@ Agentic chat keeps the case conditions the user gives, such as the account and e
 the user for what is missing. An evaluation run can ask the benchmark's cases of an Agentic agent and report how they
 ended, what they cost and what evidence they found, and a scoring checks the answers such a run stored and the agent's
 tool use by rule, and lists each answer for a judge outside the application, with a second judge for disputes. The
-decisions are ADR 068–100 in
+decisions are ADR 068–101 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -320,7 +320,8 @@ decisions are ADR 068–100 in
   and cost over the cases all of them scored, by question type and by difficulty.
 - A completed scoring with nothing waiting is exported for the cross-check outside the application:
   `GET /api/eval/scorings/{id}/export` gives each judged answer with its question, the sources its judge read, its
-  final verdicts and its scores. It holds the benchmark's text and is kept out of the repository (ADR 101).
+  final verdicts and its scores, and counts the judged answers it left out because their sessions were deleted. It
+  holds the benchmark's text and is kept out of the repository (ADR 101).
 - `eval-crosscheck/`, outside the application and run by hand: DeepEval's faithfulness, answer relevancy and a G-Eval
   per statement, on a local model through Ollama, over a fixed sample of exported answers, with the agreement figures
   and the thresholds of ADR 101. Its tests use a fake judge and call no model.
@@ -330,8 +331,9 @@ decisions are ADR 068–100 in
   opened case shows its scores, each statement with its verdict, reason and judge, and the answer's claims.
 - A dataset's page lists its completed scorings, each with a tick; two or three of them open on a comparison page,
   which puts them side by side over their shared cases, grouped under answers, trajectory, retrieval and cost, then
-  shows one chosen figure as bars by question type or by difficulty. A trajectory not measured says so, and a refused
-  comparison shows why.
+  shows one chosen figure as bars by question type or by difficulty. The best value of each figure is bold, ties
+  included; a Naive or Hybrid trajectory reads "not measured"; scorings of one agent and mode are told apart by
+  model, then by place; and a refused comparison shows why, with nothing to try again.
 - Every evaluation screen shows its means and shares to two decimals, so a table scans at a glance.
 
 ### Chat
@@ -442,7 +444,7 @@ decisions are ADR 068–100 in
 
 ### Quality
 
-- 1736 backend tests and 544 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1736 backend tests and 547 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

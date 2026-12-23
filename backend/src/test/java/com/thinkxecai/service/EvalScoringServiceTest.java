@@ -496,6 +496,13 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(disputed.statements()).extracting(StatementVO::kind, StatementVO::holds, StatementVO::decidedBy)
                 .containsExactly(tuple("REQUIRED", false, "second judge"), tuple("REQUIRED", false, "second judge"),
                         tuple("FORBIDDEN", false, "judge"));
+        assertThat(export.leftOut()).isZero();
+
+        jdbcTemplate.update("DELETE FROM chat_session WHERE id = ?", sessions.get("Q-4"));
+        EvalScoringExportVO afterDelete = service.export(scoring);
+        assertThat(afterDelete.cases()).as("Q-4's answer is gone").extracting(ExportedCaseVO::externalId)
+                .containsExactly("Q-1", "Q-2");
+        assertThat(afterDelete.leftOut()).isEqualTo(1);
         assertThatThrownBy(() -> service.export(UUID.randomUUID()))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(404));
     }
