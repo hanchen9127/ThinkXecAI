@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.deepeval/
+# Exports and results hold the benchmark's text: they belong in a private folder, never here.
+*.json
+*.jsonl

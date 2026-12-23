@@ -321,6 +321,9 @@ decisions are ADR 068–100 in
 - A completed scoring with nothing waiting is exported for the cross-check outside the application:
   `GET /api/eval/scorings/{id}/export` gives each judged answer with its question, the sources its judge read, its
   final verdicts and its scores. It holds the benchmark's text and is kept out of the repository (ADR 101).
+- `eval-crosscheck/`, outside the application and run by hand: DeepEval's faithfulness, answer relevancy and a G-Eval
+  per statement, on a local model through Ollama, over a fixed sample of exported answers, with the agreement figures
+  and the thresholds of ADR 101. Its tests use a fake judge and call no model.
 - A completed agent run's page lists its scorings, latest first, with their progress and pass rate, and starts one.
   A scoring's page says what still waits for a judge, then shows its figures by question type in three views
   (Answers, Quality, Tool use) and its cases; an opened case shows its scores, each statement with its verdict,

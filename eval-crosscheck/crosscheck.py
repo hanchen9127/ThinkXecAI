@@ -1,0 +1,183 @@
+"""Cross-check the application's judges with DeepEval on a local model (ADR 101).
+
+Run by hand, outside the application; never in CI. Exports come from GET /api/eval/scorings/{id}/export and hold the
+benchmark's text, so they and the results stay in a private folder outside the repository.
+
+    python crosscheck.py run EXPORT.json [EXPORT.json ...] --out PRIVATE_DIR [--model qwen3:14b] [--cases 40]
+                         [--limit N]
+    python crosscheck.py summarize PRIVATE_DIR
+
+``run`` appends one line per answer to PRIVATE_DIR/results.jsonl and skips answers already there, so it can be stopped
+and run again. ``summarize`` writes PRIVATE_DIR/summary.json and prints it: figures only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Callable
+
+import agreement
+
+REPOSITORY = Path(__file__).resolve().parent.parent
+RESULTS = "results.jsonl"
+SUMMARY = "summary.json"
+CONTEXT = 32768
+
+
+def load(path: Path) -> dict:
+    """An export as the API gives it, with or without its response envelope."""
+    body = json.loads(path.read_text(encoding="utf-8"))
+    return body["data"] if "data" in body and "cases" not in body else body
+
+
+def private(out: Path) -> Path:
+    """``out``, refused when it is inside the repository: the results must never be committed."""
+    resolved = out.resolve()
+    if resolved == REPOSITORY or REPOSITORY in resolved.parents:
+        raise SystemExit(f"--out must be outside the repository ({REPOSITORY}).")
+    return resolved
+
+
+def items(exports: list[dict], chosen: list[str]) -> list[dict]:
+    """Each chosen case of each export, in the order chosen, then by export."""
+    wanted = set(chosen)
+    by_export = [{case["caseId"]: case for case in export["cases"] if case["caseId"] in wanted} for export in exports]
+    return [dict(by_export[i][case_id], mode=exports[i]["ragMode"]) for case_id in chosen
+            for i in range(len(exports))]
+
+
+def share(value: dict | None) -> float | None:
+    return None if value is None else value.get("share")
+
+
+def result(item: dict, verdicts: dict) -> dict:
+    """What is kept of one answer: its mode and case, and paired scores; no text.
+
+    ``verdicts`` is ``{faithfulness, relevancy, statements}`` from DeepEval: two scores (or None) and, for each of the
+    case's statements in order, whether it holds by DeepEval.
+    """
+    app_faith, app_relevancy = share(item.get("faithfulness")), share(item.get("relevancy"))
+    statements = [[statement["holds"], held] for statement, held in zip(item["statements"], verdicts["statements"])
+                  if statement["holds"] is not None and held is not None]
+    return {
+        "mode": item["mode"], "caseId": item["caseId"], "failed": False,
+        "faithfulness": None if app_faith is None or verdicts["faithfulness"] is None
+        else [app_faith, verdicts["faithfulness"]],
+        "relevancy": None if app_relevancy is None or verdicts["relevancy"] is None
+        else [app_relevancy, verdicts["relevancy"]],
+        "statements": statements,
+    }
+
+
+def run(exports: list[dict], cases: int, out: Path, judge: Callable[[dict], dict],
+        limit: int | None = None) -> int:
+    """Judges each chosen answer not yet in the results with ``judge`` and appends it; returns how many it judged.
+
+    An answer ``judge`` fails on is kept as failed, with only the kind of error, so it is counted and left out.
+    """
+    out = private(out)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / RESULTS
+    done = set()
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            row = json.loads(line)
+            done.add((row["mode"], row["caseId"]))
+    judged = 0
+    with path.open("a", encoding="utf-8") as results:
+        for item in items(exports, agreement.sample(exports, cases)):
+            if (item["mode"], item["caseId"]) in done:
+                continue
+            if limit is not None and judged >= limit:
+                break
+            try:
+                row = result(item, judge(item))
+            except Exception as error:  # noqa: BLE001 - any failure of the local model counts the answer as failed
+                row = {"mode": item["mode"], "caseId": item["caseId"], "failed": True,
+                       "error": type(error).__name__, "faithfulness": None, "relevancy": None, "statements": []}
+            results.write(json.dumps(row) + "\n")
+            results.flush()
+            judged += 1
+    return judged
+
+
+def summarize(out: Path) -> dict:
+    out = private(out)
+    rows = [json.loads(line) for line in (out / RESULTS).read_text(encoding="utf-8").splitlines()]
+    summary = agreement.summary(rows)
+    (out / SUMMARY).write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    return summary
+
+
+def deepeval_judge(model_name: str) -> Callable[[dict], dict]:
+    """DeepEval's faithfulness, answer relevancy and a G-Eval per statement, on ``model_name`` through Ollama."""
+    os.environ["DEEPEVAL_TELEMETRY_OPT_OUT"] = "YES"
+    from deepeval.metrics import AnswerRelevancyMetric, FaithfulnessMetric, GEval
+    from deepeval.models import OllamaModel
+    from deepeval.test_case import LLMTestCase, SingleTurnParams
+
+    class WithoutThinking:
+        """An Ollama client whose chats never think, so a reply is only the JSON DeepEval asked for."""
+
+        def __init__(self, client):
+            self._client = client
+
+        def chat(self, **kwargs):
+            return self._client.chat(think=False, **kwargs)
+
+    class LocalModel(OllamaModel):
+        def load_model(self, async_mode: bool = False):
+            return WithoutThinking(super().load_model(async_mode=False))
+
+    model = LocalModel(model=model_name, temperature=0, generation_kwargs={"num_ctx": CONTEXT})
+
+    def judge(item: dict) -> dict:
+        case = LLMTestCase(input=item["question"], actual_output=item["answer"],
+                           retrieval_context=item["sources"] or [""])
+        faithfulness = FaithfulnessMetric(model=model, async_mode=False, include_reason=False)
+        relevancy = AnswerRelevancyMetric(model=model, async_mode=False, include_reason=False)
+        faithfulness.measure(case, _show_indicator=False)
+        relevancy.measure(case, _show_indicator=False)
+        held = []
+        for statement in item["statements"]:
+            stated = GEval(name="Statement", model=model, async_mode=False, threshold=0.5,
+                           evaluation_params=[SingleTurnParams.INPUT, SingleTurnParams.ACTUAL_OUTPUT],
+                           evaluation_steps=[
+                               "Read this statement: " + statement["text"],
+                               "Decide whether the actual output states it, in any wording, as an answer to the input.",
+                               "Score 1 if it does and 0 if it does not, or the output contradicts it.",
+                           ])
+            stated.measure(case, _show_indicator=False)
+            held.append(stated.score >= 0.5)
+        return {"faithfulness": faithfulness.score if item["sources"] else None,
+                "relevancy": relevancy.score, "statements": held}
+
+    return judge
+
+
+def main(argv: list[str]) -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    start = commands.add_parser("run")
+    start.add_argument("exports", nargs="+", type=Path)
+    start.add_argument("--out", type=Path, required=True)
+    start.add_argument("--model", default="qwen3:14b")
+    start.add_argument("--cases", type=int, default=40)
+    start.add_argument("--limit", type=int)
+    report = commands.add_parser("summarize")
+    report.add_argument("out", type=Path)
+    args = parser.parse_args(argv)
+    if args.command == "run":
+        judged = run([load(path) for path in args.exports], args.cases, args.out, deepeval_judge(args.model),
+                     args.limit)
+        print(f"judged {judged} answers")
+    else:
+        print(json.dumps(summarize(args.out), indent=2))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
