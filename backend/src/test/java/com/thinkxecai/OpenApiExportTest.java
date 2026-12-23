@@ -74,7 +74,8 @@ class OpenApiExportTest {
             Map.entry("/api/eval/scorings/{scoringId}/waiting", List.of("get")),
             Map.entry("/api/eval/scorings/{scoringId}/waiting/{itemId}", List.of("post")),
             Map.entry("/api/eval/scorings/{scoringId}/stop", List.of("post")),
-            Map.entry("/api/eval/scorings/{scoringId}/resume", List.of("post"))));
+            Map.entry("/api/eval/scorings/{scoringId}/resume", List.of("post")),
+            Map.entry("/api/eval/comparisons", List.of("get"))));
 
     @Autowired
     private MockMvc mockMvc;

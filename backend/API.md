@@ -582,6 +582,30 @@ verdicts through this API.
 | `404`  | An unknown run, scoring, or waiting item                                                     |
 | `409`  | The run is not a completed agent run; a run, a scoring or an import is running; a resume of a running or completed scoring; the report or results of a scoring not completed; a judgement of an answer already judged, or a verdict on a statement already settled |
 
+## Scoring comparisons
+
+```
+GET    /eval/comparisons?scorings={scoringId},{scoringId}[,{scoringId}]
+```
+
+- **What it compares.** Two or three completed scorings of one dataset's agent runs, side by side (ADR 101), each over
+  the cases every one of them scored. A case that failed in one run, so was not scored there, is in none of the
+  figures; each scoring's own report still counts it.
+- **The comparison** is `{ datasetId, sharedCases, scorings }`, the scorings in the order named. Each is
+  `{ scoringId, runId, agentName, ragMode, model, overall, byQuestionType, byDifficulty }`, the agent as it was when
+  its run was accepted. `byQuestionType` has `{ questionType, figures }` for each type with shared cases;
+  `byDifficulty` has `{ difficulty, figures }` for each difficulty with shared cases, from 1 to 5.
+- **Figures** are `{ run, answers }`, computed as the reports compute them. `run` has the fields of an agent run
+  report's `agentic` figures: retrieval (`sections` and `records`, each `{ measured, recall, precision }`) and cost
+  (`turns`, `modelCalls`, `toolCalls`, `totalTokens` and the others). `answers` has the fields of a scoring report's
+  figures: the answers and the trajectory, which is null for a Naive or Hybrid run.
+
+| `code` | When                                                                                                    |
+|--------|---------------------------------------------------------------------------------------------------------|
+| `400`  | Fewer than 2 or more than 3 scorings; one named twice; two of one run; runs on different datasets; no shared case |
+| `404`  | An unknown scoring                                                                                      |
+| `409`  | A scoring that is not completed                                                                         |
+
 ## Outside `/api`
 
 - `GET /health` and `GET /sse-test` return plain text `ok`.

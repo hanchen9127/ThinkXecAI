@@ -315,6 +315,9 @@ decisions are ADR 068–100 in
   sections and has no tool-use figures. A scoring's results give each statement's text, the judge's claims and the
   case's question. Its report also gives the figures by difficulty, and how often word overlap matched the final
   verdict on the required statements (ADR 101).
+- Two or three completed scorings of one dataset are compared side by side (ADR 101):
+  `GET /api/eval/comparisons?scorings=…` gives, for each, its agent and mode, and its retrieval, answers, trajectory
+  and cost over the cases all of them scored, by question type and by difficulty.
 - A completed agent run's page lists its scorings, latest first, with their progress and pass rate, and starts one.
   A scoring's page says what still waits for a judge, then shows its figures by question type in three views
   (Answers, Quality, Tool use) and its cases; an opened case shows its scores, each statement with its verdict,
@@ -428,7 +431,7 @@ decisions are ADR 068–100 in
 
 ### Quality
 
-- 1731 backend tests and 540 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1735 backend tests and 540 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

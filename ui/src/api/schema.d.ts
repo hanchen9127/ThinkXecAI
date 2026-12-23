@@ -276,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/eval/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["compareEvalScorings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/eval/datasets": {
         parameters: {
             query?: never;
@@ -781,6 +797,12 @@ export interface components {
             data: components["schemas"]["EvalCaseVO"];
             message: string;
         };
+        ApiResponseEvalComparisonVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalComparisonVO"];
+            message: string;
+        };
         ApiResponseEvalDatasetVO: {
             /** Format: int32 */
             code: number;
@@ -1060,6 +1082,20 @@ export interface components {
             supported: boolean;
             text: string;
         };
+        ComparedFiguresVO: {
+            answers: components["schemas"]["FiguresVO"];
+            run: components["schemas"]["AgenticFiguresVO"];
+        };
+        ComparedScoringVO: {
+            agentName: string;
+            byDifficulty: components["schemas"]["DifficultyVO"][];
+            byQuestionType: components["schemas"]["QuestionTypeVO"][];
+            model: string;
+            overall: components["schemas"]["ComparedFiguresVO"];
+            ragMode: string;
+            runId: string;
+            scoringId: string;
+        };
         ConditionChangeVO: {
             /** @enum {string} */
             action: "SET" | "CLEAR";
@@ -1112,6 +1148,11 @@ export interface components {
             /** Format: int32 */
             difficulty: number;
             figures: components["schemas"]["FiguresVO"];
+        };
+        DifficultyVO: {
+            /** Format: int32 */
+            difficulty: number;
+            figures: components["schemas"]["ComparedFiguresVO"];
         };
         DocumentMetadataVO: {
             apiVersions: string[];
@@ -1189,6 +1230,12 @@ export interface components {
             source: "BENCHMARK" | "MANUAL";
             /** @enum {string} */
             split: "DEV" | "TEST";
+        };
+        EvalComparisonVO: {
+            datasetId: string;
+            scorings: components["schemas"]["ComparedScoringVO"][];
+            /** Format: int32 */
+            sharedCases: number;
         };
         EvalDatasetVO: {
             /** Format: int32 */
@@ -1416,6 +1463,11 @@ export interface components {
             } | null;
             /** Format: int32 */
             notMeasured: number;
+            /** @enum {string} */
+            questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
+        };
+        QuestionTypeVO: {
+            figures: components["schemas"]["ComparedFiguresVO"];
             /** @enum {string} */
             questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
         };
@@ -2178,6 +2230,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseEvalCaseVO"];
+                };
+            };
+        };
+    };
+    compareEvalScorings: {
+        parameters: {
+            query?: {
+                scorings?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalComparisonVO"];
                 };
             };
         };

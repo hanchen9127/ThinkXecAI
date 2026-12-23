@@ -38,7 +38,8 @@ public final class ScoringReport {
         return new EvalScoringReportVO(scoringId, figures(cases), byType, byDifficulty);
     }
 
-    static FiguresVO figures(List<ScoredCase> cases) {
+    /** The figures of {@code cases} alone; a comparison gives them for the cases its scorings share. */
+    public static FiguresVO figures(List<ScoredCase> cases) {
         int answered = (int) cases.stream().filter(ScoredCase::answered).count();
         int passed = (int) cases.stream().filter(scored -> Boolean.TRUE.equals(scored.passes())).count();
         int waiting = (int) cases.stream().filter(ScoredCase::undecided).count();

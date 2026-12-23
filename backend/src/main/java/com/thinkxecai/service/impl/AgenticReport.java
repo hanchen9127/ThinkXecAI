@@ -35,7 +35,8 @@ final class AgenticReport {
         return new AgenticReportVO(figures(cases), byType);
     }
 
-    private static AgenticFiguresVO figures(List<EvalAgentCaseRowEntity> cases) {
+    /** The figures of {@code cases} alone; a comparison gives them for the cases its scorings share. */
+    static AgenticFiguresVO figures(List<EvalAgentCaseRowEntity> cases) {
         List<EvalAgentCaseRowEntity> ended = cases.stream()
                 .filter(row -> outcome(row) != AgentCaseOutcome.FAILED).toList();
         List<OutcomeCountVO> outcomes = Arrays.stream(AgentCaseOutcome.values())
