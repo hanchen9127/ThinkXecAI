@@ -8,8 +8,9 @@ benchmark's text, so they and the results stay in a private folder outside the r
     python crosscheck.py summarize PRIVATE_DIR
 
 ``run`` appends one line per answer to PRIVATE_DIR/results.jsonl and skips answers already judged there, so it can be
-stopped and run again; an answer that failed is tried again. ``summarize`` keeps the latest line of each answer, writes
-PRIVATE_DIR/summary.json and prints it: figures only.
+stopped and run again; an answer that failed is tried again. It also writes each export's count of judged answers it
+left out to PRIVATE_DIR/left-out.json, and warns when one is above 0. ``summarize`` keeps the latest line of each
+answer, writes PRIVATE_DIR/summary.json with those counts and prints it: figures only.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ import agreement
 REPOSITORY = Path(__file__).resolve().parent.parent
 RESULTS = "results.jsonl"
 SUMMARY = "summary.json"
+LEFT_OUT = "left-out.json"
 CONTEXT = 32768
 
 
@@ -63,6 +65,14 @@ def key(row: dict) -> tuple:
     return row["scoringId"], row["caseId"]
 
 
+def rows(path: Path) -> list[dict]:
+    """The lines of a results file; refused when one was written before answers were known by their scoring."""
+    found = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    if any("scoringId" not in row for row in found):
+        raise SystemExit(f"{path} was written before answers were known by their scoring; move it aside and run again.")
+    return found
+
+
 def share(value: dict | None) -> float | None:
     return None if value is None else value.get("share")
 
@@ -96,12 +106,13 @@ def run(exports: list[dict], cases: int, out: Path, judge: Callable[[dict], dict
     out = private(out)
     out.mkdir(parents=True, exist_ok=True)
     path = out / RESULTS
-    done = set()
-    if path.exists():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            row = json.loads(line)
-            if not row["failed"]:
-                done.add(key(row))
+    done = {key(row) for row in rows(path) if not row["failed"]} if path.exists() else set()
+    left_out = {export["scoringId"]: export.get("leftOut", 0) for export in exports}
+    (out / LEFT_OUT).write_text(json.dumps(left_out, indent=2), encoding="utf-8")
+    for scoring, count in left_out.items():
+        if count:
+            print(f"warning: the export of scoring {scoring} left out {count} judged answers whose sessions were "
+                  "deleted; the sample is drawn from fewer answers", file=sys.stderr)
     judged = 0
     with path.open("a", encoding="utf-8") as results:
         for item in items(exports, agreement.sample(exports, cases)):
@@ -123,10 +134,11 @@ def run(exports: list[dict], cases: int, out: Path, judge: Callable[[dict], dict
 def summarize(out: Path) -> dict:
     out = private(out)
     latest = {}
-    for line in (out / RESULTS).read_text(encoding="utf-8").splitlines():
-        row = json.loads(line)
+    for row in rows(out / RESULTS):
         latest[key(row)] = row  # a later line of an answer, after a retry, replaces the earlier
     summary = agreement.summary(list(latest.values()))
+    left_out = out / LEFT_OUT
+    summary["leftOut"] = json.loads(left_out.read_text(encoding="utf-8")) if left_out.exists() else {}
     (out / SUMMARY).write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
 

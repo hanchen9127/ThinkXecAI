@@ -312,6 +312,41 @@ describe('the comparison page', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
 
+  it('offers to try again for a scoring not completed yet', async () => {
+    backend({
+      'GET /eval/comparisons?scorings=s1&scorings=s2': () => {
+        throw {
+          code: 409,
+          message: 'The scoring s2 is running; only completed scorings are compared.',
+        }
+      },
+    })
+    renderApp('/evaluation/compare?scorings=s1,s2')
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
+  it('bolds values that tie as they are shown', async () => {
+    backend({
+      'GET /eval/comparisons?scorings=s1&scorings=s2': {
+        datasetId: 'd1',
+        sharedCases: 3,
+        scorings: [
+          compared('s1', 'r1', 'Support desk', 'NAIVE', figures({ passRate: 0.8333 })),
+          compared('s2', 'r2', 'Support desk', 'HYBRID', figures({ passRate: 0.8334 })),
+        ],
+      },
+    })
+    renderApp('/evaluation/compare?scorings=s1,s2')
+    const table = within(await screen.findByRole('region', { name: 'All shared cases' }))
+
+    const row = within(table.getByRole('rowheader', { name: 'Pass rate' }).closest('tr')!)
+    expect(row.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['0.83', '0.83'])
+    expect(
+      row.getAllByRole('cell').map((cell) => cell.classList.contains('font-semibold')),
+    ).toEqual([false, false])
+  })
+
   it('offers to try again when the server could not answer', async () => {
     backend({
       'GET /eval/comparisons?scorings=s1&scorings=s2': () => {

@@ -137,3 +137,21 @@ def test_importing_the_script_does_not_load_deepeval():
     loaded = subprocess.run([sys.executable, "-c", "import crosscheck, sys; print('deepeval' in sys.modules)"],
                             cwd=crosscheck.REPOSITORY / "eval-crosscheck", capture_output=True, text=True, check=True)
     assert loaded.stdout.strip() == "False"
+
+
+def test_results_written_before_answers_had_a_scoring_are_refused(tmp_path):
+    (tmp_path / crosscheck.RESULTS).write_text(json.dumps({"mode": "NAIVE", "caseId": "a", "failed": False}) + "\n")
+
+    with pytest.raises(SystemExit, match="move it aside"):
+        crosscheck.run([export("NAIVE", case("a"))], 1, tmp_path, agreeing)
+    with pytest.raises(SystemExit, match="move it aside"):
+        crosscheck.summarize(tmp_path)
+
+
+def test_answers_an_export_left_out_are_warned_of_and_counted(tmp_path, capsys):
+    exports = [dict(export("NAIVE", case("a")), leftOut=2), export("AGENTIC", case("a"))]
+
+    crosscheck.run(exports, 1, tmp_path, agreeing)
+
+    assert "scoring s-NAIVE left out 2" in capsys.readouterr().err
+    assert crosscheck.summarize(tmp_path)["leftOut"] == {"s-NAIVE": 2, "s-AGENTIC": 0}

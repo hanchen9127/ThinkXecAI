@@ -13,8 +13,8 @@ import java.util.List;
  *
  * @param ragMode the mode of the run's agent
  * @param cases   its judged cases, by external id; a case without an answer is left out
- * @param leftOut the judged cases left out because their answer is gone (their chat session was deleted), so the
- *                cross-check knows its sample is smaller than what was judged
+ * @param leftOut the judged cases left out because their answer is gone (their chat session was deleted); the
+ *                cross-check warns of them and records them in its summary
  */
 public record EvalScoringExportVO(String scoringId, String runId, String ragMode, List<ExportedCaseVO> cases,
                                   int leftOut) {

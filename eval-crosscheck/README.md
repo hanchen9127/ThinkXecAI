@@ -51,7 +51,9 @@ Then score a sample, first one answer to check that the model fits on the GPU:
 `--cases 40` takes 40 cases judged in every export, the same for each mode, spread across question types by a fixed
 rule. A run can be stopped and run again: answers already in the results are skipped, and an answer the model failed
 on is tried again. Each answer is known by its scoring and case, so two exports of one mode never mix, and the summary
-reads the latest line of each answer. An answer still failed is counted as failed and left out of the figures.
+reads the latest line of each answer. An answer still failed is counted as failed and left out of the figures. An
+export's `leftOut`, judged answers whose sessions were deleted, is warned of and kept in `summary.json`; results
+written before answers were known by their scoring are refused, to be moved aside.
 
 ## Test
 

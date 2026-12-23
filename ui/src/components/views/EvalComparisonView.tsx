@@ -172,7 +172,9 @@ function format(figure: Figure, value: number | null, scoring: ComparedScoring):
  * The indexes of a row's best value, every one when tied; none when fewer than two scorings have a value or all
  * are equal, since then nothing stands out.
  */
-function best(figure: Figure, values: (number | null)[]): Set<number> {
+function best(figure: Figure, raw: (number | null)[]): Set<number> {
+  // A tie is judged on what is shown: means and shares to two decimals, counts as whole numbers.
+  const values = raw.map((value) => (value === null ? null : Math.round(value * 100) / 100))
   const known = values.filter((value): value is number => value !== null)
   if (figure.higher === undefined || known.length < 2) return new Set()
   const top = figure.higher ? Math.max(...known) : Math.min(...known)
@@ -194,9 +196,12 @@ function scoringNames(scorings: ComparedScoring[], modeLabel: (mode: string) => 
   )
 }
 
-/** A refusal (400, 404, 409) says why; trying it again gives the same answer. */
+/**
+ * A refusal (400, 404) says why, and trying it again gives the same answer. A 409, a scoring not completed yet, may
+ * pass once it completes, so it can be tried again.
+ */
 function refused(error: unknown): boolean {
-  return error instanceof ApiError && error.code >= 400 && error.code < 500
+  return error instanceof ApiError && (error.code === 400 || error.code === 404)
 }
 
 /** `/evaluation/compare?scorings=a,b[,c]`: two or three completed scorings of one dataset (ADR 101). */

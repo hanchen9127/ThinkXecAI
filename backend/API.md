@@ -569,7 +569,7 @@ verdicts through this API.
   question, answer, sources, statements, faithfulness, relevancy }`. `sources` are what its judge was shown: the tool
   results, or a Naive or Hybrid run's retrieved sections. `statements` are as in the results, with final verdicts. A
   case without an answer is left out, and so is a judged case whose chat session was deleted since: `leftOut`
-  counts those, so the cross-check knows its sample is smaller than what was judged. It is `409` until the scoring is completed with nothing waiting. It holds the
+  counts those, and the cross-check warns of them and records them in its summary. It is `409` until the scoring is completed with nothing waiting. It holds the
   benchmark's text, so keep it out of the repository.
 - **The waiting list.** `GET …/waiting` lists what waits: first each answer not yet judged, by case, then each
   disputed statement. Each item is `{ id, kind, question, answer, required, forbidden, toolResults, statement }`.

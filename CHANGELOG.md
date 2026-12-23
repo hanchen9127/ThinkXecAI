@@ -324,7 +324,8 @@ decisions are ADR 068–101 in
   holds the benchmark's text and is kept out of the repository (ADR 101).
 - `eval-crosscheck/`, outside the application and run by hand: DeepEval's faithfulness, answer relevancy and a G-Eval
   per statement, on a local model through Ollama, over a fixed sample of exported answers, with the agreement figures
-  and the thresholds of ADR 101. Its tests use a fake judge and call no model.
+  and the thresholds of ADR 101. It warns of an export's left-out answers and records them in its summary. Its tests
+  use a fake judge and call no model.
 - A completed agent run's page lists its scorings, latest first, with their progress and pass rate, and starts one.
   A scoring's page says what still waits for a judge, then shows its figures by question type and by difficulty in
   three views (Answers, Quality, Tool use), with how often word overlap agreed in the Answers view, and its cases; an
@@ -332,8 +333,9 @@ decisions are ADR 068–101 in
 - A dataset's page lists its completed scorings, each with a tick; two or three of them open on a comparison page,
   which puts them side by side over their shared cases, grouped under answers, trajectory, retrieval and cost, then
   shows one chosen figure as bars by question type or by difficulty. The best value of each figure is bold, ties
-  included; a Naive or Hybrid trajectory reads "not measured"; scorings of one agent and mode are told apart by
-  model, then by place; and a refused comparison shows why, with nothing to try again.
+  as shown included; a Naive or Hybrid trajectory reads "not measured"; scorings of one agent and mode are told
+  apart by model, then by place; and a refused comparison shows why, offering to try again only for a scoring not
+  completed yet or a server error.
 - Every evaluation screen shows its means and shares to two decimals, so a table scans at a glance.
 
 ### Chat
@@ -444,7 +446,7 @@ decisions are ADR 068–101 in
 
 ### Quality
 
-- 1736 backend tests and 547 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1736 backend tests and 549 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
