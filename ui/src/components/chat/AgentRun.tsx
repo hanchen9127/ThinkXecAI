@@ -49,6 +49,7 @@ export default function AgentRun({
   onRetry,
   sections,
   knowledgeRows,
+  writing,
 }: {
   agentName: string
   steps: Step[]
@@ -61,6 +62,8 @@ export default function AgentRun({
   sections?: number
   /** The knowledge tool calls' log rows by tool message: such a call opens its sections (ADR 095). */
   knowledgeRows?: Map<string, RetrievalLogEntry>
+  /** While working, the text so far of the reply being written (ADR 103): shown in the waiting row's place. */
+  writing?: string
 }) {
   const [expanded, setExpanded] = useState(false)
   const rows = toRows(steps)
@@ -157,7 +160,14 @@ export default function AgentRun({
               ))}
               {working && (
                 <RailItem dot="bg-line" last fresh={fresh(WAITING)} grows={false}>
-                  <Waiting agentName={agentName} steps={rows.length} since={since} />
+                  {writing ? (
+                    // Not saved yet: the saved message replaces it, as an answer or a step.
+                    <div role="status" aria-label={`${agentName} is writing`}>
+                      <Markdown text={writing} className="max-w-prose text-answer" />
+                    </div>
+                  ) : (
+                    <Waiting agentName={agentName} steps={rows.length} since={since} />
+                  )}
                 </RailItem>
               )}
             </ol>

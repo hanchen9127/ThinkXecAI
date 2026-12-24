@@ -24,6 +24,9 @@ public interface ChatMessageMapper {
     /** All messages of a session, oldest first (the chat history view). */
     List<ChatMessageEntity> listBySessionId(@Param("sessionId") UUID sessionId);
 
+    /** The messages of a session numbered after {@code after}, by number (ADR 103); 0 gives them all. */
+    List<ChatMessageEntity> listBySessionIdAfter(@Param("sessionId") UUID sessionId, @Param("after") long after);
+
     /**
      * The latest {@code limit} messages of a session, returned oldest first (the agent's memory).
      * Not the first {@code limit} messages: a long session must still include the newest question.

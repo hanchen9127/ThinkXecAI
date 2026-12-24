@@ -43,7 +43,8 @@ import java.util.function.BooleanSupplier;
  * attaches the sections to its in-memory copy of the question (ADR 069, 070, 074); that is not a step.
  * <p>
  * Each saved message is handed to the {@link GeneratedMessagePublisher}; whatever delivery does, the
- * run goes on (ISSUE-007). Built by {@link AgentRuntimeFactory}, run once by {@link AgentRunner}.
+ * run goes on (ISSUE-007). A chat run's model calls stream ({@link StreamedCall}, ADR 103), publishing the text so
+ * far as it is written; an evaluation run's are plain calls. Built by {@link AgentRuntimeFactory}, run once by {@link AgentRunner}.
  */
 @Slf4j
 public class AgentRuntime {
@@ -82,6 +83,8 @@ public class AgentRuntime {
     private final AskUserTool askUser;
     /** The user message a chat run answers, whose stored run each save updates (ADR 102); null for an evaluation. */
     private final UUID runMessageId;
+    /** A chat run's streamed calls; null for an evaluation run, whose calls are plain (ADR 103). */
+    private final StreamedCall streamed;
     /** The step under way, saved with each of its messages. */
     private int step;
 
@@ -90,7 +93,7 @@ public class AgentRuntime {
                  ToolCallingManager toolCallingManager, ToolOutcomes outcomes,
                  GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
                  FixedRetrieval fixedRetrieval, RetrievalLogService retrievalLog, String mode, RunBudget budget,
-                 AskUserTool askUser, UUID runMessageId) {
+                 AskUserTool askUser, UUID runMessageId, StreamedCall streamed) {
         this.agentId = agentId;
         this.sessionId = sessionId;
         this.chatClient = chatClient;
@@ -107,6 +110,7 @@ public class AgentRuntime {
         this.budget = budget;
         this.askUser = askUser;
         this.runMessageId = runMessageId;
+        this.streamed = streamed;
     }
 
     /** The run's model-call limit; only for a mode with limits. */
@@ -233,7 +237,7 @@ public class AgentRuntime {
         }
         ChatResponse response;
         try {
-            response = chatClient.prompt(prompt).call().chatResponse();
+            response = streamed == null ? chatClient.prompt(prompt).call().chatResponse() : streamed.call(prompt);
         } catch (RuntimeException e) {
             throw new AgentRunFailure(AgentNotices.MODEL_FAILED, "Model call failed", e);
         }

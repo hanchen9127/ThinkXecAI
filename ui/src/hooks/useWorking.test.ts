@@ -13,7 +13,7 @@ function message(
   metadata: ChatMessage['metadata'] = null,
 ): ChatMessage {
   const at = new Date(NOW.getTime() - ago).toISOString().slice(0, -1)
-  return { id, sessionId: 's1', role, content: 'x', metadata, createdAt: at, updatedAt: at }
+  return { id, sessionId: 's1', seq: 1, role, content: 'x', metadata, createdAt: at, updatedAt: at }
 }
 const withTools = { toolCalls: [{ id: 'c1', type: 'function', name: 'dateTool', arguments: '{}' }] }
 const result = {

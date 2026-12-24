@@ -2,14 +2,14 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.thinkxecai.mapper.ChatMessageMapper">
 
-    <sql id="columns">id, session_id, role, content, metadata, created_at, updated_at</sql>
+    <sql id="columns">id, session_id, seq, role, content, metadata, created_at, updated_at</sql>
 
     <!--
         metadata is a nullable JSONB column: the text parameter is cast with ::jsonb, and a null
-        value is simply stored as NULL. Timestamps are left to the column defaults.
+        value is simply stored as NULL. Timestamps are left to the column defaults; seq to V24's trigger.
     -->
     <insert id="insert" useGeneratedKeys="true"
-            keyProperty="id,createdAt,updatedAt" keyColumn="id,created_at,updated_at">
+            keyProperty="id,seq,createdAt,updatedAt" keyColumn="id,seq,created_at,updated_at">
         INSERT INTO chat_message (session_id, role, content, metadata)
         VALUES (#{sessionId}, #{role}, #{content}, #{metadata}::jsonb)
     </insert>
@@ -29,34 +29,41 @@
         SELECT <include refid="columns"/>
         FROM chat_message
         WHERE session_id = #{sessionId}
-        ORDER BY created_at ASC
+        ORDER BY seq
     </select>
 
-    <!-- Latest N: the inner query picks the newest rows, the outer query puts them back in chronological order. -->
+    <select id="listBySessionIdAfter" resultType="com.thinkxecai.model.entity.ChatMessageEntity">
+        SELECT <include refid="columns"/>
+        FROM chat_message
+        WHERE session_id = #{sessionId} AND seq &gt; #{after}
+        ORDER BY seq
+    </select>
+
+    <!-- Latest N: the inner query picks the newest rows, the outer query puts them back in the order saved (seq). -->
     <select id="selectRecentBySessionId" resultType="com.thinkxecai.model.entity.ChatMessageEntity">
         SELECT <include refid="columns"/>
         FROM (
             SELECT <include refid="columns"/>
             FROM chat_message
             WHERE session_id = #{sessionId}
-            ORDER BY created_at DESC
+            ORDER BY seq DESC
             LIMIT #{limit}
         ) recent
-        ORDER BY created_at ASC
+        ORDER BY seq
     </select>
 
     <!-- A run's memory (ADR 046): the latest N up to and including the run's own message, then the newest
-         laterLimit rows after it that are not user messages (those belong to later runs). -->
+         laterLimit rows after it that are not user messages (those belong to later runs). In the order saved. -->
     <select id="selectTurnBySessionId" resultType="com.thinkxecai.model.entity.ChatMessageEntity">
         WITH run_trigger AS (
-            SELECT created_at FROM chat_message WHERE id = #{triggerId} AND session_id = #{sessionId}
+            SELECT seq FROM chat_message WHERE id = #{triggerId} AND session_id = #{sessionId}
         )
         SELECT <include refid="columns"/>
         FROM (
             SELECT <include refid="columns"/>
             FROM chat_message
-            WHERE session_id = #{sessionId} AND created_at &lt;= (SELECT created_at FROM run_trigger)
-            ORDER BY created_at DESC
+            WHERE session_id = #{sessionId} AND seq &lt;= (SELECT seq FROM run_trigger)
+            ORDER BY seq DESC
             LIMIT #{limit}
         ) older
         UNION ALL
@@ -64,11 +71,11 @@
         FROM (
             SELECT <include refid="columns"/>
             FROM chat_message
-            WHERE session_id = #{sessionId} AND role &lt;&gt; 'user' AND created_at &gt; (SELECT created_at FROM run_trigger)
-            ORDER BY created_at DESC
+            WHERE session_id = #{sessionId} AND role &lt;&gt; 'user' AND seq &gt; (SELECT seq FROM run_trigger)
+            ORDER BY seq DESC
             LIMIT #{laterLimit}
         ) later
-        ORDER BY created_at ASC
+        ORDER BY seq
     </select>
 
     <delete id="deleteById">

@@ -24,7 +24,9 @@ class ChatClientRegistryTest {
     private final ChatClient qwen = mock(ChatClient.class);
     private final Map<String, ChatClient> clients =
             Map.of("deepseek-flash", deepSeek, "gemini-3.8-flash", gemini, "qwen3.8-flash", qwen);
-    private final ChatClientRegistry registry = new ChatClientRegistry(clients, GEMINI_KEY);
+    private final ChatClient geminiStream = mock(ChatClient.class);
+    private final StreamingChatClients streams = new StreamingChatClients(Map.of("gemini-3.8-flash", geminiStream));
+    private final ChatClientRegistry registry = new ChatClientRegistry(clients, streams, GEMINI_KEY);
 
     @Test
     void eachModelNameResolvesToItsClient() {
@@ -36,7 +38,7 @@ class ChatClientRegistryTest {
     @ParameterizedTest
     @ValueSource(strings = {"", " "})
     void withoutAGeminiKeyGeminiIsRefusedAndTheOthersResolve(String geminiKey) {
-        ChatClientRegistry withoutGemini = new ChatClientRegistry(clients, geminiKey);
+        ChatClientRegistry withoutGemini = new ChatClientRegistry(clients, streams, geminiKey);
 
         assertThatThrownBy(() -> withoutGemini.get("gemini-3.8-flash"))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -58,6 +60,30 @@ class ChatClientRegistryTest {
         assertThatThrownBy(() -> registry.get(" deepseek-flash")).isInstanceOf(IllegalArgumentException.class);
     }
 
+    // ADR 103: Gemini streams through a client of its own; the others through their plain client
+    @Test
+    void aModelStreamsThroughItsOwnStreamingClientWhereItHasOne() {
+        assertThat(registry.getForStreaming("gemini-3.8-flash")).isSameAs(geminiStream);
+        assertThat(registry.getForStreaming("deepseek-flash")).isSameAs(deepSeek);
+        assertThat(registry.getForStreaming("qwen3.8-flash")).isSameAs(qwen);
+    }
+
+    // ADR 103: DeepSeek's and Qwen's streams end with a finish reason; Gemini's client gives every piece one
+    @Test
+    void onlyAModelWhoseStreamsEndWithAFinishReasonIsCheckedForIt() {
+        assertThat(registry.streamEndsWithFinish("deepseek-flash")).isTrue();
+        assertThat(registry.streamEndsWithFinish("qwen3.8-flash")).isTrue();
+        assertThat(registry.streamEndsWithFinish("gemini-3.8-flash")).isFalse();
+    }
+
+    @Test
+    void streamingIsRefusedAsAPlainCallIs() {
+        assertThatThrownBy(() -> registry.getForStreaming("gpt-5.4-mini")).isInstanceOf(IllegalArgumentException.class);
+        ChatClientRegistry withoutGemini = new ChatClientRegistry(clients, streams, "");
+        assertThatThrownBy(() -> withoutGemini.getForStreaming("gemini-3.8-flash"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not configured");
+    }
+
     @Test
     void noNameFails() {
         assertThatThrownBy(() -> registry.get(null))
@@ -68,7 +94,7 @@ class ChatClientRegistryTest {
     @Test
     void aMissingClientFailsAtStartup() {
         assertThatThrownBy(() -> new ChatClientRegistry(Map.of("deepseek-flash", deepSeek, "gemini-3.8-flash", gemini),
-                GEMINI_KEY))
+                streams, GEMINI_KEY))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("missing: [qwen3.8-flash]");
     }
@@ -78,7 +104,7 @@ class ChatClientRegistryTest {
         Map<String, ChatClient> withExtra = Map.of("deepseek-flash", deepSeek, "gemini-3.8-flash", gemini,
                 "qwen3.8-flash", qwen, "gpt-5.4-mini", mock(ChatClient.class));
 
-        assertThatThrownBy(() -> new ChatClientRegistry(withExtra, GEMINI_KEY))
+        assertThatThrownBy(() -> new ChatClientRegistry(withExtra, streams, GEMINI_KEY))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("unexpected: [gpt-5.4-mini]");
     }

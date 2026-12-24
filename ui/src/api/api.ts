@@ -152,9 +152,11 @@ export type ChatMessage = Schemas['ChatMessageVO']
 /** Always a user message; assistant, tool, and system messages come only from the agent runtime. */
 export type CreateChatMessageRequest = RequestBody<'/api/chat-messages', 'post'>
 
-export function listChatMessagesBySession(sessionId: string) {
+/** A chat's messages in the order they were saved; with `after`, only those numbered above it (ADR 103). */
+export function listChatMessagesBySession(sessionId: string, after?: number) {
   return http.get<ResponseData<'/api/chat-messages/session/{sessionId}', 'get'>>(
     path`/chat-messages/session/${sessionId}`,
+    { after },
   )
 }
 
@@ -451,6 +453,7 @@ export function getEvalComparison(scoringIds: readonly string[]) {
 
 export type SseMessageType =
   | 'AI_GENERATED_CONTENT'
+  | 'AI_TEXT'
   | 'AI_PLANNING'
   | 'AI_THINKING'
   | 'AI_EXECUTING'

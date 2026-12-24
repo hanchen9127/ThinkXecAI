@@ -76,6 +76,7 @@ class HybridRunTest extends ServiceTestSupport {
     @BeforeEach
     void aHybridAgent() {
         when(chatClientRegistry.get(MODEL)).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.getForStreaming(MODEL)).thenReturn(ChatClient.builder(model).build());
         when(embeddingModel.embed(anyString())).thenReturn(unitVector(0f));
         when(reranker.rerank(anyString(), any(), anyInt())).thenAnswer(call ->
                 lastFirst(call.getArgument(1), call.getArgument(2)));

@@ -33,7 +33,16 @@ let clock = 0
 const msg = (role: string, content: string | null, metadata: object | null = null) => {
   clock += 1
   const at = `2026-11-02T03:00:${String(clock).padStart(2, '0')}`
-  return { id: `m${clock}`, sessionId: 's1', role, content, metadata, createdAt: at, updatedAt: at }
+  return {
+    id: `m${clock}`,
+    sessionId: 's1',
+    seq: clock,
+    role,
+    content,
+    metadata,
+    createdAt: at,
+    updatedAt: at,
+  }
 }
 const toolCall = (id: string, name: string, args: string) => ({
   toolCalls: [{ id, type: 'function', name, arguments: args }],

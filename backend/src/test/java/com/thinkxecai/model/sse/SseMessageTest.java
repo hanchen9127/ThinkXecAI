@@ -60,7 +60,7 @@ class SseMessageTest {
     }
 
     private static ChatMessageVO toolCall() {
-        return new ChatMessageVO(ID.toString(), SESSION.toString(), ChatMessageRole.ASSISTANT, "",
+        return new ChatMessageVO(ID.toString(), SESSION.toString(), 7L, ChatMessageRole.ASSISTANT, "",
                 new ChatMessageMetadata(List.of(new ToolCallMetadata("call_1", "function", "getDate", "{}")), null),
                 CREATED, CREATED);
     }
@@ -89,13 +89,14 @@ class SseMessageTest {
     @Test
     void thePushedMessageIsTheJsonTheHistoryReturns() throws Exception {
         ChatMessageVO message = toolCall();
-        when(service.listChatMessagesBySession(SESSION)).thenReturn(List.of(message));
+        when(service.listChatMessagesBySession(SESSION, null)).thenReturn(List.of(message));
         ObjectMapper mapper = mvcObjectMapper();
 
         String history = mockMvc.perform(get("/api/chat-messages/session/" + SESSION))
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(mapper.valueToTree(SseMessage.generated(message)).get("payload").get("message"))
+        // both sides parsed from text, so a number compares by value, not by its node type
+        assertThat(mapper.readTree(mapper.writeValueAsString(SseMessage.generated(message))).get("payload").get("message"))
                 .isEqualTo(mapper.readTree(history).get("data").get(0));
     }
 

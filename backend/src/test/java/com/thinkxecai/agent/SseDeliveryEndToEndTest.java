@@ -69,6 +69,7 @@ class SseDeliveryEndToEndTest extends ServiceTestSupport {
     @BeforeEach
     void agentAndSession() {
         when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.getForStreaming("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         session = insertChatSession(insertAgent(MARKER), MARKER);
     }
 
@@ -152,12 +153,14 @@ class SseDeliveryEndToEndTest extends ServiceTestSupport {
 
         send("What is the date?");
 
-        List<JsonNode> pushed = List.of(pushedMessage(client.next()), pushedMessage(client.next()),
-                pushedMessage(client.next()));
+        List<JsonNode> pushed = List.of(pushedMessage(client.saved()), pushedMessage(client.saved()),
+                pushedMessage(client.saved()));
         awaitRows(4);
         // the user's own message is not pushed: the page that sent it has it already
         assertThat(pushed).containsExactlyElementsOf(history().subList(1, 4));
         assertThat(pushed).extracting(message -> message.get("role").asText()).containsExactly("assistant", "tool", "assistant");
+        // Scenario: An answer streams, then is saved (ADR 103): the tool call had no text, so only the answer's
+        assertThat(client.texts).containsExactly("It is today.");
     }
 
     @Test
@@ -177,8 +180,8 @@ class SseDeliveryEndToEndTest extends ServiceTestSupport {
         model.thenCall("", call("d", "getDate", "{}")).then(after(closed, "It is today."));
 
         send("What is the date?");
-        pushedMessage(client.next());
-        pushedMessage(client.next());
+        pushedMessage(client.saved());
+        pushedMessage(client.saved());
         client.close();
         closed.countDown();
 
@@ -194,14 +197,14 @@ class SseDeliveryEndToEndTest extends ServiceTestSupport {
         model.thenCall("", call("d", "getDate", "{}")).then(after(secondConnected, "It is today."));
 
         send("What is the date?");
-        pushedMessage(first.next());
-        pushedMessage(first.next());
+        pushedMessage(first.saved());
+        pushedMessage(first.saved());
         SseClient second = connect();
         secondConnected.countDown();
 
         assertThat(first.next()).isEqualTo(new Event("replaced", "replaced"));
         assertThat(first.next()).isEqualTo(SseClient.END);
-        JsonNode answer = pushedMessage(second.next());
+        JsonNode answer = pushedMessage(second.saved());
         awaitRows(4);
         assertThat(answer).isEqualTo(history().get(3));
         assertThat(answer.get("content").asText()).isEqualTo("It is today.");
@@ -271,6 +274,25 @@ class SseDeliveryEndToEndTest extends ServiceTestSupport {
             Event event = events.poll(WAIT.toSeconds(), TimeUnit.SECONDS);
             assertThat(event).as("an event within %s", WAIT).isNotNull();
             return event;
+        }
+
+        /** The texts so far of streamed replies (ADR 103), in the order they came, as {@link #saved} skipped them. */
+        final List<String> texts = new ArrayList<>();
+
+        /** The next event that is not a streamed reply's text so far. */
+        Event saved() throws Exception {
+            while (true) {
+                Event event = next();
+                if (!event.name().equals("message")) {
+                    return event;
+                }
+                JsonNode json = JSON.readTree(event.data());
+                if (!json.get("type").asText().equals("AI_TEXT")) {
+                    return event;
+                }
+                assertThat(json.get("payload").get("message").isNull()).as("a text event has no message").isTrue();
+                texts.add(json.get("payload").get("statusText").asText());
+            }
         }
 
         /** As closing the tab does: the connection goes away. */

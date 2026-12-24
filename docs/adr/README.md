@@ -111,5 +111,6 @@ Short records of the important decisions in ThinkXecAI: the problem, the options
 | [100](v2/adr100_multi_turn_runs.md) | An evaluation run takes one agent in any mode and asks each case once (consistency is not measured in v2); cases that hold facts back are played with a simulated user that follows the benchmark's keyword rule, from a private file, up to the case's turn limit; a Naive or Hybrid reply is the answer; the last reply is scored, Naive and Hybrid against their retrieved sections and without a trajectory (amends 097, 099) | 2026-12-22 |
 | [101](v2/adr101_mode_comparison.md) | The three modes are compared side by side on the cases all of them scored, and DeepEval on a local model cross-checks the judges; no hand labels | 2026-12-23 |
 | [102](v2/adr102_reliable_sending.md) | A chat run is stored with its message, a required request id makes sending safe, a restart marks runs interrupted and Try again reruns them | 2026-12-24 |
+| [103](v2/adr103_sse_resume_and_streaming.md) | Saved messages are numbered per session, a reconnect reads what it missed, and chat answers stream as they are written | 2026-12-24 |
 
 New ADRs follow the format in these files: Status, Context, Options considered, Decision, Trade-offs. A changed decision gets a new ADR that supersedes the old one.

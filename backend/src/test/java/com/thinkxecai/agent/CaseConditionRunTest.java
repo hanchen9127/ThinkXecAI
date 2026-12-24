@@ -76,6 +76,7 @@ class CaseConditionRunTest extends ServiceTestSupport {
     @BeforeEach
     void anAgenticAgentWithThePack() {
         when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.getForStreaming("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         agent = insertAgent("Investigator");
         jdbcTemplate.update("UPDATE agent SET rag_mode = 'AGENTIC', allowed_tool_packs = ?::jsonb WHERE id = ?",
                 "[\"" + PACK + "\"]", agent);

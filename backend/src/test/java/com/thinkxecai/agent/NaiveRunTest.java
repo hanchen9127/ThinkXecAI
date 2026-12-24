@@ -85,6 +85,7 @@ class NaiveRunTest extends ServiceTestSupport {
     @BeforeEach
     void agentAndSession() {
         when(chatClientRegistry.get(MODEL)).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.getForStreaming(MODEL)).thenReturn(ChatClient.builder(model).build());
         when(embeddingModel.embed(anyString())).thenReturn(vector(10, 1f));
         agent = insertAgent("Helper");
         session = insertChatSession(agent, "chat");

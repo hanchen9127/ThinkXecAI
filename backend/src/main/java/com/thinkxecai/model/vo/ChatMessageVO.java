@@ -18,6 +18,8 @@ public class ChatMessageVO {
 
     private String id;
     private String sessionId;
+    /** The message's number in its session, from 1, in the order messages were saved (ADR 103). */
+    private Long seq;
     private ChatMessageRole role;
     @Nullable
     private String content;

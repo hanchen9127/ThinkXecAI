@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type ChatMessage, createChatMessage, listChatMessagesBySession } from '../api/api'
 import { useRemoteData } from './useRemoteData'
 import { useRequestIds } from './useRequestIds'
@@ -20,12 +20,39 @@ export function useChatMessages(sessionId: string) {
     }
     return [...byId.values()]
   }, [data, received])
+  // The highest number heard from a load or the stream. A sent message's own number is left out: a reply saved
+  // before it while the stream was down would be skipped by a catch-up after it (ADR 103).
+  const heard = useRef(0)
+  useEffect(() => {
+    for (const message of data ?? []) heard.current = Math.max(heard.current, message.seq)
+  }, [data])
 
-  const receive = useCallback((message: ChatMessage) => {
+  const add = useCallback((message: ChatMessage) => {
     setReceived((current) =>
       current.some((m) => m.id === message.id) ? current : [...current, message],
     )
   }, [])
+
+  /** Adds a message the stream or a catch-up brought. */
+  const receive = useCallback(
+    (message: ChatMessage) => {
+      heard.current = Math.max(heard.current, message.seq)
+      add(message)
+    },
+    [add],
+  )
+
+  /**
+   * Loads what was saved after the highest number heard, or every message when none was: what a reconnect may
+   * have missed (ADR 103). If that fails, the whole history is loaded again.
+   */
+  const catchUp = useCallback(() => {
+    const highest = heard.current
+    listChatMessagesBySession(sessionId, highest === 0 ? undefined : highest).then(
+      (missed) => missed.forEach(receive),
+      () => reload(),
+    )
+  }, [sessionId, receive, reload])
 
   const requestIds = useRequestIds()
 
@@ -44,11 +71,11 @@ export function useChatMessages(sessionId: string) {
         content,
       })
       requestIds.sent(key)
-      receive(message)
+      add(message)
       return message
     },
-    [sessionId, receive, requestIds],
+    [sessionId, add, requestIds],
   )
 
-  return { messages, loading, error, reload, send, receive }
+  return { messages, loading, error, reload, catchUp, send, receive }
 }

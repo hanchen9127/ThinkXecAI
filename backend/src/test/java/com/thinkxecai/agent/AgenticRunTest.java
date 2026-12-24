@@ -76,6 +76,7 @@ class AgenticRunTest extends ServiceTestSupport {
     @BeforeEach
     void anAgenticAgentWithAKnowledgeBaseAndAPack() {
         when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.getForStreaming("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         when(embeddingModel.embed(anyString())).thenReturn(unitVector(0f));
         when(reranker.rerank(anyString(), any(), anyInt())).thenAnswer(invocation ->
                 invocation.<List<RetrievedChunk>>getArgument(1).stream().limit(invocation.<Integer>getArgument(2))

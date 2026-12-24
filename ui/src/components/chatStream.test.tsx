@@ -30,7 +30,16 @@ const chat = (id: string, title: string) => ({
 
 const message = (id: string, role: string, content: string, second: number) => {
   const at = `2026-11-02T03:00:${String(second).padStart(2, '0')}`
-  return { id, sessionId: 's1', role, content, metadata: null, createdAt: at, updatedAt: at }
+  return {
+    id,
+    sessionId: 's1',
+    seq: second,
+    role,
+    content,
+    metadata: null,
+    createdAt: at,
+    updatedAt: at,
+  }
 }
 const question = message('m1', 'user', 'Which phones are out of stock?', 1)
 const answer = message('m2', 'assistant', 'One phone is out of stock.', 2)
@@ -48,6 +57,13 @@ function backend(extra: Record<string, (call: ApiCall) => unknown> = {}) {
     'GET /chat-sessions': () => [chat('s1', 'Out-of-stock products'), chat('s2', 'Earbud returns')],
     'GET /chat-sessions/s1': () => chat('s1', 'Out-of-stock products'),
     'GET /chat-messages/session/s1': () => stored,
+    // What a reconnect asks for: only the messages numbered above the chat's highest (ADR 103).
+    ...Object.fromEntries(
+      [1, 2, 9].map((after) => [
+        `GET /chat-messages/session/s1?after=${after}`,
+        () => stored.filter((m) => (m as { seq: number }).seq > after),
+      ]),
+    ),
     'GET /chat-messages/session/s2': [],
     'POST /chat-messages': ({ body }) => ({
       ...message('m9', 'user', '', 9),
@@ -71,21 +87,82 @@ async function openChat() {
 }
 
 const messageLoads = (api: { calls: ApiCall[] }) =>
+  api.calls.filter((c) => c.path.startsWith('/chat-messages/session/s1')).length
+const fullLoads = (api: { calls: ApiCall[] }) =>
   api.calls.filter((c) => c.path === '/chat-messages/session/s1').length
 
 describe('live replies', () => {
-  it('opens the stream for the chat and loads the history again on init', async () => {
+  // Scenario: Reconnecting backfills (ADR 103)
+  it('opens the stream for the chat and loads what was saved after its highest number on init', async () => {
     const { api, store } = backend()
     const source = await openChat()
     expect(source.url).toBe(getSseUrl('s1'))
     expect(source.url).toBe('http://localhost:8080/sse/connect/s1')
 
-    // Produced while the stream was not open yet: the reload on init brings it.
+    // Produced while the stream was not open yet: the catch-up on init brings it.
     store([question, answer])
     source.emit('init', 'connected')
 
     expect(await screen.findByText('One phone is out of stock.')).toBeInTheDocument()
-    expect(messageLoads(api)).toBe(2)
+    expect(api.calls.map((c) => c.path)).toContain('/chat-messages/session/s1?after=1')
+    expect(fullLoads(api)).toBe(1)
+  })
+
+  it('catches up from the last number it heard, not its own sent message, in the order saved', async () => {
+    const { api, store } = backend()
+    const source = await openChat()
+    const user = userEvent.setup()
+    // While the stream was down, the reply was saved (2); then the user sent a message (9).
+    store([question, answer])
+    await user.type(screen.getByRole('textbox'), 'And the earbuds?')
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText('And the earbuds?')).toBeInTheDocument()
+    store([question, answer, message('m9', 'user', 'And the earbuds?', 9)])
+
+    source.emit('init', 'connected')
+
+    expect(await screen.findByText('One phone is out of stock.')).toBeInTheDocument()
+    expect(api.calls.map((c) => c.path)).toContain('/chat-messages/session/s1?after=1')
+    const shown = [
+      'Which phones are out of stock?',
+      'One phone is out of stock.',
+      'And the earbuds?',
+    ]
+    const nodes = shown.map((text) => screen.getByText(text))
+    for (let i = 1; i < nodes.length; i++) {
+      expect(
+        nodes[i - 1].compareDocumentPosition(nodes[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    }
+  })
+
+  it('loads every message on init when it has none yet', async () => {
+    const { api, store } = backend()
+    store([])
+    renderApp('/chat/s1')
+    await waitFor(() => expect(FakeEventSource.open()).toHaveLength(1))
+    store([question])
+
+    FakeEventSource.latest().emit('init', 'connected')
+
+    expect(await screen.findByText('Which phones are out of stock?')).toBeInTheDocument()
+    expect(api.calls.filter((c) => c.path.includes('after'))).toHaveLength(0)
+    expect(fullLoads(api)).toBe(2)
+  })
+
+  it('loads every message again when the catch-up fails', async () => {
+    const { api, store } = backend({
+      'GET /chat-messages/session/s1?after=1': () => {
+        throw { code: 500, message: 'Internal server error' }
+      },
+    })
+    const source = await openChat()
+    store([question, answer])
+
+    source.emit('init', 'connected')
+
+    expect(await screen.findByText('One phone is out of stock.')).toBeInTheDocument()
+    expect(fullLoads(api)).toBe(2)
   })
 
   it('adds a pushed message once, even when a reload brings it too', async () => {
@@ -439,6 +516,121 @@ describe('the working indicator', () => {
 
     FakeEventSource.latest().emit('message', generated(recent('m4', 'assistant', 0)))
     await waitFor(() => expect(screen.queryByText(/is working/)).toBeNull())
+  })
+
+  const text = (soFar: string) => ({
+    type: 'AI_TEXT',
+    payload: { message: null, statusText: soFar, done: false },
+    metadata: { chatMessageId: null },
+  })
+
+  // Scenario: An answer appears as it is written (ADR 103)
+  it('shows a reply as it is written in place of the waiting row, until the saved answer replaces it', async () => {
+    backend({ 'GET /chat-messages/session/s1': () => [recent('m1', 'user', 5_000)] })
+    renderApp('/chat/s1')
+    const run = await screen.findByRole('article', { name: 'Store analyst' })
+    await within(run).findByText('Store analyst is working')
+    const source = FakeEventSource.latest()
+
+    // Another event's status text is not the reply.
+    source.emit('message', { ...text('Thinking it over'), type: 'AI_THINKING' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(within(run).queryByText('Thinking it over')).toBeNull()
+    expect(within(run).getByText('Store analyst is working')).toBeInTheDocument()
+
+    source.emit('message', text('The refund'))
+    expect(await within(run).findByText('The refund')).toBeInTheDocument()
+    expect(
+      within(run).getByRole('status', { name: 'Store analyst is writing' }),
+    ).toBeInTheDocument()
+    expect(within(run).queryByText(/is working/)).toBeNull()
+
+    source.emit('message', text('The refund was **sent** on Monday.'))
+    expect(await within(run).findByText('sent')).toHaveProperty('tagName', 'STRONG')
+    expect(within(run).queryByText('The refund')).toBeNull()
+
+    source.emit(
+      'message',
+      generated({ ...recent('m2', 'assistant', 0), content: 'Sent on Monday.' }),
+    )
+    expect(await screen.findByText('Sent on Monday.')).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: /is writing/ })).toBeNull()
+    expect(screen.queryByText(/The refund was/)).toBeNull()
+  })
+
+  // Scenario: A stream cut mid-answer (ADR 103)
+  it('drops the text so far on init and shows it again at the next text event', async () => {
+    backend({
+      'GET /chat-messages/session/s1': () => [
+        recent('m1', 'user', 90_000),
+        recent('m2', 'assistant', 60_000, calls),
+      ],
+    })
+    renderApp('/chat/s1')
+    const run = await screen.findByRole('article', { name: 'Store analyst' })
+    await within(run).findByRole('status')
+    const source = FakeEventSource.latest()
+
+    source.emit('message', text('It is'))
+    expect(await within(run).findByText('It is')).toBeInTheDocument()
+    source.emit('init', 'connected')
+    await waitFor(() => expect(within(run).queryByText('It is')).toBeNull())
+    expect(within(run).getByText(/Store analyst is working/)).toBeInTheDocument()
+
+    source.emit('message', text('It is Monday.'))
+    expect(await within(run).findByText('It is Monday.')).toBeInTheDocument()
+  })
+
+  it('shows the text so far of one chat in that chat only', async () => {
+    backend({
+      'GET /chat-messages/session/s1': () => [recent('m1', 'user', 5_000)],
+      'GET /chat-messages/session/s2': () => [{ ...recent('m5', 'user', 5_000), sessionId: 's2' }],
+    })
+    renderApp('/chat/s1')
+    await screen.findByText('Store analyst is working')
+    FakeEventSource.latest().emit('message', text('The refund'))
+    expect(await screen.findByText('The refund')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('link', { name: /Earbud returns/ }))
+
+    expect(await screen.findByText('user m5')).toBeInTheDocument()
+    expect(await screen.findByText('Store analyst is working')).toBeInTheDocument()
+    expect(screen.queryByText('The refund')).toBeNull()
+  })
+
+  it('drops the text so far when a step is saved and the run goes on', async () => {
+    backend({ 'GET /chat-messages/session/s1': () => [recent('m1', 'user', 5_000)] })
+    renderApp('/chat/s1')
+    const run = await screen.findByRole('article', { name: 'Store analyst' })
+    await within(run).findByText('Store analyst is working')
+    const source = FakeEventSource.latest()
+
+    source.emit('message', text('Let me check the date.'))
+    expect(await screen.findByText('Let me check the date.')).toBeInTheDocument()
+    source.emit(
+      'message',
+      generated({ ...recent('m2', 'assistant', 0, calls), content: 'Checking.' }),
+    )
+
+    // The saved step replaces it, and the waiting row comes back after it.
+    expect(await screen.findByText('Checking.')).toBeInTheDocument()
+    expect(screen.queryByText('Let me check the date.')).toBeNull()
+    expect(screen.getByText(/Store analyst is working/)).toBeInTheDocument()
+  })
+
+  it('leaves no text so far behind the notice of a run that stopped', async () => {
+    backend({ 'GET /chat-messages/session/s1': () => [recent('m1', 'user', 5_000)] })
+    renderApp('/chat/s1')
+    const run = await screen.findByRole('article', { name: 'Store analyst' })
+    await within(run).findByText('Store analyst is working')
+    const source = FakeEventSource.latest()
+
+    source.emit('message', text('It is'))
+    expect(await screen.findByText('It is')).toBeInTheDocument()
+    source.emit('message', generated(notice('m2', 0)))
+
+    expect(await screen.findByText('Stopped.')).toBeInTheDocument()
+    expect(screen.queryByText('It is')).toBeNull()
   })
 
   it('shows it, with the steps so far, when the opened chat ends with a tool step', async () => {

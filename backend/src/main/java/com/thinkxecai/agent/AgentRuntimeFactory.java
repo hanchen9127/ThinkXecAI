@@ -6,6 +6,7 @@ import com.thinkxecai.agent.memory.MemoryMessages;
 import com.thinkxecai.agent.memory.MemorySanitizer;
 import com.thinkxecai.agent.memory.RunTurn;
 import com.thinkxecai.agent.model.ChatClientRegistry;
+import com.thinkxecai.agent.model.ModelStream;
 import com.thinkxecai.agent.tool.RunClock;
 import com.thinkxecai.conditions.ConditionExtractor;
 import com.thinkxecai.conditions.ConditionFields;
@@ -89,6 +90,7 @@ public class AgentRuntimeFactory {
     private final DataToolPackRegistry dataToolPacks;
     private final ConditionExtractor conditionExtractor;
     private final CaseConditionService caseConditions;
+    private final ModelStream modelStream;
 
     public AgentRuntimeFactory(AgentMapper agentMapper, KnowledgeBaseMapper knowledgeBaseMapper,
                                ChatMessageMapper chatMessageMapper, AgentConverter agentConverter,
@@ -98,7 +100,7 @@ public class AgentRuntimeFactory {
                                RagModeRegistry ragModes, RetrievalStrategyRegistry strategies,
                                RunClockFactory runClocks, RetrievalLogService retrievalLog,
                                DataToolPackRegistry dataToolPacks, ConditionExtractor conditionExtractor,
-                               CaseConditionService caseConditions) {
+                               CaseConditionService caseConditions, ModelStream modelStream) {
         this.agentMapper = agentMapper;
         this.knowledgeBaseMapper = knowledgeBaseMapper;
         this.chatMessageMapper = chatMessageMapper;
@@ -116,6 +118,7 @@ public class AgentRuntimeFactory {
         this.dataToolPacks = dataToolPacks;
         this.conditionExtractor = conditionExtractor;
         this.caseConditions = caseConditions;
+        this.modelStream = modelStream;
         // Tools come only from the run's options. Spring AI's default would look a name the model made up
         // in the application context and fail the run when it is missing; here the model is told instead.
         this.toolCallingManager = ToolCallingManager.builder()
@@ -153,8 +156,13 @@ public class AgentRuntimeFactory {
         }
         AgentDTO agent = agentConverter.toDTO(entity);
         ChatClient chatClient;
+        // A chat run streams its model calls (ADR 103); an evaluation's run (the whole session) does not.
+        StreamedCall streamed;
         try {
             chatClient = chatClientRegistry.get(agent.getModel());
+            streamed = wholeSession ? null : new StreamedCall(chatClientRegistry.getForStreaming(agent.getModel()),
+                    modelStream, publisher, sessionId, System::nanoTime,
+                    chatClientRegistry.streamEndsWithFinish(agent.getModel()));
         } catch (IllegalArgumentException e) {
             throw new AgentRunFailure(AgentNotices.MODEL_UNAVAILABLE, e.getMessage(), e);
         }
@@ -210,7 +218,7 @@ public class AgentRuntimeFactory {
         return new AgentRuntime(agentId, sessionId, chatClient, memory, options, answerOnlyOptions, toolCallingManager, outcomes,
                 generatedMessageService, publisher, fixedRetrieval, retrievalLog, ragMode.name(), budget, askUser,
                 // An evaluation's run has no chat run to keep up to date (ADR 102).
-                wholeSession ? null : triggerId);
+                wholeSession ? null : triggerId, streamed);
     }
 
     /**

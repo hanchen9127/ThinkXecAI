@@ -33,9 +33,12 @@ public class ChatMessageFacadeServiceImpl implements ChatMessageFacadeService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Override
-    public List<ChatMessageVO> listChatMessagesBySession(UUID sessionId) {
+    public List<ChatMessageVO> listChatMessagesBySession(UUID sessionId, Long after) {
+        if (after != null && after < 0) {
+            throw new BizException(400, "after: must be 0 or more");
+        }
         findSession(sessionId);
-        return chatMessageMapper.listBySessionId(sessionId).stream()
+        return chatMessageMapper.listBySessionIdAfter(sessionId, after == null ? 0 : after).stream()
                 .map(this::toVO)
                 .toList();
     }

@@ -51,7 +51,10 @@ with a red cross. A run that ends with a notice stays open, so its steps can be 
 
 Deleting a chat or a document waits 5 seconds for Undo before it is sent; leaving the page or
 closing the tab sends it at once. Messages keep arriving if you close the tab mid-run: they are
-stored, and the chat shows them all when it is opened again.
+stored, and the chat shows them all when it is opened again. When the live stream reconnects, the chat
+loads only the messages saved after the last one it heard, so nothing produced meanwhile is missed.
+A reply shows as it is written, in place of the waiting row, until the saved message replaces it; after a
+reconnect it shows again from the next piece of text.
 
 One chat can be live in one tab at a time. Opening it in a second tab moves the live stream there;
 the first tab says the chat is open in another tab and offers Use it here, which takes it back. A

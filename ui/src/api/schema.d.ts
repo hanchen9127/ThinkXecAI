@@ -1058,6 +1058,8 @@ export interface components {
             metadata: components["schemas"]["ChatMessageMetadata"] | null;
             /** @enum {string} */
             role: "user" | "assistant" | "system" | "tool";
+            /** Format: int64 */
+            seq: number;
             sessionId: string;
             /** Format: date-time */
             updatedAt: string;
@@ -1920,7 +1922,9 @@ export interface operations {
     };
     listChatMessagesBySession: {
         parameters: {
-            query?: never;
+            query?: {
+                after?: number;
+            };
             header?: never;
             path: {
                 sessionId: string;

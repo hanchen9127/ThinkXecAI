@@ -107,7 +107,7 @@ class ChatMessageFacadeServiceTest extends ServiceTestSupport {
                 .hasMessage("This request id was already used for another message.")
                 .extracting(e -> ((BizException) e).getCode()).isEqualTo(409);
 
-        assertThat(service.listChatMessagesBySession(session)).extracting(ChatMessageVO::getContent).containsExactly("Hello");
+        assertThat(service.listChatMessagesBySession(session, null)).extracting(ChatMessageVO::getContent).containsExactly("Hello");
         assertThat(events.stream(ChatEvent.class)).hasSize(1);
     }
 
@@ -149,7 +149,7 @@ class ChatMessageFacadeServiceTest extends ServiceTestSupport {
         assertCode(409, () -> service.createChatMessage(request(session, "Hello")));
         assertCode(409, () -> service.deleteChatMessage(question));
 
-        assertThat(service.listChatMessagesBySession(session)).extracting(ChatMessageVO::getContent)
+        assertThat(service.listChatMessagesBySession(session, null)).extracting(ChatMessageVO::getContent)
                 .containsExactly("Which plan?");
         assertThat(events.stream(ChatEvent.class)).isEmpty();
     }
@@ -175,7 +175,7 @@ class ChatMessageFacadeServiceTest extends ServiceTestSupport {
         UUID second = insertMessage(session, "tool", "2026-10-08",
                 "{\"toolResponse\":{\"id\":\"call_1\",\"name\":\"dateTool\",\"responseData\":\"2026-10-08\"}}");
 
-        assertThat(service.listChatMessagesBySession(session))
+        assertThat(service.listChatMessagesBySession(session, null))
                 .extracting(ChatMessageVO::getId, ChatMessageVO::getRole, ChatMessageVO::getMetadata)
                 .containsExactly(
                         tuple(first, ChatMessageRole.USER, null),
@@ -183,9 +183,28 @@ class ChatMessageFacadeServiceTest extends ServiceTestSupport {
                                 null, new ToolResponseMetadata("call_1", "dateTool", "2026-10-08", null))));
     }
 
+    // Scenario: Listing the messages after a number (ADR 103)
+    @Test
+    void listAfterANumberReturnsOnlyLaterMessagesWithTheirNumbers() {
+        UUID session = insertChatSession(insertAgent("Research"), "chat");
+        service.createChatMessage(request(session, UUID.randomUUID(), "first"));
+        service.createChatMessage(request(session, UUID.randomUUID(), "second"));
+
+        assertThat(service.listChatMessagesBySession(session, 1L))
+                .extracting(m -> m.getContent() + m.getSeq()).containsExactly("second2");
+        assertThat(service.listChatMessagesBySession(session, 0L)).hasSize(2);
+    }
+
+    @Test
+    void aNegativeAfterIsRejected() {
+        UUID session = insertChatSession(insertAgent("Research"), "chat");
+
+        assertCode(400, () -> service.listChatMessagesBySession(session, -1L));
+    }
+
     @Test
     void listOfUnknownSessionIsNotFound() {
-        assertCode(404, () -> service.listChatMessagesBySession(UUID.randomUUID()));
+        assertCode(404, () -> service.listChatMessagesBySession(UUID.randomUUID(), null));
     }
 
     @Test

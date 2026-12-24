@@ -136,6 +136,24 @@ class ChatMessageMapperTest extends MapperTestSupport {
                 "old 2", "q1", "q2", "run1 2", "run1 3", "run1 4", "run1 5");
     }
 
+    // ADR 103: a run's memory is in the order saved, even when the clock stepped back between two saves
+    @Test
+    void recentAndTurnFollowTheOrderSavedWhenTimesRunBackwards() {
+        UUID session = insertChatSession(null, "s");
+        insert(session, "user", "q1");
+        insert(session, "assistant", "a1");
+        UUID trigger = insert(session, "user", "q2").getId();
+        insert(session, "assistant", "run 1");
+        insert(session, "assistant", "run 2");
+        // Each later message an hour earlier than the one before it.
+        jdbcTemplate.update("UPDATE chat_message SET created_at = TIMESTAMP '2026-01-01' - seq * INTERVAL '1 hour' "
+                + "WHERE session_id = ?", session);
+
+        assertThat(contents(mapper.selectRecentBySessionId(session, 3))).containsExactly("q2", "run 1", "run 2");
+        assertThat(contents(mapper.selectTurnBySessionId(session, trigger, 2, 1)))
+                .containsExactly("a1", "q2", "run 2");
+    }
+
     @Test
     void selectTurnOfAMissingOrForeignTriggerIsEmpty() {
         UUID session = insertChatSession(null, "s");
@@ -145,6 +163,63 @@ class ChatMessageMapperTest extends MapperTestSupport {
 
         assertThat(mapper.selectTurnBySessionId(session, UUID.randomUUID(), 10, 10)).isEmpty();
         assertThat(mapper.selectTurnBySessionId(session, foreign, 10, 10)).isEmpty();
+    }
+
+    // Scenario: A user message and its run's reply (ADR 103)
+    @Test
+    void eachSavedMessageTakesItsSessionsNextNumber() {
+        UUID session = insertChatSession(null, "s");
+        UUID other = insertChatSession(null, "other");
+
+        ChatMessageEntity question = insert(session, "user", "q");
+        ChatMessageEntity elsewhere = insert(other, "user", "not mine");
+        ChatMessageEntity reply = insert(session, "assistant", "a");
+
+        assertThat(question.getSeq()).isEqualTo(1);
+        assertThat(reply.getSeq()).isEqualTo(2);
+        assertThat(elsewhere.getSeq()).as("each session counts on its own").isEqualTo(1);
+        assertThat(mapper.selectById(reply.getId()).getSeq()).isEqualTo(2);
+    }
+
+    // Scenario: Numbers after a deletion (ADR 103)
+    @Test
+    void aDeletedMessagesNumberIsNeverGivenAgain() {
+        UUID session = insertChatSession(null, "s");
+        insert(session, "user", "1");
+        insert(session, "assistant", "2");
+        insert(session, "user", "3");
+        mapper.deleteById(insert(session, "assistant", "4").getId());
+
+        assertThat(insert(session, "user", "5").getSeq()).isEqualTo(5);
+    }
+
+    // Scenario: Listing the messages after a number (ADR 103)
+    @Test
+    void listAfterReturnsOnlyLaterMessagesOfThatSessionInNumberOrder() {
+        UUID session = insertChatSession(null, "s");
+        UUID other = insertChatSession(null, "other");
+        insert(session, "user", "1");
+        insert(session, "assistant", "2");
+        insert(other, "user", "not mine");
+        insert(other, "user", "not mine either");
+        insert(session, "user", "3");
+        insert(session, "assistant", "4");
+
+        assertThat(contents(mapper.listBySessionIdAfter(session, 2))).containsExactly("3", "4");
+        assertThat(contents(mapper.listBySessionIdAfter(session, 0))).containsExactly("1", "2", "3", "4");
+        assertThat(mapper.listBySessionIdAfter(session, 4)).isEmpty();
+    }
+
+    // ADR 103: the runtime, evaluation and scoring read a session in the order saved, as the API lists it
+    @Test
+    void listBySessionIdIsInTheOrderSavedEvenWhenTimesSayOtherwise() {
+        UUID session = insertChatSession(null, "s");
+        ChatMessageEntity first = insert(session, "user", "first");
+        insert(session, "assistant", "second");
+        jdbcTemplate.update("UPDATE chat_message SET created_at = created_at + interval '1 hour' WHERE id = ?",
+                first.getId());
+
+        assertThat(contents(mapper.listBySessionId(session))).containsExactly("first", "second");
     }
 
     private ChatMessageEntity insert(UUID sessionId, String role, String content) {

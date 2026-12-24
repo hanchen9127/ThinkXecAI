@@ -178,6 +178,7 @@ class DataToolRunTest extends ServiceTestSupport {
     /** A chat with an agent of {@code mode} listing {@code pack} (none when null), and no knowledge bases. */
     private UUID chat(String mode, String pack, ScriptedChatModel model) {
         when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.getForStreaming("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         UUID agent = insertAgent("Analyst");
         jdbcTemplate.update("UPDATE agent SET rag_mode = ?, allowed_tool_packs = ?::jsonb WHERE id = ?", mode,
                 pack == null ? "[]" : "[\"" + pack + "\"]", agent);

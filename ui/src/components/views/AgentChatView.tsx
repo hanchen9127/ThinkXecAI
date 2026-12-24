@@ -175,7 +175,7 @@ function Chat({ sessionId }: { sessionId: string }) {
   const chatSessions = useChatSessions()
   const agents = useAgents()
   const navigate = useNavigate()
-  const { messages, loading, error, reload, send, receive } = useChatMessages(sessionId)
+  const { messages, loading, error, reload, catchUp, send, receive } = useChatMessages(sessionId)
   // What failed (sending or stopping) and why, shown above the composer.
   const [problem, setProblem] = useState<{ title: string; error: unknown }>()
   const history = useMemo(() => groupHistory(messages), [messages])
@@ -209,6 +209,9 @@ function Chat({ sessionId }: { sessionId: string }) {
   const evalRunId = single.data?.evalRunId ?? null
   const session = listed ?? (evalRunId === null ? undefined : single.data)
   const working = awaiting && evalRunId === null
+  // The text so far of the reply being written (ADR 103); any saved message and every init clear it. A chat of
+  // its own is a Chat of its own (keyed by its id), so another chat never sees it.
+  const [writingText, setWriting] = useState<string>()
   // "Stopping…" lasts until the run ends with its notice.
   if (stopping && !working) setStopping(false)
   const follow = useFollowLatest(`${session !== undefined}:${messages.length}:${working}`)
@@ -216,11 +219,15 @@ function Chat({ sessionId }: { sessionId: string }) {
     sessionId,
     {
       onInit: () => {
-        reload()
+        setWriting(undefined)
+        // Only what was saved after the highest number shown: what a reconnect may have missed (ADR 103).
+        catchUp()
         retrievals.reload()
         conditions.reload()
       },
+      onText: setWriting,
       onMessage: (message) => {
+        setWriting(undefined)
         receive(message)
         // A run's first message comes after its retrieval was logged: load the log until its question has a row.
         // An agent without knowledge bases retrieves nothing, so its questions never get one. An Agentic question
@@ -407,6 +414,7 @@ function Chat({ sessionId }: { sessionId: string }) {
               answers={item.answers}
               ms={item.ms}
               working={working && i === history.length - 1}
+              writing={i === history.length - 1 ? writingText : undefined}
               since={since}
               onRetry={
                 question !== null && i === history.length - 1
@@ -420,7 +428,14 @@ function Chat({ sessionId }: { sessionId: string }) {
         })}
         {/* Nothing from the agent yet: its trace starts with the waiting row. */}
         {working && history.at(-1)?.kind === 'user' && (
-          <AgentRun agentName={agentName} steps={[]} answers={[]} working since={since} />
+          <AgentRun
+            agentName={agentName}
+            steps={[]}
+            answers={[]}
+            working
+            since={since}
+            writing={writingText}
+          />
         )}
       </section>
 
