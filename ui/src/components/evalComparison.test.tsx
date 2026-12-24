@@ -380,6 +380,34 @@ describe('the comparison page', () => {
     }
   })
 
+  it('bolds the lower of two counts over a thousand', async () => {
+    const run = figures().run
+    backend({
+      'GET /eval/comparisons?scorings=s1&scorings=s2': {
+        datasetId: 'd1',
+        sharedCases: 3,
+        scorings: [
+          compared('s1', 'r1', 'Support desk', 'NAIVE', {
+            ...figures(),
+            run: { ...run, totalTokens: 3650 },
+          }),
+          compared('s2', 'r2', 'Support desk', 'AGENTIC', {
+            ...figures(),
+            run: { ...run, totalTokens: 147375 },
+          }),
+        ],
+      },
+    })
+    renderApp('/evaluation/compare?scorings=s1,s2')
+    const table = within(await screen.findByRole('region', { name: 'All shared cases' }))
+    const cells = within(
+      table.getByRole('rowheader', { name: 'Tokens' }).closest('tr')!,
+    ).getAllByRole('cell')
+
+    expect(cells.map((cell) => cell.textContent)).toEqual(['3,650', '147,375'])
+    expect(cells.map((cell) => cell.classList.contains('font-semibold'))).toEqual([true, false])
+  })
+
   it('offers to try again when the server could not answer', async () => {
     backend({
       'GET /eval/comparisons?scorings=s1&scorings=s2': () => {

@@ -83,8 +83,10 @@ rule. A run can be stopped and run again: answers already in the results are ski
 on, or whose faithfulness it failed on, is tried again. Each answer is known by its scoring and case, so two exports
 of one mode never mix, and the summary reads the latest line of each answer. An answer still failed is counted as
 failed and left out of the figures; one left out of faithfulness only is counted by its reason, as `faithfulnessOut`.
-An export's `leftOut`, judged answers whose sessions were deleted, is warned of and kept in `summary.json`; results
-written before answers were known by their scoring are refused, to be moved aside.
+An export's `leftOut`, judged answers whose sessions were deleted, is warned of, merged into `left-out.json` across
+runs and kept in `summary.json`. Results written before answers were known by their scoring, or before statements
+had their kind and were scored out of 10, are refused; to start afresh, move the whole output folder aside, so old
+`leftOut` counts go with the old results.
 
 ## Test
 

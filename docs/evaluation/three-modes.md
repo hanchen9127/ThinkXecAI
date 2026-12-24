@@ -214,7 +214,7 @@ DeepEval scored a sample of the judged answers on a local model, so that a model
 judges ([ADR 101](../adr/v2/adr101_mode_comparison.md)). The sample was 40 cases answered by all three modes, chosen
 across question types by a fixed rule: 120 answers. The model was `qwen3:14b` through Ollama, with a 32k context,
 temperature 0 and no thinking; the other settings are in
-[eval-crosscheck/README.md](../../eval-crosscheck/README.md#what-the-script-sets). None failed. 15 Agentic answers
+[eval-crosscheck/README.md](../../eval-crosscheck/README.md#what-the-script-sets). No answer failed as a whole. 15 Agentic answers
 have more than 40,000 characters of sources, too many for the context, so they are left out of faithfulness only.
 Three of them also have no relevancy, because the judge found no claims in their answers, so 117 answers are compared
 on relevancy.
