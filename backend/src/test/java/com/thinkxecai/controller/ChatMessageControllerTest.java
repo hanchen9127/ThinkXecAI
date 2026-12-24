@@ -50,11 +50,23 @@ class ChatMessageControllerTest {
     private ChatMessageFacadeService service;
 
     @Test
+    void listPassesAfterToTheServiceAndReturnsEachMessagesNumber() throws Exception {
+        ChatMessageVO later = vo(ChatMessageRole.USER, "later");
+        later.setSeq(4L);
+        when(service.listChatMessagesBySession(SESSION, 3L)).thenReturn(List.of(later));
+
+        mockMvc.perform(get("/api/chat-messages/session/" + SESSION).param("after", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].seq").value(4));
+    }
+
+    @Test
     void listReturnsAnArrayOfMessages() throws Exception {
         ChatMessageVO assistant = vo(ChatMessageRole.ASSISTANT, null);
         assistant.setMetadata(new ChatMessageMetadata(
                 List.of(new ToolCallMetadata("call_1", "function", "dateTool", "{}")), null));
-        when(service.listChatMessagesBySession(SESSION)).thenReturn(List.of(vo(ChatMessageRole.USER, "Hello"), assistant));
+        when(service.listChatMessagesBySession(SESSION, null)).thenReturn(List.of(vo(ChatMessageRole.USER, "Hello"), assistant));
 
         mockMvc.perform(get("/api/chat-messages/session/" + SESSION))
                 .andExpect(status().isOk())

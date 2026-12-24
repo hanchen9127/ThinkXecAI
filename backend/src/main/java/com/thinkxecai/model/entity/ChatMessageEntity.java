@@ -17,6 +17,8 @@ public class ChatMessageEntity {
 
     private UUID id;
     private UUID sessionId;
+    /** The session's number of this message, given when it is saved (ADR 103). */
+    private Long seq;
     private String role;
     private String content;
     private String metadata;

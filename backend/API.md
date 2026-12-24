@@ -78,6 +78,10 @@ POST   /chat-messages
 DELETE /chat-messages/{chatMessageId}
 ```
 
+- Each message has `seq`, its number in its session: 1 for the first saved, then one more for each message saved,
+  never given again after a deletion (ADR 103). `GET /chat-messages/session/{sessionId}` returns the messages in
+  that order and takes `after`, a number: with it, only the messages numbered above it come back, so a client that
+  has seen up to `seq` 12 reads `?after=12` for the rest. A negative `after` gets `400`.
 - `POST /chat-messages` accepts user messages only; sending one starts the agent. It takes `sessionId`,
   `requestId` and `content`, all required. `requestId` is a UUID the client makes for each message, unique within
   the session (ADR 102): posted again with the same content, it returns the message saved the first time and starts

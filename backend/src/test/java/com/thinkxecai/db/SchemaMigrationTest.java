@@ -696,6 +696,38 @@ class SchemaMigrationTest {
                 run)).as("the run's snapshot keeps the name it was asked under").isEqualTo("deepseek-chat");
     }
 
+    // Scenario: Messages stored before numbering (ADR 103)
+    @Test
+    void storedMessagesAreNumberedPerSessionInTheOrderTheyWereSaved() {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("23").load().migrate();
+        UUID agent = insertAgent();
+        String session = "INSERT INTO chat_session (agent_id, title) VALUES (?, 'kept') RETURNING id";
+        UUID first = throwawayJdbc.queryForObject(session, UUID.class, agent);
+        UUID second = throwawayJdbc.queryForObject(session, UUID.class, agent);
+        UUID empty = throwawayJdbc.queryForObject(session, UUID.class, agent);
+        String message = "INSERT INTO chat_message (session_id, role, content, created_at) "
+                + "VALUES (?, 'user', ?, TIMESTAMP '2026-11-01 10:00:00' + make_interval(secs => ?))";
+        throwawayJdbc.update(message, first, "b", 2);
+        throwawayJdbc.update(message, second, "x", 1);
+        throwawayJdbc.update(message, first, "a", 1);
+        throwawayJdbc.update(message, first, "c", 3);
+
+        flyway().migrate();
+
+        assertThat(throwawayJdbc.queryForList("SELECT content || seq FROM chat_message WHERE session_id = ? "
+                + "ORDER BY seq", String.class, first)).containsExactly("a1", "b2", "c3");
+        String lastSeq = "SELECT last_seq FROM chat_session WHERE id = ?";
+        assertThat(throwawayJdbc.queryForObject(lastSeq, Long.class, first)).isEqualTo(3);
+        assertThat(throwawayJdbc.queryForObject(lastSeq, Long.class, second)).isEqualTo(1);
+        assertThat(throwawayJdbc.queryForObject(lastSeq, Long.class, empty)).isZero();
+        Long next = throwawayJdbc.queryForObject("INSERT INTO chat_message (session_id, role, content) "
+                + "VALUES (?, 'assistant', 'd') RETURNING seq", Long.class, first);
+        assertThat(next).as("the next save takes the number after the stored ones").isEqualTo(4);
+        assertThatThrownBy(() -> throwawayJdbc.update("UPDATE chat_message SET seq = 1 WHERE session_id = ? "
+                + "AND content = 'c'", first)).as("a number is unique in its session")
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
     // Scenarios: An agent at the old edges; An agent within range (ADR 076)
     @Test
     void storedChatOptionsMoveIntoTheNarrowerRangesAndNothingElseChanges() {

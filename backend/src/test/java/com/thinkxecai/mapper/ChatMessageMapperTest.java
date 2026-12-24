@@ -147,6 +147,51 @@ class ChatMessageMapperTest extends MapperTestSupport {
         assertThat(mapper.selectTurnBySessionId(session, foreign, 10, 10)).isEmpty();
     }
 
+    // Scenario: A user message and its run's reply (ADR 103)
+    @Test
+    void eachSavedMessageTakesItsSessionsNextNumber() {
+        UUID session = insertChatSession(null, "s");
+        UUID other = insertChatSession(null, "other");
+
+        ChatMessageEntity question = insert(session, "user", "q");
+        ChatMessageEntity elsewhere = insert(other, "user", "not mine");
+        ChatMessageEntity reply = insert(session, "assistant", "a");
+
+        assertThat(question.getSeq()).isEqualTo(1);
+        assertThat(reply.getSeq()).isEqualTo(2);
+        assertThat(elsewhere.getSeq()).as("each session counts on its own").isEqualTo(1);
+        assertThat(mapper.selectById(reply.getId()).getSeq()).isEqualTo(2);
+    }
+
+    // Scenario: Numbers after a deletion (ADR 103)
+    @Test
+    void aDeletedMessagesNumberIsNeverGivenAgain() {
+        UUID session = insertChatSession(null, "s");
+        insert(session, "user", "1");
+        insert(session, "assistant", "2");
+        insert(session, "user", "3");
+        mapper.deleteById(insert(session, "assistant", "4").getId());
+
+        assertThat(insert(session, "user", "5").getSeq()).isEqualTo(5);
+    }
+
+    // Scenario: Listing the messages after a number (ADR 103)
+    @Test
+    void listAfterReturnsOnlyLaterMessagesOfThatSessionInNumberOrder() {
+        UUID session = insertChatSession(null, "s");
+        UUID other = insertChatSession(null, "other");
+        insert(session, "user", "1");
+        insert(session, "assistant", "2");
+        insert(other, "user", "not mine");
+        insert(other, "user", "not mine either");
+        insert(session, "user", "3");
+        insert(session, "assistant", "4");
+
+        assertThat(contents(mapper.listBySessionIdAfter(session, 2))).containsExactly("3", "4");
+        assertThat(contents(mapper.listBySessionIdAfter(session, 0))).containsExactly("1", "2", "3", "4");
+        assertThat(mapper.listBySessionIdAfter(session, 4)).isEmpty();
+    }
+
     private ChatMessageEntity insert(UUID sessionId, String role, String content) {
         return insert(sessionId, role, content, null);
     }

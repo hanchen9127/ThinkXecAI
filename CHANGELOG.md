@@ -73,6 +73,8 @@ decisions are ADR 068–101 in
 - `V23` adds the chat runs (`chat_run`, ADR 102): each user message sent from now on is stored with its run and
   request id, its status (queued, running, ended or interrupted), the steps it has saved and how it ended.
   Messages already stored have no run.
+- `V24` numbers each chat's messages (`chat_message.seq`, `chat_session.last_seq`, ADR 103): every message saved
+  takes its session's next number. Stored messages are numbered in the order they were saved.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -383,6 +385,8 @@ decisions are ADR 068–101 in
 - **A breaking API change:** `POST /api/chat-messages` requires a `requestId`, a UUID the client makes for each
   message (ADR 102). Sent again with the same content, the same id returns the message saved the first time and
   starts no second run; with other content it is refused with `409`. A request without it gets `400`.
+- Each chat message has `seq`, its number in its session, and `GET /api/chat-messages/session/{id}` takes
+  `?after=` to return only the messages numbered above it (ADR 103).
 - A chat run the backend left unfinished is told at the next start (ADR 102): each run queued before the start
   and not ended becomes interrupted, and its chat ends with "The agent could not finish this request: the backend
   stopped during this run.", oldest first. Nothing runs again by itself; Try again sends the question anew.

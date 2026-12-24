@@ -26,7 +26,16 @@ function message(
 ): ChatMessage {
   clock += 1
   const at = `2026-11-02T03:00:${String(clock).padStart(2, '0')}`
-  return { id: `m${clock}`, sessionId: 's1', role, content, metadata, createdAt: at, updatedAt: at }
+  return {
+    id: `m${clock}`,
+    sessionId: 's1',
+    seq: clock,
+    role,
+    content,
+    metadata,
+    createdAt: at,
+    updatedAt: at,
+  }
 }
 const call = (id: string, name: string, args = '{}') => ({
   id,
