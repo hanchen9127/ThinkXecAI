@@ -3,6 +3,7 @@ package com.thinkxecai.agent;
 import com.thinkxecai.conditions.ConditionExtractor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -14,6 +15,8 @@ import reactor.core.publisher.Flux;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
@@ -32,8 +35,7 @@ class ScriptedChatModel implements ChatModel {
 
     private final Deque<Supplier<ChatResponse>> script = new ConcurrentLinkedDeque<>();
     /** The pieces of the script's steps that stream, by step. */
-    private final java.util.Map<Supplier<ChatResponse>, Supplier<Flux<ChatResponse>>> pieces =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Supplier<ChatResponse>, Supplier<Flux<ChatResponse>>> pieces = new ConcurrentHashMap<>();
     final List<Prompt> prompts = new CopyOnWriteArrayList<>();
     private final Deque<Supplier<ChatResponse>> extractionScript = new ConcurrentLinkedDeque<>();
     final List<Prompt> extractions = new CopyOnWriteArrayList<>();
@@ -57,8 +59,20 @@ class ScriptedChatModel implements ChatModel {
         return this;
     }
 
-    /** The next call streams these pieces; only a streamed call can take it. */
+    /** The next call streams these pieces, the last with a reply carrying the finish reason; only a streamed call. */
     ScriptedChatModel thenPieces(ChatResponse... parts) {
+        ChatResponse[] finished = parts.clone();
+        for (int i = finished.length - 1; i >= 0; i--) {
+            if (!finished[i].getResults().isEmpty()) {
+                finished[i] = finished(finished[i]);
+                break;
+            }
+        }
+        return streamed(() -> Flux.just(finished));
+    }
+
+    /** The next call streams these pieces and ends as if whole, with no finish reason: a body cut short. */
+    ScriptedChatModel thenPiecesCutShort(ChatResponse... parts) {
         return streamed(() -> Flux.just(parts));
     }
 
@@ -112,7 +126,7 @@ class ScriptedChatModel implements ChatModel {
                 return Flux.error(new IllegalStateException("The script has no reply for call " + prompts.size()));
             }
             Supplier<Flux<ChatResponse>> parts = pieces.remove(step);
-            return parts != null ? parts.get() : Flux.just(step.get());
+            return parts != null ? parts.get() : Flux.defer(() -> Flux.just(finished(step.get())));
         });
     }
 
@@ -134,6 +148,14 @@ class ScriptedChatModel implements ChatModel {
     static ChatResponse withUsage(ChatResponse response, int promptTokens, int completionTokens) {
         return new ChatResponse(response.getResults(), ChatResponseMetadata.builder()
                 .usage(new DefaultUsage(promptTokens, completionTokens)).build());
+    }
+
+    /** The same response, its replies ending a stream as the models end one: with a finish reason (ADR 103). */
+    static ChatResponse finished(ChatResponse response) {
+        return new ChatResponse(response.getResults().stream()
+                .map(generation -> new Generation(generation.getOutput(),
+                        ChatGenerationMetadata.builder().finishReason("STOP").build()))
+                .toList(), response.getMetadata());
     }
 
     static AssistantMessage.ToolCall call(String id, String name, String arguments) {

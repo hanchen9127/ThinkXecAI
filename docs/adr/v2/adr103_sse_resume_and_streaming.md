@@ -43,14 +43,17 @@ Owner, 2026-12-24: the first option of each.
 
 1. **Chat runs stream every model call.** Evaluation runs keep the plain call.
    - Each model's streaming client gets the same timeouts and settings as its plain call: the connect timeout, and
-     thinking disabled for DeepSeek. A streaming call also asks for its usage: DeepSeek's `stream_options`, Qwen's
-     `streamUsage`, and Gemini's usage metadata.
+     thinking disabled for DeepSeek. A streaming call also asks for its usage: DeepSeek and Qwen through
+     `stream_options`, which the app adds to their requests, and Gemini through its usage metadata.
    - The read timeout applies to the gap between two pieces of a stream, for every model, in the runtime.
    - A stream that fails before its first piece is retried like a plain call: at most 3 attempts, 2 and 6 seconds
      apart, for the same errors. One that fails after its first piece is not retried, since the chat has shown part of
      the reply.
    - The pieces of one call make one assistant message (text, tool calls, usage), saved as before. Nothing of a reply
      whose stream failed is saved.
+   - A DeepSeek or Qwen stream that ends without a finish reason was cut short, for example by a gateway closing the
+     body, and fails like a stream that broke. Gemini's client gives every piece a finish reason, so its streams
+     cannot be checked this way (owner, 2026-12-25, after review).
 2. **`chat_session.last_seq` counts the session's saved messages.** Each saved message takes the next number, under the
    session lock that every save already holds; `chat_message.seq` is unique in its session. `V24` numbers the
    messages stored so far in the order they were saved.

@@ -32,14 +32,17 @@ class StreamedCall {
     private final GeneratedMessagePublisher publisher;
     private final UUID sessionId;
     private final LongSupplier nanos;
+    private final boolean endsWithFinish;
 
+    /** @param endsWithFinish the model's whole stream carries a finish reason: one without was cut short */
     StreamedCall(ChatClient streamClient, ModelStream modelStream, GeneratedMessagePublisher publisher, UUID sessionId,
-                 LongSupplier nanos) {
+                 LongSupplier nanos, boolean endsWithFinish) {
         this.streamClient = streamClient;
         this.modelStream = modelStream;
         this.publisher = publisher;
         this.sessionId = sessionId;
         this.nanos = nanos;
+        this.endsWithFinish = endsWithFinish;
     }
 
     /** @return the joined reply, or null when the stream carried none */
@@ -54,6 +57,10 @@ class StreamedCall {
                 })
                 .blockLast();
         progress.finish();
+        if (endsWithFinish && !StreamedReply.finished(pieces)) {
+            // A body closed before its last piece ends the stream as if whole: its text or a call may be cut.
+            throw new IllegalStateException("The stream ended without a finish reason");
+        }
         return StreamedReply.join(pieces);
     }
 

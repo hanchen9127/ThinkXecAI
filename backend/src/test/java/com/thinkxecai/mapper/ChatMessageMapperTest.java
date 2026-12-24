@@ -192,6 +192,18 @@ class ChatMessageMapperTest extends MapperTestSupport {
         assertThat(mapper.listBySessionIdAfter(session, 4)).isEmpty();
     }
 
+    // ADR 103: the runtime, evaluation and scoring read a session in the order saved, as the API lists it
+    @Test
+    void listBySessionIdIsInTheOrderSavedEvenWhenTimesSayOtherwise() {
+        UUID session = insertChatSession(null, "s");
+        ChatMessageEntity first = insert(session, "user", "first");
+        insert(session, "assistant", "second");
+        jdbcTemplate.update("UPDATE chat_message SET created_at = created_at + interval '1 hour' WHERE id = ?",
+                first.getId());
+
+        assertThat(contents(mapper.listBySessionId(session))).containsExactly("first", "second");
+    }
+
     private ChatMessageEntity insert(UUID sessionId, String role, String content) {
         return insert(sessionId, role, content, null);
     }

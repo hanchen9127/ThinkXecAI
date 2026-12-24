@@ -272,8 +272,7 @@ public class ChatModelConfig {
     private static JdkClientHttpRequestFactory requestFactory(Duration connectTimeout, Duration readTimeout) {
         requirePositive(CONNECT_TIMEOUT, connectTimeout);
         requirePositive(READ_TIMEOUT, readTimeout);
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(connectTimeout).build());
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient(connectTimeout));
         requestFactory.setReadTimeout(readTimeout);
         return requestFactory;
     }
@@ -284,9 +283,13 @@ public class ChatModelConfig {
         StreamRequestEncoder encoder = new StreamRequestEncoder(Jackson2ObjectMapperBuilder.json().build(),
                 withoutThinking);
         return WebClient.builder()
-                .clientConnector(new JdkClientHttpConnector(
-                        HttpClient.newBuilder().connectTimeout(connectTimeout).build()))
+                .clientConnector(new JdkClientHttpConnector(httpClient(connectTimeout)))
                 .codecs(codecs -> codecs.defaultCodecs().jackson2JsonEncoder(encoder));
+    }
+
+    /** The JDK client of DeepSeek's and Qwen's plain and streamed calls: the connect timeout on every attempt. */
+    static HttpClient httpClient(Duration connectTimeout) {
+        return HttpClient.newBuilder().connectTimeout(connectTimeout).build();
     }
 
     private static void requirePositive(String property, Duration value) {

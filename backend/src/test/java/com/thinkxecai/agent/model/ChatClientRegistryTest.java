@@ -68,6 +68,14 @@ class ChatClientRegistryTest {
         assertThat(registry.getForStreaming("qwen3.8-flash")).isSameAs(qwen);
     }
 
+    // ADR 103: DeepSeek's and Qwen's streams end with a finish reason; Gemini's client gives every piece one
+    @Test
+    void onlyAModelWhoseStreamsEndWithAFinishReasonIsCheckedForIt() {
+        assertThat(registry.streamEndsWithFinish("deepseek-flash")).isTrue();
+        assertThat(registry.streamEndsWithFinish("qwen3.8-flash")).isTrue();
+        assertThat(registry.streamEndsWithFinish("gemini-3.8-flash")).isFalse();
+    }
+
     @Test
     void streamingIsRefusedAsAPlainCallIs() {
         assertThatThrownBy(() -> registry.getForStreaming("gpt-5.4-mini")).isInstanceOf(IllegalArgumentException.class);

@@ -29,7 +29,7 @@
         SELECT <include refid="columns"/>
         FROM chat_message
         WHERE session_id = #{sessionId}
-        ORDER BY created_at ASC
+        ORDER BY seq
     </select>
 
     <select id="listBySessionIdAfter" resultType="com.thinkxecai.model.entity.ChatMessageEntity">

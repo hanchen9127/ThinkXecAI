@@ -277,7 +277,7 @@ class SseDeliveryEndToEndTest extends ServiceTestSupport {
         }
 
         /** The texts so far of streamed replies (ADR 103), in the order they came, as {@link #saved} skipped them. */
-        final List<String> texts = new java.util.ArrayList<>();
+        final List<String> texts = new ArrayList<>();
 
         /** The next event that is not a streamed reply's text so far. */
         Event saved() throws Exception {

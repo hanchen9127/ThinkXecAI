@@ -1,5 +1,6 @@
 package com.thinkxecai.agent.model;
 
+import com.fasterxml.jackson.core.JsonParseException;
 import com.google.genai.errors.ApiException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -38,6 +39,9 @@ class TransientModelFailuresTest {
         assertThat(TransientModelFailures.isTransient(new HttpClientErrorException(HttpStatus.UNAUTHORIZED)))
                 .isFalse();
         assertThat(TransientModelFailures.isTransient(new IllegalStateException("bad reply"))).isFalse();
+        // A piece that is not valid JSON, as Spring AI wraps it: an IOException, but not a network one.
+        assertThat(TransientModelFailures.isTransient(new RuntimeException("Failed to json",
+                new JsonParseException(null, "Unexpected character")))).isFalse();
     }
 
     @Test

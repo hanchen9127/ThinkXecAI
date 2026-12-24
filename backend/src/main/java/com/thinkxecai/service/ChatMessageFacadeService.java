@@ -8,8 +8,11 @@ import java.util.UUID;
 
 public interface ChatMessageFacadeService {
 
-    /** Oldest first. Unknown session → BizException 404. */
-    /** @param after only the messages numbered after it (ADR 103); null for all */
+    /**
+     * Oldest first, in the order saved. Unknown session → BizException 404.
+     *
+     * @param after only the messages numbered after it (ADR 103); null for all
+     */
     List<ChatMessageVO> listChatMessagesBySession(UUID sessionId, Long after);
 
     /**

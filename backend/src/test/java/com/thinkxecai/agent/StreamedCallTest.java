@@ -1,21 +1,25 @@
 package com.thinkxecai.agent;
 
 import com.thinkxecai.agent.model.ModelStream;
+import com.thinkxecai.model.vo.ChatMessageVO;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.retry.autoconfigure.SpringAiRetryProperties;
 import reactor.core.publisher.Flux;
 
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
-import java.util.ArrayDeque;
-import java.util.Deque;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,7 +41,7 @@ class StreamedCallTest {
     private final List<String> published = new ArrayList<>();
     private final GeneratedMessagePublisher publisher = new GeneratedMessagePublisher() {
         @Override
-        public void publish(UUID sessionId, com.thinkxecai.model.vo.ChatMessageVO message) {
+        public void publish(UUID sessionId, ChatMessageVO message) {
         }
 
         @Override
@@ -46,14 +50,23 @@ class StreamedCallTest {
         }
     };
 
-    /** A piece that arrives {@code atMillis} after the call started. */
-    private ChatResponse piece(long atMillis, String text, AssistantMessage.ToolCall... calls) {
-        return new ChatResponse(List.of(new org.springframework.ai.chat.model.Generation(
+    private static ChatResponse piece(String text, AssistantMessage.ToolCall... calls) {
+        return new ChatResponse(List.of(new Generation(
                 AssistantMessage.builder().content(text).toolCalls(List.of(calls)).build())));
     }
 
+    /** The last piece of a whole stream, which carries its finish reason. */
+    private static ChatResponse lastPiece(String text) {
+        return new ChatResponse(List.of(new Generation(AssistantMessage.builder().content(text).build(),
+                ChatGenerationMetadata.builder().finishReason("STOP").build())));
+    }
+
     private ChatResponse call(GeneratedMessagePublisher to, Flux<ChatResponse> pieces) {
-        ChatClient client = ChatClient.builder(new org.springframework.ai.chat.model.ChatModel() {
+        return call(to, pieces, false);
+    }
+
+    private ChatResponse call(GeneratedMessagePublisher to, Flux<ChatResponse> pieces, boolean endsWithFinish) {
+        ChatClient client = ChatClient.builder(new ChatModel() {
             @Override
             public ChatResponse call(Prompt prompt) {
                 throw new UnsupportedOperationException();
@@ -65,7 +78,7 @@ class StreamedCallTest {
             }
         }).build();
         ModelStream stream = new ModelStream(Duration.ofSeconds(5), new SpringAiRetryProperties());
-        return new StreamedCall(client, stream, to, SESSION, this::now)
+        return new StreamedCall(client, stream, to, SESSION, this::now, endsWithFinish)
                 .call(new Prompt(List.of(new UserMessage("Which phones are out of stock?"))));
     }
 
@@ -74,7 +87,7 @@ class StreamedCallTest {
         List<ChatResponse> pieces = new ArrayList<>();
         for (int i = 0; i < millisAndText.length; i += 2) {
             times.add(Duration.ofMillis(((Number) millisAndText[i]).longValue()).toNanos());
-            pieces.add(piece(0, (String) millisAndText[i + 1]));
+            pieces.add(piece((String) millisAndText[i + 1]));
         }
         return Flux.fromIterable(pieces);
     }
@@ -98,7 +111,7 @@ class StreamedCallTest {
     // Scenario: A reply of tool calls only
     @Test
     void aReplyOfToolCallsOnlySendsNoText() {
-        ChatResponse reply = call(publisher, Flux.just(piece(0, "",
+        ChatResponse reply = call(publisher, Flux.just(piece("",
                 new AssistantMessage.ToolCall("a", "function", "getDate", "{}"))));
 
         assertThat(published).isEmpty();
@@ -120,6 +133,21 @@ class StreamedCallTest {
         doThrow(new IllegalStateException("gone")).when(failing).publishText(any(), anyString());
 
         ChatResponse reply = call(failing, timed(0, "The ", 200, "refund."));
+
+        assertThat(reply.getResult().getOutput().getText()).isEqualTo("The refund.");
+    }
+
+    // Scenario: A stream cut without its last piece (ADR 103)
+    @Test
+    void aStreamThatEndsWithoutItsFinishFailsTheCallOfAModelThatSendsOne() {
+        assertThatThrownBy(() -> call(publisher, Flux.just(piece("The "), piece("refund")), true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The stream ended without a finish reason");
+    }
+
+    @Test
+    void aStreamWithItsFinishIsJoined() {
+        ChatResponse reply = call(publisher, Flux.just(piece("The "), lastPiece("refund.")), true);
 
         assertThat(reply.getResult().getOutput().getText()).isEqualTo("The refund.");
     }

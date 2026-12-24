@@ -6,6 +6,7 @@ import org.springframework.ai.retry.autoconfigure.SpringAiRetryProperties;
 
 import java.time.Duration;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -44,6 +45,25 @@ class ChatModelTimeoutSettingsTest {
     @Test
     void geminiAcceptsAPositiveReadTimeout() {
         buildGeminiClient(ONE_SECOND);
+    }
+
+    // ADR 103: Gemini's whole-stream cap
+    @Test
+    void geminisStreamingClientRefusesAZeroOrNegativeStreamTimeout() {
+        assertThatThrownBy(() -> config.streamingChatClients(null, null, "http://127.0.0.1:1", Duration.ZERO, null, null,
+                null, null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("thinkxecai.chat.gemini-stream-timeout must be positive, but is PT0S");
+        assertThatThrownBy(() -> config.streamingChatClients(null, null, "http://127.0.0.1:1", Duration.ofSeconds(-1),
+                null, null, null, null))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    // ADR 103: DeepSeek's and Qwen's plain and streamed calls share one client, with the connect timeout
+    @Test
+    void theHttpClientOfDeepSeekAndQwenHasTheConnectTimeout() {
+        assertThat(ChatModelConfig.httpClient(Duration.ofMillis(200)).connectTimeout())
+                .contains(Duration.ofMillis(200));
     }
 
     @Test

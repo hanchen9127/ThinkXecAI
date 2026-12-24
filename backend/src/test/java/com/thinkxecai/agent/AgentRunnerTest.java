@@ -93,6 +93,7 @@ class AgentRunnerTest extends ServiceTestSupport {
     void agentAndSession() {
         when(chatClientRegistry.get(MODEL)).thenReturn(ChatClient.builder(model).build());
         when(chatClientRegistry.getForStreaming(MODEL)).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.streamEndsWithFinish(MODEL)).thenReturn(true);
         float[] query = new float[1024];
         query[0] = 1f;
         when(embeddingModel.embed(anyString())).thenReturn(query);
@@ -815,6 +816,18 @@ class AgentRunnerTest extends ServiceTestSupport {
         assertThat(roles()).containsExactly("user", "assistant");
         assertThat(lastContent()).isEqualTo(AgentNotices.MODEL_FAILED);
         verify(publisher).publishText(session, "It is ");
+    }
+
+    // Scenario: A stream cut without its last piece (ADR 103)
+    @Test
+    void aStreamThatEndsWithoutItsFinishSavesNoneOfItAndEndsWithTheNotice() {
+        userSays("What is the date?");
+        model.thenPiecesCutShort(ScriptedChatModel.reply("It is "), ScriptedChatModel.reply("Mon"));
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(roles()).containsExactly("user", "assistant");
+        assertThat(lastContent()).isEqualTo(AgentNotices.MODEL_FAILED);
     }
 
     private void setSampling(double temperature, double topP) {

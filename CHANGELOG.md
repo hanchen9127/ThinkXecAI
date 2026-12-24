@@ -26,7 +26,7 @@ tool use by rule, and lists each answer for a judge outside the application, wit
 three scorings are compared side by side, and the three modes' answers on the test split are recorded: Hybrid's pass
 more often than Naive's, and Agentic's pass more often than the others on multi-turn cases and less often on
 single-turn ones. The
-decisions are ADR 068–101 in
+decisions are ADR 068–103 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -398,8 +398,9 @@ decisions are ADR 068–101 in
   only the messages saved after the last number it heard, instead of the whole history (ADR 103). A sent
   message's own number does not count, so a reply saved while the stream was down still appears.
 - A chat run streams each reply and saves the joined pieces as one message (ADR 103); while it is written,
-  `AI_TEXT` live events carry its text so far, at most every 100 ms. A stream that fails after some text saves
-  none of it and ends the run with the usual notice. Evaluation runs keep whole calls.
+  `AI_TEXT` live events carry its text so far, at most every 100 ms. A stream that fails after some text, or a
+  DeepSeek or Qwen stream that ends without its finish reason, saves none of it and ends the run with the usual
+  notice. Evaluation runs keep whole calls.
 - The chat shows a reply as it is written, as Markdown in place of the waiting row; the saved message replaces it,
   and a reconnect or a stopped run leaves none of it behind (ADR 103).
 - The chat sends each message with a request id (ADR 102). A failed send made again with the same text keeps its
@@ -489,7 +490,7 @@ decisions are ADR 068–101 in
 
 ### Quality
 
-- 1755 backend tests and 555 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1803 backend tests and 563 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

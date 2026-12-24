@@ -161,7 +161,8 @@ public class AgentRuntimeFactory {
         try {
             chatClient = chatClientRegistry.get(agent.getModel());
             streamed = wholeSession ? null : new StreamedCall(chatClientRegistry.getForStreaming(agent.getModel()),
-                    modelStream, publisher, sessionId, System::nanoTime);
+                    modelStream, publisher, sessionId, System::nanoTime,
+                    chatClientRegistry.streamEndsWithFinish(agent.getModel()));
         } catch (IllegalArgumentException e) {
             throw new AgentRunFailure(AgentNotices.MODEL_UNAVAILABLE, e.getMessage(), e);
         }

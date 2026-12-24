@@ -8,6 +8,7 @@ import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.lang.Nullable;
+import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -24,6 +25,13 @@ import java.util.Map;
 public final class StreamedReply {
 
     private StreamedReply() {
+    }
+
+    /** @return whether some piece carries a finish reason, as the last piece of a whole stream does */
+    public static boolean finished(List<ChatResponse> pieces) {
+        return pieces.stream().flatMap(piece -> piece.getResults().stream())
+                .anyMatch(generation -> generation.getMetadata() != null
+                        && StringUtils.hasText(generation.getMetadata().getFinishReason()));
     }
 
     /** @return the joined reply, or null when no piece carried a reply */

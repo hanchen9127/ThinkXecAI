@@ -71,4 +71,12 @@ public class ChatClientRegistry {
         return streamingClients.getOrDefault(model, plain);
     }
 
+    /**
+     * Whether a whole stream of {@code model} ends with a finish reason (ADR 103), so one without was cut short.
+     * DeepSeek and Qwen send it on their last piece; Gemini's client gives every piece one, so its cannot tell.
+     */
+    public boolean streamEndsWithFinish(String model) {
+        return !ChatModelNames.GEMINI_FLASH.equals(model);
+    }
+
 }

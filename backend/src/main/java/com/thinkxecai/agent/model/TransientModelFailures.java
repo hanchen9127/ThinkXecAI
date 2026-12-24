@@ -1,5 +1,6 @@
 package com.thinkxecai.agent.model;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.google.genai.errors.ApiException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
@@ -22,6 +23,10 @@ public final class TransientModelFailures {
 
     public static boolean isTransient(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+            // A piece that is not valid JSON is an IOException too, but reading it again changes nothing.
+            if (cause instanceof JsonProcessingException) {
+                return false;
+            }
             if (cause instanceof TimeoutException || cause instanceof IOException
                     || cause instanceof WebClientRequestException || cause instanceof ResourceAccessException) {
                 return true;
