@@ -142,9 +142,9 @@ def test_importing_the_script_does_not_load_deepeval():
 def test_results_written_before_answers_had_a_scoring_are_refused(tmp_path):
     (tmp_path / crosscheck.RESULTS).write_text(json.dumps({"mode": "NAIVE", "caseId": "a", "failed": False}) + "\n")
 
-    with pytest.raises(SystemExit, match="move it aside"):
+    with pytest.raises(SystemExit, match="move the output folder aside"):
         crosscheck.run([export("NAIVE", case("a"))], 1, tmp_path, agreeing)
-    with pytest.raises(SystemExit, match="move it aside"):
+    with pytest.raises(SystemExit, match="move the output folder aside"):
         crosscheck.summarize(tmp_path)
 
 
@@ -242,9 +242,9 @@ def test_results_written_before_statements_had_their_kind_are_refused(tmp_path):
            "relevancy": None, "statements": [[True, False]]}
     (tmp_path / crosscheck.RESULTS).write_text(json.dumps(row) + "\n")
 
-    with pytest.raises(SystemExit, match="had their kind"):
+    with pytest.raises(SystemExit, match="had their kind.*output folder aside"):
         crosscheck.run([export("NAIVE", case("a"))], 1, tmp_path, agreeing)
-    with pytest.raises(SystemExit, match="had their kind"):
+    with pytest.raises(SystemExit, match="had their kind.*output folder aside"):
         crosscheck.summarize(tmp_path)
 
 

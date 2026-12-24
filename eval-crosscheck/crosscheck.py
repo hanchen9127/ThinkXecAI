@@ -80,7 +80,8 @@ def rows(path: Path) -> list[dict]:
     """The lines of a results file; refused when one was written before answers were known by their scoring."""
     found = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     if any("scoringId" not in row for row in found):
-        raise SystemExit(f"{path} was written before answers were known by their scoring; move it aside and run again.")
+        raise SystemExit(f"{path} was written before answers were known by their scoring; move the output folder aside "
+                         "and run again.")
     return found
 
 
@@ -91,8 +92,8 @@ def latest(path: Path) -> dict[tuple, dict]:
     for row in rows(path):
         found[key(row)] = row
     if any(not row["failed"] and "kinds" not in row for row in found.values()):
-        raise SystemExit(f"{path} was written before statements had their kind and were scored out of 10; move it "
-                         "aside and run again.")
+        raise SystemExit(f"{path} was written before statements had their kind and were scored out of 10; move the "
+                         "output folder aside and run again.")
     return found
 
 

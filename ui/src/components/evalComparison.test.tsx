@@ -393,7 +393,7 @@ describe('the comparison page', () => {
           }),
           compared('s2', 'r2', 'Support desk', 'AGENTIC', {
             ...figures(),
-            run: { ...run, totalTokens: 147375 },
+            run: { ...run, totalTokens: 1147375 },
           }),
         ],
       },
@@ -404,7 +404,7 @@ describe('the comparison page', () => {
       table.getByRole('rowheader', { name: 'Tokens' }).closest('tr')!,
     ).getAllByRole('cell')
 
-    expect(cells.map((cell) => cell.textContent)).toEqual(['3,650', '147,375'])
+    expect(cells.map((cell) => cell.textContent)).toEqual(['3,650', '1,147,375'])
     expect(cells.map((cell) => cell.classList.contains('font-semibold'))).toEqual([true, false])
   })
 
