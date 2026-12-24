@@ -164,6 +164,11 @@ function format(figure: Figure, value: number | null, scoring: ComparedScoring):
   if (value === null) {
     return figure.group === 'Trajectory' && fixedPipeline(scoring) ? 'not measured' : '–'
   }
+  return shown(figure, value)
+}
+
+/** A known figure as the table shows it: shares and means to two decimals, counts whole. */
+function shown(figure: Figure, value: number): string {
   if (figure.kind === 'share') return formatMetric(value)
   return formatCount(value, figure.kind === 'mean' ? 2 : 0)
 }
@@ -173,8 +178,10 @@ function format(figure: Figure, value: number | null, scoring: ComparedScoring):
  * are equal, since then nothing stands out.
  */
 function best(figure: Figure, raw: (number | null)[]): Set<number> {
-  // A tie is judged on what is shown: means and shares to two decimals, counts as whole numbers.
-  const values = raw.map((value) => (value === null ? null : Math.round(value * 100) / 100))
+  // A tie is judged on what is shown, so values that read the same are equal, rounded exactly as displayed.
+  const values = raw.map((value) =>
+    value === null ? null : Number(shown(figure, value).replace(/,/g, '')),
+  )
   const known = values.filter((value): value is number => value !== null)
   if (figure.higher === undefined || known.length < 2) return new Set()
   const top = figure.higher ? Math.max(...known) : Math.min(...known)

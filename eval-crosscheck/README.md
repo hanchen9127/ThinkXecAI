@@ -54,7 +54,9 @@ A local model is slower and more easily caught in a loop than a hosted one, so t
 - **Faithfulness reads at most 40,000 characters of sources,** about 20,000 tokens, which leaves room in the context
   for DeepEval's instructions and the reply. An answer with more sources is left out of faithfulness and counted as
   "too long". Its relevancy and statements are still scored.
-- **Up to 30 minutes a metric,** not DeepEval's 180 seconds. A long answer takes longer on a local GPU.
+- **About 15 minutes a model call, tried once more if it runs out,** not DeepEval's default of about 90 seconds. With
+  metrics measured one at a time, DeepEval limits each model call, not the metric, and a long answer takes longer on
+  a local GPU. A metric that makes several calls can take longer than that.
 - **A statement that holds scores 10:** G-Eval scores out of 10, so a score of 1 would read as 0.1, under the 0.5
   threshold.
 

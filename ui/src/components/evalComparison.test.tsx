@@ -347,6 +347,39 @@ describe('the comparison page', () => {
     ).toEqual([false, false])
   })
 
+  it('judges ties on the shown text, for whole counts and for halves', async () => {
+    const run = figures().run
+    backend({
+      'GET /eval/comparisons?scorings=s1&scorings=s2': {
+        datasetId: 'd1',
+        sharedCases: 3,
+        scorings: [
+          compared('s1', 'r1', 'Support desk', 'NAIVE', {
+            ...figures({ passRate: 0.835 }),
+            run: { ...run, totalTokens: 3650.4 },
+          }),
+          compared('s2', 'r2', 'Support desk', 'HYBRID', {
+            ...figures({ passRate: 0.83 }),
+            run: { ...run, totalTokens: 3650.3 },
+          }),
+        ],
+      },
+    })
+    renderApp('/evaluation/compare?scorings=s1,s2')
+    const table = within(await screen.findByRole('region', { name: 'All shared cases' }))
+    const cells = (label: string) =>
+      within(table.getByRole('rowheader', { name: label }).closest('tr')!).getAllByRole('cell')
+
+    expect(cells('Pass rate').map((cell) => cell.textContent)).toEqual(['0.83', '0.83'])
+    expect(cells('Tokens').map((cell) => cell.textContent)).toEqual(['3,650', '3,650'])
+    for (const label of ['Pass rate', 'Tokens']) {
+      expect(cells(label).map((cell) => cell.classList.contains('font-semibold'))).toEqual([
+        false,
+        false,
+      ])
+    }
+  })
+
   it('offers to try again when the server could not answer', async () => {
     backend({
       'GET /eval/comparisons?scorings=s1&scorings=s2': () => {

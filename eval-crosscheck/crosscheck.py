@@ -38,6 +38,8 @@ SOURCE_CHARS = 40000
 TRUTHS = 40
 # Discourages the model repeating itself: at temperature 0 it can loop on a list, as relevancy did on long answers.
 REPEAT_PENALTY = 1.1
+# Seconds DeepEval may spend on one model call, retries included; see deepeval_environment.
+TIME_BUDGET = "1800"
 
 
 def load(path: Path) -> dict:
@@ -79,6 +81,18 @@ def rows(path: Path) -> list[dict]:
     found = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     if any("scoringId" not in row for row in found):
         raise SystemExit(f"{path} was written before answers were known by their scoring; move it aside and run again.")
+    return found
+
+
+def latest(path: Path) -> dict[tuple, dict]:
+    """Each answer's latest line: a later line, after a retry, replaces the earlier. Refused when an answer's latest
+    line was written before statements had their kind and were scored out of 10."""
+    found = {}
+    for row in rows(path):
+        found[key(row)] = row
+    if any(not row["failed"] and "kinds" not in row for row in found.values()):
+        raise SystemExit(f"{path} was written before statements had their kind and were scored out of 10; move it "
+                         "aside and run again.")
     return found
 
 
@@ -139,9 +153,10 @@ def run(exports: list[dict], cases: int, out: Path, judge: Callable[[dict], dict
     out = private(out)
     out.mkdir(parents=True, exist_ok=True)
     path = out / RESULTS
-    done = {key(row) for row in rows(path) if not retried(row)} if path.exists() else set()
+    done = {answer for answer, row in latest(path).items() if not retried(row)} if path.exists() else set()
     left_out = {export["scoringId"]: export.get("leftOut", 0) for export in exports}
-    (out / LEFT_OUT).write_text(json.dumps(left_out, indent=2), encoding="utf-8")
+    known = json.loads((out / LEFT_OUT).read_text(encoding="utf-8")) if (out / LEFT_OUT).exists() else {}
+    (out / LEFT_OUT).write_text(json.dumps(known | left_out, indent=2), encoding="utf-8")
     for scoring, count in left_out.items():
         if count:
             print(f"warning: the export of scoring {scoring} left out {count} judged answers whose sessions were "
@@ -166,21 +181,53 @@ def run(exports: list[dict], cases: int, out: Path, judge: Callable[[dict], dict
 
 def summarize(out: Path) -> dict:
     out = private(out)
-    latest = {}
-    for row in rows(out / RESULTS):
-        latest[key(row)] = row  # a later line of an answer, after a retry, replaces the earlier
-    summary = agreement.summary(list(latest.values()))
+    summary = agreement.summary(list(latest(out / RESULTS).values()))
     left_out = out / LEFT_OUT
     summary["leftOut"] = json.loads(left_out.read_text(encoding="utf-8")) if left_out.exists() else {}
     (out / SUMMARY).write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
 
 
+def deepeval_environment() -> None:
+    """DeepEval's telemetry off, and its time limit raised for a local model, before DeepEval is loaded.
+
+    With metrics measured one at a time, DeepEval limits each model call, not a metric: this budget, less its backoff,
+    is shared by two attempts, so a call may take about 15 minutes and is tried once more. Its default allows about
+    90 seconds a call, too little for a long answer on a local GPU.
+    """
+    os.environ["DEEPEVAL_TELEMETRY_OPT_OUT"] = "YES"
+    os.environ.setdefault("DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE", TIME_BUDGET)
+
+
+def model_options() -> dict:
+    """What every request to the local model is sent, besides temperature 0."""
+    return {"num_ctx": CONTEXT, "num_predict": REPLY, "repeat_penalty": REPEAT_PENALTY}
+
+
+def faithfulness_options() -> dict:
+    """DeepEval's faithfulness settings, besides the model."""
+    return {"truths_extraction_limit": TRUTHS}
+
+
+def measured_faithfulness(item: dict, measure: Callable[[], float]) -> tuple[float | None, str | None]:
+    """Faithfulness of one answer, and why it has none when it was left out ("too long" or the kind of error).
+
+    An answer without sources has neither. One whose sources do not fit is not measured. One ``measure`` fails on is
+    recorded as left out, so its relevancy and statements still count, and a later run tries it again.
+    """
+    if not item["sources"]:
+        return None, None
+    if not fits(item["sources"]):
+        return None, "too long"
+    try:
+        return measure(), None
+    except Exception as error:  # noqa: BLE001 - the answer's other checks still count
+        return None, type(error).__name__
+
+
 def deepeval_judge(model_name: str) -> Callable[[dict], dict]:
     """DeepEval's faithfulness, answer relevancy and a G-Eval per statement, on ``model_name`` through Ollama."""
-    os.environ["DEEPEVAL_TELEMETRY_OPT_OUT"] = "YES"
-    # A local model is slow on long answers: DeepEval stops a metric after 180 seconds unless told otherwise.
-    os.environ.setdefault("DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE", "1800")
+    deepeval_environment()
     from deepeval.metrics import AnswerRelevancyMetric, FaithfulnessMetric, GEval
     from deepeval.models import OllamaModel
     from deepeval.test_case import LLMTestCase, SingleTurnParams
@@ -198,25 +245,19 @@ def deepeval_judge(model_name: str) -> Callable[[dict], dict]:
         def load_model(self, async_mode: bool = False):
             return WithoutThinking(super().load_model(async_mode=False))
 
-    model = LocalModel(model=model_name, temperature=0, generation_kwargs={"num_ctx": CONTEXT, "num_predict": REPLY,
-                                                                       "repeat_penalty": REPEAT_PENALTY})
+    model = LocalModel(model=model_name, temperature=0, generation_kwargs=model_options())
 
     def judge(item: dict) -> dict:
         case = LLMTestCase(input=item["question"], actual_output=item["answer"],
                            retrieval_context=item["sources"] or [""])
-        faith, out = None, None
-        if not item["sources"]:
-            pass
-        elif not fits(item["sources"]):
-            out = "too long"
-        else:
+
+        def measure() -> float:
             faithfulness = FaithfulnessMetric(model=model, async_mode=False, include_reason=False,
-                                              truths_extraction_limit=TRUTHS)
-            try:
-                faithfulness.measure(case, _show_indicator=False)
-                faith = faithfulness.score
-            except Exception as error:  # noqa: BLE001 - the answer's other checks still count
-                out = type(error).__name__
+                                              **faithfulness_options())
+            faithfulness.measure(case, _show_indicator=False)
+            return faithfulness.score
+
+        faith, out = measured_faithfulness(item, measure)
         relevancy = AnswerRelevancyMetric(model=model, async_mode=False, include_reason=False)
         relevancy.measure(case, _show_indicator=False)
         held = []

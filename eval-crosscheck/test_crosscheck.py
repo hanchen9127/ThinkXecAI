@@ -204,3 +204,62 @@ def test_each_kept_statement_records_its_kind():
 
     assert row["statements"] == [[True, True], [False, True]]
     assert row["kinds"] == ["REQUIRED", "FORBIDDEN"]
+
+
+def test_faithfulness_is_measured_only_when_there_are_sources_that_fit():
+    never = lambda: pytest.fail("measured")  # noqa: E731
+
+    assert crosscheck.measured_faithfulness({"sources": None}, never) == (None, None)
+    assert crosscheck.measured_faithfulness({"sources": []}, never) == (None, None)
+    too_long = {"sources": ["x" * (crosscheck.SOURCE_CHARS + 1)]}
+    assert crosscheck.measured_faithfulness(too_long, never) == (None, "too long")
+    assert crosscheck.measured_faithfulness({"sources": ["MADE-UP SOURCE"]}, lambda: 0.7) == (0.7, None)
+
+
+def test_a_faithfulness_failure_is_recorded_not_raised():
+    def failing():
+        raise ValueError("MADE-UP")
+
+    assert crosscheck.measured_faithfulness({"sources": ["MADE-UP SOURCE"]}, failing) == (None, "ValueError")
+
+
+def test_the_local_models_settings_are_pinned(monkeypatch):
+    monkeypatch.delenv("DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE", raising=False)
+    monkeypatch.delenv("DEEPEVAL_TELEMETRY_OPT_OUT", raising=False)
+
+    crosscheck.deepeval_environment()
+
+    assert crosscheck.model_options() == {"num_ctx": 32768, "num_predict": 4096, "repeat_penalty": 1.1}
+    assert crosscheck.faithfulness_options() == {"truths_extraction_limit": 40}
+    assert crosscheck.SOURCE_CHARS == 40000
+    import os
+    assert os.environ["DEEPEVAL_TELEMETRY_OPT_OUT"] == "YES"
+    assert os.environ["DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE"] == "1800"
+
+
+def test_results_written_before_statements_had_their_kind_are_refused(tmp_path):
+    row = {"mode": "NAIVE", "scoringId": "s-NAIVE", "caseId": "a", "failed": False, "faithfulness": None,
+           "relevancy": None, "statements": [[True, False]]}
+    (tmp_path / crosscheck.RESULTS).write_text(json.dumps(row) + "\n")
+
+    with pytest.raises(SystemExit, match="had their kind"):
+        crosscheck.run([export("NAIVE", case("a"))], 1, tmp_path, agreeing)
+    with pytest.raises(SystemExit, match="had their kind"):
+        crosscheck.summarize(tmp_path)
+
+
+def test_a_later_run_of_some_exports_keeps_the_others_left_out_counts(tmp_path):
+    crosscheck.run([dict(export("NAIVE", case("a")), leftOut=2), export("AGENTIC", case("a"))], 1, tmp_path, agreeing)
+
+    crosscheck.run([dict(export("AGENTIC", case("a")), leftOut=1)], 1, tmp_path, agreeing)
+
+    assert crosscheck.summarize(tmp_path)["leftOut"] == {"s-NAIVE": 2, "s-AGENTIC": 1}
+
+
+def test_an_old_line_without_kinds_is_accepted_once_a_later_line_replaces_it(tmp_path):
+    old = {"mode": "NAIVE", "scoringId": "s-NAIVE", "caseId": "a", "failed": False, "faithfulness": None,
+           "relevancy": None, "statements": [[True, False]]}
+    (tmp_path / crosscheck.RESULTS).write_text(json.dumps(old) + "\n" + json.dumps(dict(old, kinds=["REQUIRED"])) + "\n")
+
+    assert crosscheck.run([export("NAIVE", case("a"))], 1, tmp_path, lambda item: pytest.fail("judged again")) == 0
+    assert crosscheck.summarize(tmp_path)["overall"]["statementsByKind"]["REQUIRED"]["n"] == 1
