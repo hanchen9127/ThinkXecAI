@@ -372,3 +372,9 @@ Uploaded files are stored under `data/documents/` relative to the backend's work
   ends 8 seconds later (the remaining waits between attempts). DeepSeek is asked with thinking disabled
   (`"thinking": {"type": "disabled"}`, ADR 100), as `deepseek-chat` answered; with thinking off it ignores
   top-p, so only the temperature reaches it.
+  A streamed call (ADR 103) fails when no piece arrives for the same 120 seconds, before its first piece or
+  between two, and is tried again as above only while none of its pieces has arrived. DeepSeek and Qwen are
+  asked for the usage of a stream (`"stream_options": {"include_usage": true}`), and DeepSeek again for no
+  thinking. Gemini streams through a client of its own that does not retry by itself; its whole stream is cut
+  after 15 minutes (`thinkxecai.chat.gemini-stream-timeout`, which must be positive), far above any answer, as
+  its client reads a stream on a thread that only that limit frees if Gemini stops sending.

@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.genai.Client;
 import com.google.genai.types.HttpOptions;
 import com.google.genai.types.HttpRetryOptions;
+import com.thinkxecai.agent.model.StreamRequestEncoder;
+import com.thinkxecai.agent.model.StreamingChatClients;
 import com.thinkxecai.agent.model.ThinkXecGoogleGenAiChatModel;
 import com.thinkxecai.model.ChatModelNames;
 import io.micrometer.observation.ObservationRegistry;
@@ -38,6 +40,10 @@ import org.springframework.web.client.RestClient;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Map;
+import org.springframework.http.client.reactive.JdkClientHttpConnector;
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import org.springframework.web.reactive.function.client.WebClient;
 
 /**
  * Builds every chat model's HTTP client, replacing Spring AI's auto-configured beans (which back off
@@ -59,6 +65,13 @@ import java.time.Duration;
  * A timeout of zero would mean "no timeout" to the Gemini SDK and "fail at once" to the JDK client,
  * so both settings must be positive; startup fails otherwise.
  * <p>
+ * Streams (ADR 103): DeepSeek and Qwen stream through a {@link WebClient} with the same connect timeout and a
+ * {@link StreamRequestEncoder} that asks for the usage (and, for DeepSeek, no thinking); their read timeout and
+ * retry come from {@code ModelStream}, as Spring AI neither times out nor retries a stream. Gemini streams through a
+ * client of its own ({@link StreamingChatClients}) whose SDK does not retry and whose whole-call timeout is
+ * {@code thinkxecai.chat.gemini-stream-timeout}, a cap far above any answer: the SDK reads a stream on a blocked
+ * thread, which only that cap frees if the model stops sending.
+ * <p>
  * The {@link ChatClient} beans are named after {@link ChatModelNames}; {@code ChatClientRegistry}
  * looks them up by an agent's {@code model}.
  */
@@ -67,6 +80,7 @@ public class ChatModelConfig {
 
     private static final String CONNECT_TIMEOUT = "thinkxecai.chat.connect-timeout";
     private static final String READ_TIMEOUT = "thinkxecai.chat.read-timeout";
+    private static final String GEMINI_STREAM_TIMEOUT = "thinkxecai.chat.gemini-stream-timeout";
 
     @Bean
     public Client googleGenAiClient(GoogleGenAiConnectionProperties connectionProperties,
@@ -106,6 +120,31 @@ public class ChatModelConfig {
         return chatModel;
     }
 
+    /** Gemini's streaming client: no SDK retry ({@code ModelStream} retries), and a whole-stream cap. */
+    @Bean
+    public StreamingChatClients streamingChatClients(
+            GoogleGenAiConnectionProperties connectionProperties, GoogleGenAiChatProperties chatProperties,
+            @Value("${thinkxecai.chat.gemini-base-url}") String baseUrl,
+            @Value("${thinkxecai.chat.gemini-stream-timeout}") Duration streamTimeout,
+            ToolCallingManager toolCallingManager, RetryTemplate retryTemplate,
+            ObjectProvider<ObservationRegistry> observationRegistry,
+            ObjectProvider<ToolExecutionEligibilityPredicate> toolExecutionEligibilityPredicate) {
+        requirePositive(GEMINI_STREAM_TIMEOUT, streamTimeout);
+        Client streamClient = Client.builder()
+                .apiKey(connectionProperties.getApiKey())
+                .httpOptions(HttpOptions.builder()
+                        .baseUrl(baseUrl)
+                        .timeout(Math.toIntExact(streamTimeout.toMillis()))
+                        .retryOptions(HttpRetryOptions.builder().attempts(1).build())
+                        .build())
+                .build();
+        ThinkXecGoogleGenAiChatModel streamModel = new ThinkXecGoogleGenAiChatModel(streamClient,
+                chatProperties.getOptions(), toolCallingManager, retryTemplate,
+                observationRegistry.getIfUnique(() -> ObservationRegistry.NOOP),
+                toolExecutionEligibilityPredicate.getIfUnique(DefaultToolExecutionEligibilityPredicate::new));
+        return new StreamingChatClients(Map.of(ChatModelNames.GEMINI_FLASH, chatClient(streamModel)));
+    }
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /**
@@ -142,6 +181,7 @@ public class ChatModelConfig {
                 .restClientBuilder(restClientBuilder.getIfAvailable(RestClient::builder).clone()
                         .requestFactory(requestFactory)
                         .requestInterceptor(WITHOUT_THINKING))
+                .webClientBuilder(streamingClient(connectTimeout, true))
                 .responseErrorHandler(responseErrorHandler)
                 .build();
         DeepSeekChatModel chatModel = DeepSeekChatModel.builder()
@@ -174,6 +214,7 @@ public class ChatModelConfig {
                 .baseUrl(baseUrl)
                 .apiKey(apiKey)
                 .restClientBuilder(restClientBuilder.getIfAvailable(RestClient::builder).requestFactory(requestFactory))
+                .webClientBuilder(streamingClient(connectTimeout, false))
                 .responseErrorHandler(responseErrorHandler)
                 .build();
     }
@@ -235,6 +276,17 @@ public class ChatModelConfig {
                 HttpClient.newBuilder().connectTimeout(connectTimeout).build());
         requestFactory.setReadTimeout(readTimeout);
         return requestFactory;
+    }
+
+    /** The streaming client of DeepSeek and Qwen: the connect timeout, and the usage asked for (ADR 103). */
+    private static WebClient.Builder streamingClient(Duration connectTimeout, boolean withoutThinking) {
+        requirePositive(CONNECT_TIMEOUT, connectTimeout);
+        StreamRequestEncoder encoder = new StreamRequestEncoder(Jackson2ObjectMapperBuilder.json().build(),
+                withoutThinking);
+        return WebClient.builder()
+                .clientConnector(new JdkClientHttpConnector(
+                        HttpClient.newBuilder().connectTimeout(connectTimeout).build()))
+                .codecs(codecs -> codecs.defaultCodecs().jackson2JsonEncoder(encoder));
     }
 
     private static void requirePositive(String property, Duration value) {

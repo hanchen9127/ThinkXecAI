@@ -27,9 +27,11 @@ import java.util.Set;
 public class ChatClientRegistry {
 
     private final Map<String, ChatClient> chatClients;
+    private final Map<String, ChatClient> streamingClients;
     private final Set<String> notConfigured;
 
     public ChatClientRegistry(Map<String, ChatClient> chatClients,
+                              StreamingChatClients streamingChatClients,
                               @Value("${spring.ai.google.genai.api-key:}") String geminiApiKey) {
         List<String> missing = new ArrayList<>(ChatModelNames.ALL);
         missing.removeAll(chatClients.keySet());
@@ -40,6 +42,7 @@ public class ChatClientRegistry {
                     + "; missing: " + missing + ", unexpected: " + extra);
         }
         this.chatClients = Map.copyOf(chatClients);
+        this.streamingClients = streamingChatClients.byModel();
         this.notConfigured = StringUtils.hasText(geminiApiKey) ? Set.of() : Set.of(ChatModelNames.GEMINI_FLASH);
         if (!notConfigured.isEmpty()) {
             log.info("Chat model {} is not configured: THINKXECAI_GEMINI_API_KEY is not set", ChatModelNames.GEMINI_FLASH);
@@ -57,6 +60,15 @@ public class ChatClientRegistry {
             throw new IllegalArgumentException("Chat model " + model + " is not configured: its API key is not set");
         }
         return chatClient;
+    }
+
+    /**
+     * The client {@code model} streams through (ADR 103): its own streaming client where it has one, else the plain
+     * one. Refused as {@link #get} refuses.
+     */
+    public ChatClient getForStreaming(String model) {
+        ChatClient plain = get(model);
+        return streamingClients.getOrDefault(model, plain);
     }
 
 }
