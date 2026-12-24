@@ -20,16 +20,17 @@ faithful and relevant it is, how Agentic used its tools, and what each mode cost
   and Naive's 0.89 and 0.79. The modes are judged against different sources, so this is an indication only.
 - **Agentic costs about 40 times as much:** 147,375 tokens a case on average against Hybrid's 3,697, and 9.4 model
   calls against 1.5.
-- **The cross-check by DeepEval on a local model is limited.** On required statements it agrees with the judges
-  77% of the time (Cohen's kappa 0.54). On faithfulness, relevancy and forbidden statements it agrees poorly, for
-  reasons found on DeepEval's side. See [The cross-check](#the-cross-check).
+- **The cross-check by DeepEval on a local model is limited.** Every metric agrees poorly overall, for reasons found
+  on DeepEval's side. It comes closest on required statements: 0.77 agreement, but a kappa of 0.54, still under the
+  threshold of 0.6. See [The cross-check](#the-cross-check).
 
 ## Setup
 
 - **The agents:** one agent for each mode, all on `deepseek-flash` with thinking off, temperature 0.3, over the same
   five knowledge bases. Naive searches by vector only, and Hybrid by vector and keyword, 50 sections from each search,
   20 re-ranked. Both search once with the question as written. Agentic searches, reads and looks records up itself
-  with the `payment_platform` data tools, at most 12 model calls and 30 tool calls a case.
+  with the `payment_platform` data tools, at most 12 model calls and 30 tool calls a turn. A multi-turn case's figures
+  are summed over its turns.
 - **The cases:** the 240 test cases, 96 single-turn and 144 multi-turn. A multi-turn case holds facts back, such as
   the account. When Agentic asks for them, a simulated user gives the facts the question asks for, up to the case's
   number of clarification turns ([ADR 100](../adr/v2/adr100_multi_turn_runs.md)). A single-turn case has none, so a
@@ -196,8 +197,8 @@ account's balance over each run, rounded.
 | Agentic | 9.4 | 16.9 | 20,432 | 147,375 | 67 min | ¥9.06 |
 
 Agentic's cost follows the question type: 33,592 tokens a case on simple retrieval and 49,503 on multi-document, but
-181,945 to 264,461 on the four multi-turn types, which take one more turn and about 11 to 14 model calls. No case was
-cut off by its limit of 12 model calls or 30 tool calls.
+181,945 to 264,461 on the four multi-turn types, which take one more turn and about 11 to 14 model calls over both.
+No turn was cut off by its limits of 12 model calls and 30 tool calls.
 
 ## The judges
 
@@ -213,9 +214,21 @@ DeepEval scored a sample of the judged answers on a local model, so that a model
 judges ([ADR 101](../adr/v2/adr101_mode_comparison.md)). The sample was 40 cases answered by all three modes, chosen
 across question types by a fixed rule: 120 answers. The model was `qwen3:14b` through Ollama, with a 32k context,
 temperature 0 and no thinking; the other settings are in
-[eval-crosscheck/README.md](../../eval-crosscheck/README.md#what-the-script-sets). Each answer was scored once. None
-failed. 15 Agentic answers have more than 40,000 characters of sources, too many for the context, so they are left
-out of faithfulness only.
+[eval-crosscheck/README.md](../../eval-crosscheck/README.md#what-the-script-sets). None failed. 15 Agentic answers
+have more than 40,000 characters of sources, too many for the context, so they are left out of faithfulness only.
+Three of them also have no relevancy, because the judge found no claims in their answers, so 117 answers are compared
+on relevancy.
+
+The settings changed during the run, as problems showed:
+
+- **The repeat penalty** came last. Faithfulness and relevancy of 102 answers were scored without it, and of the
+  other 18 with it, as was the faithfulness of 2 of the 102 whose faithfulness had failed. 10 of the 102, scored
+  again with the penalty, changed by 0.02 on average in faithfulness and in relevancy, at most 0.08, so the 102 were
+  kept.
+- **The limit of 40 facts** came after about 37 Naive and Hybrid answers were scored. Their sources are at most 2,500
+  characters, so it is unlikely to have mattered for them.
+- **The statements** of all 120 were scored again after G-Eval's scale was fixed: the first scores read every
+  statement as not made.
 
 A score's agreement is the rank correlation (Spearman) and the mean absolute difference between the application's
 score and DeepEval's. A statement's agreement is percent agreement and Cohen's kappa. A figure is poor when Spearman is
@@ -228,7 +241,7 @@ below 0.5, the difference above 0.15, or kappa below 0.6.
 | Required statements, agree / kappa | 216 | 0.74 / 0.47 | 0.69 / 0.39 | 0.89 / 0.74 | 0.77 / 0.54 | yes |
 | Forbidden statements, agree / kappa | 120 | 0.40 / 0.00 | 0.45 / 0.00 | 0.28 / −0.05 | 0.38 / −0.02 | yes |
 
-Every figure is poor, and in each case the cause shows on DeepEval's side:
+Every metric agrees poorly overall, and in each case the cause shows on DeepEval's side:
 
 - **DeepEval gives most answers full marks,** so its scores barely rank them. Its relevancy is 1.00 for 89 of 117
   answers, where the application's is 1.00 for 24. Its faithfulness is 1.00 for 66 of 105, the application's for 46.
@@ -236,12 +249,12 @@ Every figure is poor, and in each case the cause shows on DeepEval's side:
 - **DeepEval reads many forbidden statements as made.** It says 74 of the 120 hold, where the judges say 1. A
   forbidden statement is usually a wrong version of a fact, and the local model seems to count an answer that only
   touches the fact as making the claim.
-- **On required statements it is closest:** 0.77 agreement and a kappa of 0.54, and 0.89 and 0.74 on Agentic's.
+- **On required statements it is closest,** at 0.77 agreement and a kappa of 0.54, still under 0.6. On Agentic's
+  alone it reaches 0.89 and 0.74.
 
 A 14B model on a local GPU is a weaker judge than the judges it checks, so poor agreement shows that the two differ,
 not that the application's metric is wrong. The metrics are kept as they are, and these figures are published with
-their causes. A check of 10 answers rescored with the settings changed showed little difference (a mean change of
-0.02 in faithfulness and in relevancy).
+their causes.
 
 ## What this does not show
 

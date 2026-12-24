@@ -56,7 +56,7 @@ on a fixed sample.
 
 ## Amendment, 2026-12-24
 
-Measured, every figure of the cross-check is poor, and each time the cause shows on DeepEval's side. On a local 14B
+Measured, every metric of the cross-check agrees poorly overall, and each time the cause shows on DeepEval's side. On a local 14B
 model, DeepEval gives most answers full marks, so its scores do not rank them, and it reads most forbidden statements
 as made. A metric is therefore not fixed or removed because of a poor figure. The figures are published with their
 causes, and the cross-check is read as a limited check. Changing a metric until a weaker model agrees with it would
@@ -81,5 +81,5 @@ On the 240 test cases ([the report](../../evaluation/three-modes.md)):
 - **Cost:** 3,650, 3,697 and 147,375 tokens a case.
 - **The cross-check,** 120 answers, 40 per mode: faithfulness Spearman 0.20 and mean difference 0.09 over 105 answers;
   relevancy −0.03 and 0.16 over 117; required statements 0.77 agreement and kappa 0.54 over 216; forbidden statements
-  0.38 and −0.02 over 120. All four are poor by decision 4.
+  0.38 and −0.02 over 120. All four are poor by decision 4, overall.
 - **Word overlap** agreed with the final verdict on 0.77, 0.77 and 0.82 of the required statements.

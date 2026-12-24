@@ -24,7 +24,8 @@ the user for what is missing. An evaluation run can ask the benchmark's cases of
 ended, what they cost and what evidence they found, and a scoring checks the answers such a run stored and the agent's
 tool use by rule, and lists each answer for a judge outside the application, with a second judge for disputes. Two or
 three scorings are compared side by side, and the three modes' answers on the test split are recorded: Hybrid's pass
-more often than Naive's, and Agentic's pass most often on multi-turn cases and least often on single-turn ones. The
+more often than Naive's, and Agentic's pass more often than the others on multi-turn cases and less often on
+single-turn ones. The
 decisions are ADR 068–101 in
 [docs/adr/](docs/adr/README.md).
 
@@ -283,15 +284,16 @@ decisions are ADR 068–101 in
   [docs/evaluation/agentic-vs-hybrid.md](docs/evaluation/agentic-vs-hybrid.md): evidence, outcomes and cost. Its first 10
   sections hold 0.403 of a question's evidence on average, against Hybrid's 0.530; everything it retrieved in a case,
   53 sections on average, holds 0.812, which is not comparable with Hybrid's 0.530 over 10
-  sections. Whether the answers are right is not measured yet.
+  sections. Its answers are judged in the three modes' report, below.
 - The three modes' answers on the test split are recorded in
   [docs/evaluation/three-modes.md](docs/evaluation/three-modes.md), every answer judged. Over all 240 cases, answers
   pass 0.53 of the time for Naive, 0.60 for Hybrid and 0.59 for Agentic: Hybrid against Naive +0.08 (95% interval
   0.03 to 0.13). Agentic passes more often than Hybrid on the 144 multi-turn cases, +0.12 (0.03 to 0.22). It passes
   less often on the 96 single-turn ones, −0.23 (−0.34 to −0.11), where it asked the user in 28 cases and so gave no
   answer. It uses about 40 times the tokens. DeepEval on a local model agrees with the judges on 0.77 of the required
-  statements (kappa 0.54) and poorly on the rest, for causes found on its side; these figures are published with
-  their causes, and the metrics are unchanged (ADR 101).
+  statements, but with a kappa of 0.54, under ADR 101's threshold of 0.6, and poorly on the rest. Every metric
+  agrees poorly overall, for causes found on DeepEval's side, so the figures are published with their causes and the
+  metrics are unchanged (ADR 101).
 - The sessions of an Agentic run are in no chat list, can be opened from a case's result, and refuse every change
   with `409`. While the run runs, so does changing or deleting its agent or a knowledge base the agent uses.
 - Reads for the screens (ADR 080): `GET /api/benchmark/import` lists the imports, latest first;
