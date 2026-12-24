@@ -2,6 +2,9 @@ package com.thinkxecai.agent;
 
 import com.thinkxecai.agent.tool.RunClock;
 import com.thinkxecai.exception.ChatSessionGoneException;
+import com.thinkxecai.mapper.ChatRunMapper;
+import com.thinkxecai.model.ChatRunOutcome;
+import com.thinkxecai.model.dto.RunCheckpoint;
 import com.thinkxecai.model.vo.ChatMessageVO;
 import com.thinkxecai.service.GeneratedMessageService;
 import jakarta.annotation.Nullable;
@@ -27,6 +30,7 @@ public class AgentRunner {
     private final AgentRuntimeFactory agentRuntimeFactory;
     private final GeneratedMessageService generatedMessageService;
     private final GeneratedMessagePublisher publisher;
+    private final ChatRunMapper chatRunMapper;
 
     /**
      * @param messageId     the user message the run answers (ADR 046)
@@ -34,7 +38,9 @@ public class AgentRunner {
      */
     public void run(UUID agentId, UUID sessionId, UUID messageId, BooleanSupplier stopRequested) {
         try {
-            run(agentId, sessionId, () -> agentRuntimeFactory.create(agentId, sessionId, messageId), stopRequested);
+            chatRunMapper.start(messageId);
+            run(agentId, sessionId, () -> agentRuntimeFactory.create(agentId, sessionId, messageId), stopRequested,
+                    messageId);
         } catch (ChatSessionGoneException e) {
             log.info("Agent {} stopped: session {} was deleted", agentId, sessionId);
         }
@@ -58,16 +64,18 @@ public class AgentRunner {
     public Ending runForEvaluation(UUID agentId, UUID sessionId, UUID messageId, RunClock runClock,
                                    BooleanSupplier stopRequested) {
         return run(agentId, sessionId, () -> agentRuntimeFactory.create(agentId, sessionId, messageId, runClock),
-                stopRequested);
+                stopRequested, null);
     }
 
-    private Ending run(UUID agentId, UUID sessionId, Supplier<AgentRuntime> start, BooleanSupplier stopRequested) {
+    /** @param runMessageId the message a chat run answers, whose stored run the ending updates; null for an evaluation */
+    private Ending run(UUID agentId, UUID sessionId, Supplier<AgentRuntime> start, BooleanSupplier stopRequested,
+                       @Nullable UUID runMessageId) {
         log.info("Agent {} runs for session {}", agentId, sessionId);
         try {
             AgentRuntime runtime = start.get();
             AgentRuntime.Outcome outcome = runtime.run(stopRequested);
             log.info("Agent {} in session {} ended: {}", agentId, sessionId, outcome);
-            return ended(sessionId, outcome, switch (outcome) {
+            return ended(sessionId, runMessageId, outcome, switch (outcome) {
                 case MAX_STEPS -> AgentNotices.MAX_STEPS;
                 case MODEL_CALLS -> AgentNotices.modelCalls(runtime.maxModelCalls());
                 case STOPPED -> AgentNotices.STOPPED;
@@ -78,24 +86,36 @@ public class AgentRunner {
             throw e;
         } catch (AgentRunFailure e) {
             log.warn("Agent {} in session {} failed: {}", agentId, sessionId, e.getMessage(), e);
-            return ended(sessionId, null, e.notice());
+            return ended(sessionId, runMessageId, null, e.notice());
         } catch (RuntimeException e) {
             log.error("Agent {} in session {} failed unexpectedly", agentId, sessionId, e);
-            return ended(sessionId, null, AgentNotices.UNEXPECTED);
+            return ended(sessionId, runMessageId, null, AgentNotices.UNEXPECTED);
         }
     }
 
-    private Ending ended(UUID sessionId, AgentRuntime.Outcome outcome, String notice) {
+    /** A run that ended with its own reply was marked ended by that reply's save; a notice ends it here. */
+    private Ending ended(UUID sessionId, @Nullable UUID runMessageId, AgentRuntime.Outcome outcome, String notice) {
         if (notice != null) {
-            notify(sessionId, notice);
+            notify(sessionId, runMessageId, notice,
+                    outcome == null ? ChatRunOutcome.FAILED : ChatRunOutcome.valueOf(outcome.name()));
         }
         return new Ending(outcome, notice);
     }
 
     /** Saves and delivers a notice; if even that fails there is nothing left to tell, so it is logged. */
     public void notify(UUID sessionId, String notice) {
+        notify(sessionId, null, notice, null);
+    }
+
+    /**
+     * As {@link #notify(UUID, String)}, and ends the chat run that answers {@code runMessageId} with {@code ending}
+     * in the notice's transaction (ADR 102).
+     */
+    public void notify(UUID sessionId, @Nullable UUID runMessageId, String notice, @Nullable ChatRunOutcome ending) {
+        RunCheckpoint checkpoint = runMessageId == null ? null : RunCheckpoint.notice(runMessageId, ending);
         try {
-            for (ChatMessageVO saved : generatedMessageService.save(sessionId, List.of(GeneratedMessages.notice(notice)))) {
+            for (ChatMessageVO saved : generatedMessageService.save(sessionId, List.of(GeneratedMessages.notice(notice)),
+                    checkpoint)) {
                 try {
                     publisher.publish(sessionId, saved);
                 } catch (RuntimeException e) {

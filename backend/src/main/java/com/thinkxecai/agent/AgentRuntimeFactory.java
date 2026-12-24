@@ -208,7 +208,9 @@ public class AgentRuntimeFactory {
                 messageLength);
 
         return new AgentRuntime(agentId, sessionId, chatClient, memory, options, answerOnlyOptions, toolCallingManager, outcomes,
-                generatedMessageService, publisher, fixedRetrieval, retrievalLog, ragMode.name(), budget, askUser);
+                generatedMessageService, publisher, fixedRetrieval, retrievalLog, ragMode.name(), budget, askUser,
+                // An evaluation's run has no chat run to keep up to date (ADR 102).
+                wholeSession ? null : triggerId);
     }
 
     /**

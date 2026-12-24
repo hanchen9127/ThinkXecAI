@@ -1,5 +1,6 @@
 package com.thinkxecai.agent;
 
+import com.thinkxecai.model.ChatRunOutcome;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -116,7 +117,7 @@ class AgentRunSchedulerTest {
 
         scheduler.submit(UUID.randomUUID(), session, message);
 
-        verify(runner).notify(session, AgentNotices.BUSY);
+        verify(runner).notify(session, message, AgentNotices.BUSY, ChatRunOutcome.FAILED);
         verify(runner, never()).run(any(), any(), any(), any());
         assertThat(scheduler.activeSessions()).isZero();
     }
@@ -130,7 +131,7 @@ class AgentRunSchedulerTest {
         doAnswer(invocation -> {
             Thread.sleep(300); // a slow save: the next run must still wait for it
             return events.add("notice");
-        }).when(runner).notify(session, AgentNotices.BUSY);
+        }).when(runner).notify(session, message, AgentNotices.BUSY, ChatRunOutcome.FAILED);
         AtomicInteger submissions = new AtomicInteger();
         AgentRunScheduler scheduler = scheduler(task -> {
             if (submissions.incrementAndGet() == 2) {
@@ -160,7 +161,7 @@ class AgentRunSchedulerTest {
         scheduler.submit(second, session, message);
 
         verify(runner, timeout(WAIT.toMillis())).run(eq(second), eq(session), eq(message), any());
-        verify(runner, never()).notify(any(), any());
+        verify(runner, never()).notify(any(), any(), any(), any());
     }
 
     @Test
@@ -182,7 +183,7 @@ class AgentRunSchedulerTest {
         verify(runner).run(eq(first), eq(session), eq(message), stopRequested.capture());
         assertThat(stopRequested.getValue().getAsBoolean()).isTrue();
         // The running run saves its own notice; each queued one gets one without a model call.
-        verify(runner, timeout(WAIT.toMillis()).times(2)).notify(session, AgentNotices.STOPPED);
+        verify(runner, timeout(WAIT.toMillis()).times(2)).notify(session, message, AgentNotices.STOPPED, ChatRunOutcome.STOPPED);
         verify(runner, never()).run(eq(second), any(), any(), any());
         verify(runner, never()).run(eq(third), any(), any(), any());
         await().atMost(WAIT).until(() -> scheduler.activeSessions() == 0);
@@ -204,7 +205,7 @@ class AgentRunSchedulerTest {
         ArgumentCaptor<BooleanSupplier> stopRequested = ArgumentCaptor.forClass(BooleanSupplier.class);
         verify(runner, timeout(WAIT.toMillis())).run(eq(later), eq(session), eq(message), stopRequested.capture());
         assertThat(stopRequested.getValue().getAsBoolean()).isFalse();
-        verify(runner, never()).notify(any(), any());
+        verify(runner, never()).notify(any(), any(), any(), any());
     }
 
     @Test
@@ -217,7 +218,7 @@ class AgentRunSchedulerTest {
         ArgumentCaptor<BooleanSupplier> stopRequested = ArgumentCaptor.forClass(BooleanSupplier.class);
         verify(runner, timeout(WAIT.toMillis())).run(any(), eq(session), eq(message), stopRequested.capture());
         assertThat(stopRequested.getValue().getAsBoolean()).isFalse();
-        verify(runner, never()).notify(any(), any());
+        verify(runner, never()).notify(any(), any(), any(), any());
     }
 
     @Test

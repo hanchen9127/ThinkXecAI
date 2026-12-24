@@ -21,7 +21,6 @@ public class ChatRunEntity {
     private String status;
     private String outcome;
     private int steps;
-    private int modelCalls;
     private LocalDateTime queuedAt;
     private LocalDateTime startedAt;
     private LocalDateTime endedAt;

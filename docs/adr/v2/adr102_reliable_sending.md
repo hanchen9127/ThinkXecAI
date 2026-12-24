@@ -54,7 +54,7 @@ Owner, 2026-12-24: the first option of each.
      "The agent could not finish this request: the backend stopped during this run."
    - Being a notice, it gets the existing Try again, which sends the question again as a new message.
 4. **A checkpoint is a step.**
-   - Each step's messages and the run's progress (steps and model calls so far) commit in one transaction.
+   - Each step's messages and the run's progress (its steps so far; each step makes one model call) commit in one transaction.
    - The ending (the answer or notice, the status and the outcome) commits in another.
    - A run that stops, fails or is interrupted keeps everything committed through its last step.
 5. **The working state stays as today.** The interrupted notice ends it, as any notice does. Reading it from the run

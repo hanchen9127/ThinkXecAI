@@ -71,11 +71,11 @@ class ChatMessageFacadeServiceTest extends ServiceTestSupport {
 
         ChatMessageVO created = service.createChatMessage(request(session, requestId, "Hello"));
 
-        assertThat(jdbcTemplate.queryForMap("SELECT session_id, request_id, status, outcome, steps, model_calls, queued_at"
+        assertThat(jdbcTemplate.queryForMap("SELECT session_id, request_id, status, outcome, steps, queued_at"
                 + " FROM chat_run WHERE message_id = ?", UUID.fromString(created.getId())))
                 .containsEntry("session_id", session).containsEntry("request_id", requestId)
                 .containsEntry("status", "QUEUED").containsEntry("outcome", null)
-                .containsEntry("steps", 0).containsEntry("model_calls", 0)
+                .containsEntry("steps", 0)
                 .extractingByKey("queued_at").isNotNull();
     }
 

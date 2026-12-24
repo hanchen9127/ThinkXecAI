@@ -131,6 +131,8 @@ class AgenticEvaluationTest extends ServiceTestSupport {
                 .containsExactly("user", "assistant", "tool", "tool", "assistant");
         assertThat(messages.get(0)).containsEntry("content", "Question Q-1");
         assertThat((String) messages.get(2).get("content")).contains("2026-01-15T10:00:00Z");
+        // Scenario: An evaluation case's run
+        assertThat(countRows("chat_run", "session_id = ?", session)).isZero();
         assertThat(row).containsEntry("tool_result_chars",
                 ((String) messages.get(2).get("content")).length() + ((String) messages.get(3).get("content")).length());
         assertThat(model.prompts.get(0).getInstructions().get(0).getText()).contains("2026-01-15");

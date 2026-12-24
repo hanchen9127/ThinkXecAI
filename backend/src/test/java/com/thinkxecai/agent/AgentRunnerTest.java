@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.agent.tool.TerminateTool;
+import com.thinkxecai.model.ChatRunOutcome;
 import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.vo.ChatMessageVO;
 import com.thinkxecai.service.ServiceTestSupport;
@@ -132,6 +133,85 @@ class AgentRunnerTest extends ServiceTestSupport {
 
     private Prompt prompt(int index) {
         return model.prompts.get(index);
+    }
+
+    /** The newest question, with the queued run a post through the API stores for it (ADR 102). */
+    private UUID userPosts(String text) {
+        UUID message = userSays(text);
+        queueChatRun(session, message);
+        return message;
+    }
+
+    private static Map<String, Object> ended(String outcome, int steps) {
+        return Map.of("status", "ENDED", "outcome", outcome, "steps", steps, "started", true, "ended", true);
+    }
+
+    // Scenario: A posted message is queued with its run (the rest)
+    @Test
+    void anAnsweredRunEndsAnsweredWithTheStepOfItsAnswer() {
+        UUID question = userPosts("What is the date?");
+        model.thenCall("Let me check.", call("c1", "getDate", "{}")).thenReply("Today.");
+
+        runner.run(agent, session, question, NOT_STOPPED);
+
+        assertThat(chatRun(question)).isEqualTo(ended("ANSWERED", 2));
+    }
+
+    // Scenario: A run that fails at its third model call
+    @Test
+    void aRunThatFailsKeepsTheStepsItSavedAndEndsFailedWithItsNotice() {
+        UUID question = userPosts("Keep checking the date.");
+        model.thenCall("", call("c1", "getDate", "{}")).thenCall("", call("c2", "getDate", "{}")).then(() -> {
+            throw new RuntimeException("HTTP 503 - overloaded");
+        });
+
+        runner.run(agent, session, question, NOT_STOPPED);
+
+        assertThat(chatRun(question)).isEqualTo(ended("FAILED", 2));
+        assertThat(lastContent()).isEqualTo(AgentNotices.MODEL_FAILED);
+    }
+
+    // Scenario: A failed run ends with its notice
+    @Test
+    void aRunWhoseAgentIsGoneEndsFailedWithoutAStep() {
+        UUID question = userPosts("Hello");
+        jdbcTemplate.update("DELETE FROM agent WHERE id = ?", agent);
+
+        runner.run(agent, session, question, NOT_STOPPED);
+
+        assertThat(chatRun(question)).isEqualTo(ended("FAILED", 0));
+    }
+
+    @Test
+    void eachEndingOfTheLoopIsStoredWithItsOutcome() {
+        UUID terminated = userPosts("Thanks, that's all.");
+        model.thenCall("Glad to help.", call("t", "terminate", "{}"));
+        runner.run(agent, session, terminated, NOT_STOPPED);
+        assertThat(chatRun(terminated)).isEqualTo(ended("TERMINATED", 1));
+
+        UUID stopped = userPosts("Hello");
+        runner.run(agent, session, stopped, () -> true);
+        assertThat(chatRun(stopped)).isEqualTo(ended("STOPPED", 0));
+
+        UUID endless = userPosts("Keep checking the date.");
+        for (int step = 0; step < AgentLimits.MAX_STEPS; step++) {
+            model.thenCall("", call("call_" + step, "getDate", "{}"));
+        }
+        runner.run(agent, session, endless, NOT_STOPPED);
+        assertThat(chatRun(endless)).isEqualTo(ended("MAX_STEPS", AgentLimits.MAX_STEPS));
+    }
+
+    // Scenario: A queued run that is stopped
+    @Test
+    void aNoticeForAQueuedRunEndsItAndAnEndedRunKeepsItsEnding() {
+        UUID queued = userPosts("Hello");
+
+        runner.notify(session, queued, AgentNotices.STOPPED, ChatRunOutcome.STOPPED);
+        assertThat(chatRun(queued)).isEqualTo(
+                Map.of("status", "ENDED", "outcome", "STOPPED", "steps", 0, "started", false, "ended", true));
+
+        runner.notify(session, queued, AgentNotices.BUSY, ChatRunOutcome.FAILED);
+        assertThat(chatRun(queued)).containsEntry("outcome", "STOPPED");
     }
 
     @Test

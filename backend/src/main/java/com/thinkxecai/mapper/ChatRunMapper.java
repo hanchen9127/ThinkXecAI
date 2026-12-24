@@ -16,4 +16,13 @@ public interface ChatRunMapper {
 
     /** The run that answers a message, or null. */
     ChatRunEntity selectByMessageId(@Param("messageId") UUID messageId);
+
+    /** Marks the queued run of a message running; 0 when it has no run, or it is no longer queued. */
+    int start(@Param("messageId") UUID messageId);
+
+    /**
+     * Records a save of the run's messages: its steps when not null, and its ending when not null. Only a run that
+     * has not ended or been marked interrupted changes.
+     */
+    int checkpoint(@Param("messageId") UUID messageId, @Param("steps") Integer steps, @Param("outcome") String outcome);
 }

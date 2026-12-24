@@ -118,11 +118,14 @@ class AgenticBudgetTest extends ServiceTestSupport {
     void aLastReplyThatStillAsksForToolsRunsNoneAndLeavesTheNotice() {
         model.thenCall("", list("c1", "a")).thenCall("", list("c2", "b")).thenCall("", list("c3", "c"));
 
-        runner.run(agent, session, ask(), () -> false);
+        UUID question = ask();
+        queueChatRun(session, question);
+        runner.run(agent, session, question, () -> false);
 
         assertThat(model.prompts).hasSize(3);
         assertThat(toolMessages()).hasSize(2);
         assertThat(lastContent()).isEqualTo("The agent used its 3 model calls without finishing the request.");
+        assertThat(chatRun(question)).containsEntry("outcome", "MODEL_CALLS").containsEntry("steps", 3);
     }
 
     // Scenario: Asking after the tool limit
