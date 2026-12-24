@@ -136,6 +136,24 @@ class ChatMessageMapperTest extends MapperTestSupport {
                 "old 2", "q1", "q2", "run1 2", "run1 3", "run1 4", "run1 5");
     }
 
+    // ADR 103: a run's memory is in the order saved, even when the clock stepped back between two saves
+    @Test
+    void recentAndTurnFollowTheOrderSavedWhenTimesRunBackwards() {
+        UUID session = insertChatSession(null, "s");
+        insert(session, "user", "q1");
+        insert(session, "assistant", "a1");
+        UUID trigger = insert(session, "user", "q2").getId();
+        insert(session, "assistant", "run 1");
+        insert(session, "assistant", "run 2");
+        // Each later message an hour earlier than the one before it.
+        jdbcTemplate.update("UPDATE chat_message SET created_at = TIMESTAMP '2026-01-01' - seq * INTERVAL '1 hour' "
+                + "WHERE session_id = ?", session);
+
+        assertThat(contents(mapper.selectRecentBySessionId(session, 3))).containsExactly("q2", "run 1", "run 2");
+        assertThat(contents(mapper.selectTurnBySessionId(session, trigger, 2, 1)))
+                .containsExactly("a1", "q2", "run 2");
+    }
+
     @Test
     void selectTurnOfAMissingOrForeignTriggerIsEmpty() {
         UUID session = insertChatSession(null, "s");
