@@ -562,7 +562,7 @@ describe('the working indicator', () => {
         {
           method: 'POST',
           path: '/chat-messages',
-          body: { sessionId: 's1', content: 'user m1' },
+          body: { sessionId: 's1', requestId: expect.any(String), content: 'user m1' },
         },
       ]),
     )

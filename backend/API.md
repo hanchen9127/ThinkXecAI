@@ -78,7 +78,11 @@ POST   /chat-messages
 DELETE /chat-messages/{chatMessageId}
 ```
 
-- `POST /chat-messages` accepts user messages only; sending one starts the agent.
+- `POST /chat-messages` accepts user messages only; sending one starts the agent. It takes `sessionId`,
+  `requestId` and `content`, all required. `requestId` is a UUID the client makes for each message, unique within
+  the session (ADR 102): posted again with the same content, it returns the message saved the first time and starts
+  no run; with other content it gets `409` "This request id was already used for another message.". A client whose
+  request failed sends the same id again, so a message the backend saved before the failure is kept once.
 - A tool message's `metadata.toolResponse.failure` is `null` on success, or `UNKNOWN_TOOL`,
   `INVALID_ARGUMENTS`, `REFUSED`, `TOOL_ERROR`, or `TRUNCATED`. `TRUNCATED` marks a call whose result was cut:
   a data tool list at 50 records (the 50 newest), a document read at 30 sections, or a document list at 50

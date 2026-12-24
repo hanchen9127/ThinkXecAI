@@ -81,7 +81,8 @@ class AgentRunEndToEndTest extends ServiceTestSupport {
 
     private void send(String content) throws Exception {
         mockMvc.perform(post("/api/chat-messages").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"sessionId\":\"" + session + "\",\"content\":\"" + content + "\"}"))
+                        .content("{\"sessionId\":\"" + session + "\",\"requestId\":\"" + UUID.randomUUID()
+                                + "\",\"content\":\"" + content + "\"}"))
                 .andExpect(status().isOk());
     }
 

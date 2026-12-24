@@ -77,6 +77,18 @@ public abstract class MapperTestSupport {
                 "INSERT INTO chat_session (agent_id, title) VALUES (?, ?) RETURNING id", UUID.class, agentId, title);
     }
 
+    /** A queued chat run for a user message, as a post through the API stores it (ADR 102). */
+    protected void queueChatRun(UUID sessionId, UUID messageId) {
+        jdbcTemplate.update("INSERT INTO chat_run (session_id, message_id, request_id) VALUES (?, ?, ?)",
+                sessionId, messageId, UUID.randomUUID());
+    }
+
+    /** A chat run's status, outcome and steps, and whether it has its start and end times. */
+    protected java.util.Map<String, Object> chatRun(UUID messageId) {
+        return jdbcTemplate.queryForMap("SELECT status, outcome, steps, started_at IS NOT NULL AS started,"
+                + " ended_at IS NOT NULL AS ended FROM chat_run WHERE message_id = ?", messageId);
+    }
+
     /** A session of an evaluation run (ADR 097), with the finished Agentic run and dataset it belongs to. */
     protected UUID insertEvaluationSession(UUID agentId, String title) {
         return jdbcTemplate.queryForObject("""

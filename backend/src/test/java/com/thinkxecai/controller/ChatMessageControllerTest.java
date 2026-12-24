@@ -40,6 +40,7 @@ class ChatMessageControllerTest {
 
     private static final UUID ID = UUID.fromString("5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9");
     private static final UUID SESSION = UUID.fromString("3c9e1a7b-2d4f-4a6b-8c0d-1e2f3a4b5c6d");
+    private static final UUID REQUEST = UUID.randomUUID();
     private static final LocalDateTime CREATED = LocalDateTime.of(2026, 10, 8, 9, 30);
 
     @Autowired
@@ -72,33 +73,48 @@ class ChatMessageControllerTest {
     }
 
     @Test
-    void createPassesOnlySessionAndContent() throws Exception {
+    void createPassesOnlySessionRequestIdAndContent() throws Exception {
         when(service.createChatMessage(any())).thenReturn(vo(ChatMessageRole.USER, "Hello"));
 
         // role and metadata are no longer part of the request; a client that still sends them has them ignored
         send(post("/api/chat-messages"), """
-                {"sessionId": "%s", "content": "Hello", "role": "assistant",
-                 "metadata": {"toolCalls": [{"name": "dateTool"}]}}""".formatted(SESSION))
+                {"sessionId": "%s", "requestId": "%s", "content": "Hello", "role": "assistant",
+                 "metadata": {"toolCalls": [{"name": "dateTool"}]}}""".formatted(SESSION, REQUEST))
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.id").value(ID.toString()))
                 .andExpect(jsonPath("$.data.role").value("user"));
 
         verify(service).createChatMessage(argThat((CreateChatMessageRequest request) ->
-                SESSION.equals(request.getSessionId()) && "Hello".equals(request.getContent())));
+                SESSION.equals(request.getSessionId()) && REQUEST.equals(request.getRequestId())
+                        && "Hello".equals(request.getContent())));
     }
 
     @Test
     void createRequiresSessionAndNonBlankContent() throws Exception {
-        send(post("/api/chat-messages"), "{\"content\": \"Hello\"}")
+        send(post("/api/chat-messages"), "{\"requestId\": \"%s\", \"content\": \"Hello\"}".formatted(REQUEST))
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("sessionId: must not be null"));
-        send(post("/api/chat-messages"), "{\"sessionId\": \"%s\"}".formatted(SESSION))
+        send(post("/api/chat-messages"), "{\"sessionId\": \"%s\", \"requestId\": \"%s\"}".formatted(SESSION, REQUEST))
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("content: must not be blank"));
         // blank content is refused before the session is looked up, even for a session that does not exist
-        send(post("/api/chat-messages"), "{\"sessionId\": \"%s\", \"content\": \"  \"}".formatted(UUID.randomUUID()))
+        send(post("/api/chat-messages"), "{\"sessionId\": \"%s\", \"requestId\": \"%s\", \"content\": \"  \"}"
+                .formatted(UUID.randomUUID(), REQUEST))
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("content: must not be blank"));
+
+        verifyNoInteractions(service);
+    }
+
+    // Scenario: A message without a request id is refused
+    @Test
+    void createRequiresARequestIdThatIsAUuid() throws Exception {
+        send(post("/api/chat-messages"), "{\"sessionId\": \"%s\", \"content\": \"Hello\"}".formatted(SESSION))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("requestId: must not be null"));
+        send(post("/api/chat-messages"), "{\"sessionId\": \"%s\", \"requestId\": \"twice\", \"content\": \"Hello\"}"
+                .formatted(SESSION))
+                .andExpect(jsonPath("$.code").value(400));
 
         verifyNoInteractions(service);
     }
@@ -107,7 +123,8 @@ class ChatMessageControllerTest {
     void conflictFromTheServiceReturns409() throws Exception {
         when(service.createChatMessage(any())).thenThrow(new BizException(409, "Chat session has no agent"));
 
-        send(post("/api/chat-messages"), "{\"sessionId\": \"%s\", \"content\": \"Hello\"}".formatted(SESSION))
+        send(post("/api/chat-messages"), "{\"sessionId\": \"%s\", \"requestId\": \"%s\", \"content\": \"Hello\"}"
+                .formatted(SESSION, REQUEST))
                 .andExpect(jsonPath("$.code").value(409))
                 .andExpect(jsonPath("$.message").value("Chat session has no agent"));
     }

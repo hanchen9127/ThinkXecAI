@@ -1,5 +1,6 @@
 package com.thinkxecai.agent;
 
+import com.thinkxecai.model.ChatRunOutcome;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -67,7 +68,7 @@ public class AgentRunScheduler {
         line.after()
                 .thenRunAsync(() -> {
                     if (stopped.get()) {
-                        runner.notify(sessionId, AgentNotices.STOPPED);
+                        runner.notify(sessionId, messageId, AgentNotices.STOPPED, ChatRunOutcome.STOPPED);
                     } else {
                         runner.run(agentId, sessionId, messageId, stopped::get);
                     }
@@ -75,7 +76,7 @@ public class AgentRunScheduler {
                 .whenComplete((ignored, failure) -> {
                     try {
                         if (failure != null) {
-                            failed(agentId, sessionId, failure);
+                            failed(agentId, sessionId, messageId, failure);
                         }
                     } finally {
                         lines.computeIfPresent(sessionId, (id, current) -> current.tail() == turn ? null : current);
@@ -96,7 +97,7 @@ public class AgentRunScheduler {
         }) != null;
     }
 
-    private void failed(UUID agentId, UUID sessionId, Throwable failure) {
+    private void failed(UUID agentId, UUID sessionId, UUID messageId, Throwable failure) {
         Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
         if (!(cause instanceof RejectedExecutionException)) {
             // AgentRunner.run catches every exception; only an Error gets here.
@@ -109,7 +110,8 @@ public class AgentRunScheduler {
         // that it commits or rolls back by itself (a joined one would turn an expected failure, such as a
         // deleted session, into an UnexpectedRollbackException).
         try {
-            withoutTransaction.executeWithoutResult(status -> runner.notify(sessionId, AgentNotices.BUSY));
+            withoutTransaction.executeWithoutResult(
+                    status -> runner.notify(sessionId, messageId, AgentNotices.BUSY, ChatRunOutcome.FAILED));
         } catch (RuntimeException e) {
             log.error("Notice not saved for session {}", sessionId, e);
         }

@@ -168,6 +168,7 @@ class ConcurrentWritesTest extends ServiceTestSupport {
         UUID session = insertChatSession(insertMarkedAgent(), MARKER);
         CreateChatMessageRequest message = new CreateChatMessageRequest();
         message.setSessionId(session);
+        message.setRequestId(UUID.randomUUID());
         message.setContent("hello");
 
         Throwable second = race(
@@ -185,6 +186,7 @@ class ConcurrentWritesTest extends ServiceTestSupport {
         UUID session = insertChatSession(agent, MARKER);
         CreateChatMessageRequest message = new CreateChatMessageRequest();
         message.setSessionId(session);
+        message.setRequestId(UUID.randomUUID());
         message.setContent("hello");
 
         Throwable second = race(() -> agentService.deleteAgent(agent), () -> chatMessageService.createChatMessage(message));
@@ -198,13 +200,36 @@ class ConcurrentWritesTest extends ServiceTestSupport {
         UUID session = insertChatSession(insertMarkedAgent(), MARKER);
         CreateChatMessageRequest message = new CreateChatMessageRequest();
         message.setSessionId(session);
+        message.setRequestId(UUID.randomUUID());
+        message.setContent("hello");
+
+        CreateChatMessageRequest other = new CreateChatMessageRequest();
+        other.setSessionId(session);
+        other.setRequestId(UUID.randomUUID());
+        other.setContent("hello");
+
+        Throwable second = race(() -> chatMessageService.createChatMessage(message),
+                () -> chatMessageService.createChatMessage(other));
+
+        assertThat(second).isNull();
+        assertThat(countRows("chat_message", "session_id = ?", session)).isEqualTo(2);
+    }
+
+    // Scenario: Two posts at the same time
+    @Test
+    void oneRequestIdPostedTwiceAtOnceIsSavedOnceWithOneRun() throws Exception {
+        UUID session = insertChatSession(insertMarkedAgent(), MARKER);
+        CreateChatMessageRequest message = new CreateChatMessageRequest();
+        message.setSessionId(session);
+        message.setRequestId(UUID.randomUUID());
         message.setContent("hello");
 
         Throwable second = race(() -> chatMessageService.createChatMessage(message),
                 () -> chatMessageService.createChatMessage(message));
 
         assertThat(second).isNull();
-        assertThat(countRows("chat_message", "session_id = ?", session)).isEqualTo(2);
+        assertThat(countRows("chat_message", "session_id = ?", session)).isEqualTo(1);
+        assertThat(countRows("chat_run", "session_id = ?", session)).isEqualTo(1);
     }
 
     @Test

@@ -1146,6 +1146,8 @@ export interface components {
         CreateChatMessageRequest: {
             content: string;
             /** Format: uuid */
+            requestId: string;
+            /** Format: uuid */
             sessionId: string;
         };
         CreateChatSessionRequest: {

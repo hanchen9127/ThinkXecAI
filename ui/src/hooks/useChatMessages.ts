@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { type ChatMessage, createChatMessage, listChatMessagesBySession } from '../api/api'
 import { useRemoteData } from './useRemoteData'
+import { useRequestIds } from './useRequestIds'
 
 /**
  * One chat's messages and sending a user message to it (which starts an agent run). Messages the
@@ -26,13 +27,27 @@ export function useChatMessages(sessionId: string) {
     )
   }, [])
 
+  const requestIds = useRequestIds()
+
+  /**
+   * Sends a user message. The same send made again after a failure reuses its request id, so a message saved
+   * before its answer was lost is not saved twice (ADR 102). `attempt` names the send: a message typed in the
+   * composer by default; Try again names the run it answers, so it is a new message even when a typed send of the
+   * same question failed, and clicked again after its own failure it reuses its own id.
+   */
   const send = useCallback(
-    async (content: string) => {
-      const message = await createChatMessage({ sessionId, content })
+    async (content: string, attempt = 'composer') => {
+      const key = `${sessionId}\n${attempt}\n${content}`
+      const message = await createChatMessage({
+        sessionId,
+        requestId: requestIds.idFor(key),
+        content,
+      })
+      requestIds.sent(key)
       receive(message)
       return message
     },
-    [sessionId, receive],
+    [sessionId, receive, requestIds],
   )
 
   return { messages, loading, error, reload, send, receive }

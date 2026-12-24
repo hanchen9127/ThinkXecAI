@@ -70,6 +70,9 @@ decisions are ADR 068–101 in
   unscored.
 - `V21` makes every agent run kind `AGENT`, adds each case's turns, and lets a scored answer have no trajectory
   (ADR 100). Stored Agentic runs become agent runs, their cases with 0 turns.
+- `V23` adds the chat runs (`chat_run`, ADR 102): each user message sent from now on is stored with its run and
+  request id, its status (queued, running, ended or interrupted), the steps it has saved and how it ended.
+  Messages already stored have no run.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -377,6 +380,15 @@ decisions are ADR 068–101 in
 
 ### Agent runs
 
+- **A breaking API change:** `POST /api/chat-messages` requires a `requestId`, a UUID the client makes for each
+  message (ADR 102). Sent again with the same content, the same id returns the message saved the first time and
+  starts no second run; with other content it is refused with `409`. A request without it gets `400`.
+- A chat run the backend left unfinished is told at the next start (ADR 102): each run queued before the start
+  and not ended becomes interrupted, and its chat ends with "The agent could not finish this request: the backend
+  stopped during this run.", oldest first. Nothing runs again by itself; Try again sends the question anew.
+- The chat sends each message with a request id (ADR 102). A failed send made again with the same text keeps its
+  id, so a message saved before its answer was lost is shown and answered once; edited text and the next message
+  get new ones.
 - Each run reads the time once, when it starts (ADR 073). The model is told it on one line ("The
   current time is 2026-12-03 14:05 (Australia/Sydney).") and the date tool answers that date, so the
   two agree even if the run lasts past midnight. The zone is `THINKXECAI_RUN_CLOCK_ZONE`, the backend
@@ -461,7 +473,7 @@ decisions are ADR 068–101 in
 
 ### Quality
 
-- 1736 backend tests and 551 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1755 backend tests and 555 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

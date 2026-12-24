@@ -11,6 +11,7 @@ import { useChatStream } from '../../hooks/useChatStream'
 import { useFollowLatest } from '../../hooks/useFollowLatest'
 import { useKnowledgeBaseNames } from '../../hooks/useKnowledgeBaseNames'
 import { useRemoteData } from '../../hooks/useRemoteData'
+import { useRequestIds } from '../../hooks/useRequestIds'
 import { useRetrievalLog } from '../../hooks/useRetrievalLog'
 import { useCaseConditions } from '../../hooks/useCaseConditions'
 import CaseConditionsLine from '../chat/CaseConditionsLine'
@@ -62,6 +63,7 @@ function NewChat() {
   const [sendError, setSendError] = useState<unknown>()
   // A session created for a message that then failed: sending again uses it, not a second one.
   const created = useRef<ChatSession | null>(null)
+  const requestIds = useRequestIds()
 
   const requested = params.get('agent')
   const agentId = chosen ?? (agents.some((a) => a.id === requested) ? requested! : agents[0]?.id)
@@ -108,7 +110,10 @@ function NewChat() {
         })
       }
       const session = created.current
-      await createChatMessage({ sessionId: session.id, content })
+      // Sent again after a failure, the same first message keeps its id, so it is saved once (ADR 102).
+      const key = `${session.id}\n${content}`
+      await createChatMessage({ sessionId: session.id, requestId: requestIds.idFor(key), content })
+      requestIds.sent(key)
       chatSessions.reload()
       navigate(path`/chat/${session.id}`, { state: { quiet: true } })
     } catch (error) {
@@ -265,11 +270,11 @@ function Chat({ sessionId }: { sessionId: string }) {
     session.agentId === null || (!agent && !agents.loading && agents.error === undefined)
   const agentName = agent?.name ?? 'Agent'
 
-  async function submit(content: string) {
+  async function submit(content: string, attempt?: string) {
     setProblem(undefined)
     follow()
     try {
-      await send(content)
+      await send(content, attempt)
       chatSessions.reload()
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === 409) {
@@ -299,7 +304,7 @@ function Chat({ sessionId }: { sessionId: string }) {
   function retry(run: string, question: string) {
     if (retried.current === run) return
     retried.current = run
-    submit(question).catch(() => {
+    submit(question, `again ${run}`).catch(() => {
       retried.current = undefined
     })
   }

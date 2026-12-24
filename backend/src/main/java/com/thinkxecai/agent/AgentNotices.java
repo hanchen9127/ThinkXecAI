@@ -15,6 +15,8 @@ public final class AgentNotices {
     public static final String MODEL_UNAVAILABLE = COULD_NOT_FINISH + "the agent's model is not available.";
     public static final String BUSY = COULD_NOT_FINISH + "too many requests are being processed. Please try again.";
     public static final String UNEXPECTED = COULD_NOT_FINISH + "an unexpected error occurred.";
+    /** A chat run left unfinished when the backend stopped, told at the next start (ADR 102). */
+    public static final String BACKEND_STOPPED = COULD_NOT_FINISH + "the backend stopped during this run.";
     /** An Agentic run whose last model call, made without tools, still asked for tools (ADR 095). */
     public static String modelCalls(int maxModelCalls) {
         return "The agent used its " + maxModelCalls + " model calls without finishing the request.";

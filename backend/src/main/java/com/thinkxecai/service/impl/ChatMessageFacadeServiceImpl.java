@@ -4,9 +4,11 @@ import com.thinkxecai.converter.ChatMessageConverter;
 import com.thinkxecai.event.ChatEvent;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.ChatMessageMapper;
+import com.thinkxecai.mapper.ChatRunMapper;
 import com.thinkxecai.mapper.ChatSessionMapper;
 import com.thinkxecai.model.dto.ChatMessageDTO;
 import com.thinkxecai.model.entity.ChatMessageEntity;
+import com.thinkxecai.model.entity.ChatRunEntity;
 import com.thinkxecai.model.entity.ChatSessionEntity;
 import com.thinkxecai.model.request.CreateChatMessageRequest;
 import com.thinkxecai.model.vo.ChatMessageVO;
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -24,6 +27,7 @@ import java.util.UUID;
 public class ChatMessageFacadeServiceImpl implements ChatMessageFacadeService {
 
     private final ChatMessageMapper chatMessageMapper;
+    private final ChatRunMapper chatRunMapper;
     private final ChatSessionMapper chatSessionMapper;
     private final ChatMessageConverter chatMessageConverter;
     private final ApplicationEventPublisher eventPublisher;
@@ -51,8 +55,20 @@ public class ChatMessageFacadeServiceImpl implements ChatMessageFacadeService {
         }
 
         ChatMessageDTO dto = chatMessageConverter.fromCreateRequest(request);
+        // The session's row lock above serializes the posts to one session, so a request id sent twice at once is
+        // read here by the second post; the unique constraint is only a backstop (ADR 102).
+        ChatRunEntity sent = chatRunMapper.selectByRequestId(session.getId(), request.getRequestId());
+        if (sent != null) {
+            ChatMessageEntity saved = findExisting(sent.getMessageId());
+            if (!Objects.equals(saved.getContent(), dto.getContent())) {
+                throw new BizException(409, "This request id was already used for another message.");
+            }
+            return toVO(saved);
+        }
         ChatMessageEntity entity = chatMessageConverter.toEntity(dto);
         chatMessageMapper.insert(entity);
+        chatRunMapper.insert(ChatRunEntity.builder()
+                .sessionId(session.getId()).messageId(entity.getId()).requestId(request.getRequestId()).build());
         chatSessionMapper.touch(session.getId());
         eventPublisher.publishEvent(new ChatEvent(session.getAgentId(), session.getId(), entity.getId()));
         return toVO(findExisting(entity.getId()));

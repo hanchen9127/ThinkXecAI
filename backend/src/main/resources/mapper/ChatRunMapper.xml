@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.thinkxecai.mapper.ChatRunMapper">
+
+    <sql id="columns">id, session_id, message_id, request_id, status, outcome, steps, queued_at,
+        started_at, ended_at</sql>
+
+    <!-- Status, progress and queued_at are left to the column defaults. -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id,queuedAt" keyColumn="id,queued_at">
+        INSERT INTO chat_run (session_id, message_id, request_id)
+        VALUES (#{sessionId}, #{messageId}, #{requestId})
+    </insert>
+
+    <select id="selectByRequestId" resultType="com.thinkxecai.model.entity.ChatRunEntity">
+        SELECT <include refid="columns"/>
+        FROM chat_run
+        WHERE session_id = #{sessionId} AND request_id = #{requestId}
+    </select>
+
+    <select id="selectByMessageId" resultType="com.thinkxecai.model.entity.ChatRunEntity">
+        SELECT <include refid="columns"/>
+        FROM chat_run
+        WHERE message_id = #{messageId}
+    </select>
+
+    <update id="start">
+        UPDATE chat_run SET status = 'RUNNING', started_at = now()
+        WHERE message_id = #{messageId} AND status = 'QUEUED'
+    </update>
+
+    <update id="checkpoint">
+        UPDATE chat_run
+        <set>
+            <if test="steps != null">steps = #{steps},</if>
+            <if test="outcome != null">status = 'ENDED', outcome = #{outcome}, ended_at = now(),</if>
+        </set>
+        WHERE message_id = #{messageId} AND status IN ('QUEUED', 'RUNNING')
+    </update>
+
+    <!-- LOCALTIMESTAMP, like the now() a run's queued_at defaults to in its TIMESTAMP column. -->
+    <select id="now" resultType="java.time.LocalDateTime">
+        SELECT LOCALTIMESTAMP
+    </select>
+
+    <select id="listUnfinishedQueuedBefore" resultType="com.thinkxecai.model.entity.ChatRunEntity">
+        SELECT <include refid="columns"/>
+        FROM chat_run
+        WHERE status IN ('QUEUED', 'RUNNING') AND queued_at &lt; #{start}
+        ORDER BY queued_at, id
+    </select>
+
+    <update id="interrupt">
+        UPDATE chat_run SET status = 'INTERRUPTED', ended_at = now()
+        WHERE message_id = #{messageId} AND status IN ('QUEUED', 'RUNNING')
+    </update>
+
+</mapper>

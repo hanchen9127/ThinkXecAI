@@ -89,7 +89,9 @@ class CaseConditionRunTest extends ServiceTestSupport {
         model.thenExtract("{\"recordId\": [\"r1\"]}")
                 .thenCall("", call("c1", AskUserTool.NAME,
                         "{\"missingFields\": [\"environment\"], \"question\": \"Which environment?\"}"));
-        runner.run(agent, session, ask("Why did r1 fail?"), () -> false);
+        UUID asking = ask("Why did r1 fail?");
+        queueChatRun(session, asking);
+        runner.run(agent, session, asking, () -> false);
 
         assertThat(model.prompts).hasSize(1);
         assertThat(model.extractions).hasSize(1);
@@ -98,6 +100,8 @@ class CaseConditionRunTest extends ServiceTestSupport {
         assertThat(offeredTools(model.prompts.get(0))).contains(AskUserTool.NAME).doesNotContain(TOOL);
         Map<String, Object> asked = lastMessage();
         assertThat(asked.get("content")).isEqualTo("Which environment?");
+        assertThat(chatRun(asking)).containsEntry("status", "ENDED").containsEntry("outcome", "ASKED_USER")
+                .containsEntry("steps", 1);
         assertThat(asked.get("missing")).isEqualTo("[\"environment\"]");
 
         model.thenExtract("{\"environment\": \"sandbox\"}").thenReply("Answer in sandbox");

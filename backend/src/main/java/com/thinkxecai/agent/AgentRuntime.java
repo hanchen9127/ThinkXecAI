@@ -4,10 +4,12 @@ import com.thinkxecai.agent.memory.MemoryMessages;
 import com.thinkxecai.agent.tool.TerminateTool;
 import com.thinkxecai.datatool.DataToolLog;
 import com.thinkxecai.rag.tool.KnowledgeToolLog;
+import com.thinkxecai.model.ChatRunOutcome;
 import com.thinkxecai.model.RetrievalLogEntry;
 import com.thinkxecai.model.TokenUsage;
 import com.thinkxecai.model.ToolFailureKind;
 import com.thinkxecai.model.dto.ChatMessageDTO;
+import com.thinkxecai.model.dto.RunCheckpoint;
 import com.thinkxecai.model.vo.ChatMessageVO;
 import com.thinkxecai.rag.mode.RetrievedContext;
 import com.thinkxecai.service.GeneratedMessageService;
@@ -78,13 +80,17 @@ public class AgentRuntime {
     private final RunBudget budget;
     /** The run's {@code ask_user} (ADR 096 §7); null for a mode that does not offer it. */
     private final AskUserTool askUser;
+    /** The user message a chat run answers, whose stored run each save updates (ADR 102); null for an evaluation. */
+    private final UUID runMessageId;
+    /** The step under way, saved with each of its messages. */
+    private int step;
 
     AgentRuntime(UUID agentId, UUID sessionId, ChatClient chatClient, ChatMemory memory,
                  ToolCallingChatOptions options, ToolCallingChatOptions answerOnlyOptions,
                  ToolCallingManager toolCallingManager, ToolOutcomes outcomes,
                  GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
                  FixedRetrieval fixedRetrieval, RetrievalLogService retrievalLog, String mode, RunBudget budget,
-                 AskUserTool askUser) {
+                 AskUserTool askUser, UUID runMessageId) {
         this.agentId = agentId;
         this.sessionId = sessionId;
         this.chatClient = chatClient;
@@ -100,6 +106,7 @@ public class AgentRuntime {
         this.mode = mode;
         this.budget = budget;
         this.askUser = askUser;
+        this.runMessageId = runMessageId;
     }
 
     /** The run's model-call limit; only for a mode with limits. */
@@ -128,7 +135,7 @@ public class AgentRuntime {
                 }
                 attachRetrievedContext();
             }
-            for (int step = 1; step <= AgentLimits.MAX_STEPS; step++) {
+            for (step = 1; step <= AgentLimits.MAX_STEPS; step++) {
                 if (stopRequested.getAsBoolean()) {
                     return stopped(step);
                 }
@@ -239,7 +246,9 @@ public class AgentRuntime {
             throw new AgentRunFailure(AgentNotices.MODEL_FAILED, "Model returned an empty reply", null);
         }
         AssistantMessage reply = ToolCallIds.fill(output);
-        save(List.of(GeneratedMessages.assistant(reply, TokenUsage.from(response.getMetadata().getUsage()))));
+        // A reply without tool calls is the answer, so its save ends the run (ADR 102).
+        save(List.of(GeneratedMessages.assistant(reply, TokenUsage.from(response.getMetadata().getUsage()))),
+                reply.hasToolCalls() ? null : ChatRunOutcome.ANSWERED);
         if (!withdrawn || !reply.hasToolCalls()) {
             memory.add(conversationId(), reply);
         } else if (reply.getText() != null && !reply.getText().isBlank()) {
@@ -280,23 +289,20 @@ public class AgentRuntime {
         ToolResponseMessage executed = (ToolResponseMessage) history.get(history.size() - 1);
         ToolResponseMessage results = asJson(executed, answered);
         List<ToolOutcomes.Outcome> made = outcomes.outcomes(executed.getResponses());
-        List<ChatMessageVO> saved = save(GeneratedMessages.toolResults(results, kinds(executed, answered)));
+        ToolResponseMessage.ToolResponse asked = askedUser(executed.getResponses(), made);
+        boolean terminate = results.getResponses().stream().anyMatch(response -> TerminateTool.NAME.equals(response.name()));
+        boolean terminated = asked == null && terminate && answered;
+        // A successful ask_user ends the run with the save of its question; terminate with its results (ADR 102).
+        List<ChatMessageVO> saved = save(GeneratedMessages.toolResults(results, kinds(executed, answered)),
+                terminated ? ChatRunOutcome.TERMINATED : null);
         logToolCalls(made, saved);
         memory.add(conversationId(), results);
-        // Null in a mode without ask_user, where a call of it is UNKNOWN_TOOL and never succeeds: nothing to look for.
-        if (askUser != null) {
-            List<ToolResponseMessage.ToolResponse> responses = executed.getResponses();
-            for (int i = 0; i < responses.size(); i++) {
-                ToolResponseMessage.ToolResponse response = responses.get(i);
-                if (AskUserTool.NAME.equals(response.name()) && made.get(i).kind() == null) {
-                    save(List.of(GeneratedMessages.question(askUser.parse(arguments(reply, response.id())))));
-                    return StepEnd.ASKED_USER;
-                }
-            }
+        if (asked != null) {
+            save(List.of(GeneratedMessages.question(askUser.parse(arguments(reply, asked.id())))), ChatRunOutcome.ASKED_USER);
+            return StepEnd.ASKED_USER;
         }
-        boolean terminate = results.getResponses().stream().anyMatch(response -> TerminateTool.NAME.equals(response.name()));
         answerOnly = terminate && !answered;
-        return terminate && answered ? StepEnd.TERMINATED : StepEnd.GO_ON;
+        return terminated ? StepEnd.TERMINATED : StepEnd.GO_ON;
     }
 
     /** The arguments of the reply's call with this id; the ids were filled before the reply was saved. */
@@ -390,8 +396,30 @@ public class AgentRuntime {
         return sessionId.toString();
     }
 
-    private List<ChatMessageVO> save(List<ChatMessageDTO> messages) {
-        List<ChatMessageVO> all = generatedMessageService.save(sessionId, messages);
+    /**
+     * The first successful {@code ask_user} call, or null. Null in a mode without ask_user, where a call of it is
+     * UNKNOWN_TOOL and never succeeds: nothing to look for.
+     */
+    private ToolResponseMessage.ToolResponse askedUser(List<ToolResponseMessage.ToolResponse> responses,
+                                                       List<ToolOutcomes.Outcome> made) {
+        if (askUser == null) {
+            return null;
+        }
+        for (int i = 0; i < responses.size(); i++) {
+            if (AskUserTool.NAME.equals(responses.get(i).name()) && made.get(i).kind() == null) {
+                return responses.get(i);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Saves and publishes the messages; for a chat run, with the step and the ending when this save ends the run
+     * (ADR 102).
+     */
+    private List<ChatMessageVO> save(List<ChatMessageDTO> messages, ChatRunOutcome ending) {
+        RunCheckpoint checkpoint = runMessageId == null ? null : new RunCheckpoint(runMessageId, step, ending);
+        List<ChatMessageVO> all = generatedMessageService.save(sessionId, messages, checkpoint);
         for (ChatMessageVO saved : all) {
             try {
                 publisher.publish(sessionId, saved);
