@@ -9,6 +9,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import reactor.core.publisher.Flux;
 
 import java.util.Arrays;
 import java.util.Deque;
@@ -23,10 +24,16 @@ import java.util.function.Supplier;
  * Safe to call from executor threads (runs started through the scheduler). The case-condition extraction call of an
  * Agentic run (ADR 096) is answered from its own script, {@code {}} when it has none, and recorded apart, so a run's
  * script and {@link #prompts} hold the run's own calls only.
+ * <p>
+ * A chat run streams (ADR 103): a step then comes as one piece, unless it was scripted as pieces
+ * ({@link #thenPieces}, {@link #thenPiecesThenFails}), which a plain call cannot take.
  */
 class ScriptedChatModel implements ChatModel {
 
     private final Deque<Supplier<ChatResponse>> script = new ConcurrentLinkedDeque<>();
+    /** The pieces of the script's steps that stream, by step. */
+    private final java.util.Map<Supplier<ChatResponse>, Supplier<Flux<ChatResponse>>> pieces =
+            new java.util.concurrent.ConcurrentHashMap<>();
     final List<Prompt> prompts = new CopyOnWriteArrayList<>();
     private final Deque<Supplier<ChatResponse>> extractionScript = new ConcurrentLinkedDeque<>();
     final List<Prompt> extractions = new CopyOnWriteArrayList<>();
@@ -50,6 +57,25 @@ class ScriptedChatModel implements ChatModel {
         return this;
     }
 
+    /** The next call streams these pieces; only a streamed call can take it. */
+    ScriptedChatModel thenPieces(ChatResponse... parts) {
+        return streamed(() -> Flux.just(parts));
+    }
+
+    /** The next call streams these pieces, then fails with {@code failure}. */
+    ScriptedChatModel thenPiecesThenFails(RuntimeException failure, ChatResponse... parts) {
+        return streamed(() -> Flux.concat(Flux.just(parts), Flux.error(failure)));
+    }
+
+    private ScriptedChatModel streamed(Supplier<Flux<ChatResponse>> flux) {
+        // A lambda of its own per step (it captures the pieces), so each step is a key of its own.
+        Supplier<ChatResponse> step = () -> {
+            throw new IllegalStateException("A step scripted as pieces needs a streamed call, not " + flux);
+        };
+        pieces.put(step, flux);
+        return then(step);
+    }
+
     ScriptedChatModel thenReply(String text) {
         return then(() -> reply(text));
     }
@@ -71,6 +97,23 @@ class ScriptedChatModel implements ChatModel {
             throw new IllegalStateException("The script has no reply for call " + prompts.size());
         }
         return step.get();
+    }
+
+    /** A streamed call: the next step's pieces, or the step as one piece. */
+    @Override
+    public Flux<ChatResponse> stream(Prompt prompt) {
+        if (isExtraction(prompt)) {
+            return Flux.defer(() -> Flux.just(call(prompt)));
+        }
+        return Flux.defer(() -> {
+            prompts.add(prompt);
+            Supplier<ChatResponse> step = script.poll();
+            if (step == null) {
+                return Flux.error(new IllegalStateException("The script has no reply for call " + prompts.size()));
+            }
+            Supplier<Flux<ChatResponse>> parts = pieces.remove(step);
+            return parts != null ? parts.get() : Flux.just(step.get());
+        });
     }
 
     private static boolean isExtraction(Prompt prompt) {

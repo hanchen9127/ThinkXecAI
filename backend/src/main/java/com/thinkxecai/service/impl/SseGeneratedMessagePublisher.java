@@ -21,4 +21,9 @@ public class SseGeneratedMessagePublisher implements GeneratedMessagePublisher {
         sseService.send(sessionId, SseMessage.generated(message));
     }
 
+    @Override
+    public void publishText(UUID sessionId, String textSoFar) {
+        sseService.send(sessionId, SseMessage.text(textSoFar));
+    }
+
 }

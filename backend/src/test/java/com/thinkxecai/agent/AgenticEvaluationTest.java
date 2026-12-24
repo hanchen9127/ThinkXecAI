@@ -36,6 +36,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -85,6 +87,7 @@ class AgenticEvaluationTest extends ServiceTestSupport {
     @BeforeEach
     void aRunOfAnAgenticAgent() {
         when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.getForStreaming("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         when(embeddingModel.embed(anyString())).thenReturn(unitVector(0f));
         when(reranker.rerank(anyString(), any(), anyInt())).thenAnswer(call ->
                 ((List<RetrievedChunk>) call.getArgument(1)).stream().limit(call.<Integer>getArgument(2)).toList());
@@ -116,6 +119,9 @@ class AgenticEvaluationTest extends ServiceTestSupport {
         execute(NO_STOP);
 
         assertThat(runRow()).containsEntry("status", "COMPLETED").containsEntry("cases_done", 1);
+        // Scenario: An evaluation run does not stream (ADR 103): plain calls, no text event
+        verify(chatClientRegistry, never()).getForStreaming(anyString());
+        verify(publisher, never()).publishText(any(), any());
         Map<String, Object> row = caseRow("Q-1");
         UUID session = (UUID) row.get("session_id");
         assertThat(row).containsEntry("outcome", "ANSWERED").containsEntry("reason", null)

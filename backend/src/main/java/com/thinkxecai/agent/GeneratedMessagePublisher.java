@@ -13,4 +13,7 @@ public interface GeneratedMessagePublisher {
 
     void publish(UUID sessionId, ChatMessageVO message);
 
+    /** Delivers a streamed reply's text so far, which is not saved and has no number (ADR 103). */
+    void publishText(UUID sessionId, String textSoFar);
+
 }

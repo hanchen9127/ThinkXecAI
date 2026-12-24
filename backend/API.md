@@ -634,6 +634,10 @@ GET    /sse/connect/{chatSessionId}        text/event-stream
 
 - An `init` event on connect, then `message` events carrying JSON of the form
   `{ "type": ..., "payload": { "message", "statusText", "done" }, "metadata": { "chatMessageId" } }`.
+- A saved message's event has the message's `seq` as its event id (ADR 103).
+- While a chat run's reply is being written, `AI_TEXT` events carry the reply's text so far in
+  `payload.statusText`, at most every 100 ms and once more at the end; they have no message and no id, are never
+  sent again after a reconnect, and the saved message replaces them.
 - Connecting to a chat that already has a stream sends the old one a `replaced` event and closes it.
 - An unknown or deleted chat gets a real HTTP 404, so the browser stops reconnecting.
 

@@ -397,6 +397,9 @@ decisions are ADR 068–101 in
 - Each saved message's live event carries its number as the event id, and a chat whose stream reconnects loads
   only the messages saved after the last number it heard, instead of the whole history (ADR 103). A sent
   message's own number does not count, so a reply saved while the stream was down still appears.
+- A chat run streams each reply and saves the joined pieces as one message (ADR 103); while it is written,
+  `AI_TEXT` live events carry its text so far, at most every 100 ms. A stream that fails after some text saves
+  none of it and ends the run with the usual notice. Evaluation runs keep whole calls.
 - The chat sends each message with a request id (ADR 102). A failed send made again with the same text keeps its
   id, so a message saved before its answer was lost is shown and answered once; edited text and the next message
   get new ones.

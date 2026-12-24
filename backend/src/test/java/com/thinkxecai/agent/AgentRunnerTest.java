@@ -1,5 +1,6 @@
 package com.thinkxecai.agent;
 
+import org.springframework.ai.chat.model.ChatResponse;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.agent.model.ChatClientRegistry;
@@ -91,6 +92,7 @@ class AgentRunnerTest extends ServiceTestSupport {
     @BeforeEach
     void agentAndSession() {
         when(chatClientRegistry.get(MODEL)).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.getForStreaming(MODEL)).thenReturn(ChatClient.builder(model).build());
         float[] query = new float[1024];
         query[0] = 1f;
         when(embeddingModel.embed(anyString())).thenReturn(query);
@@ -776,6 +778,43 @@ class AgentRunnerTest extends ServiceTestSupport {
         assertThat(lastContent()).isEqualTo(AgentNotices.MODEL_FAILED);
         assertThat(usages()).containsExactly(null, new TokenUsage(120, 30, 150), null, null);
         assertThat(rows().get(3).get("metadata")).isNull();
+    }
+
+    // Scenario: A streamed reply with tool calls (ADR 103)
+    @Test
+    void aStreamedReplyOfTextAndTwoCallsIsSavedAsOneReplyAndItsToolsRun() {
+        userSays("Where am I, and what is the date?");
+        model.thenPieces(ScriptedChatModel.reply("Let me "), ScriptedChatModel.reply("check."),
+                        ScriptedChatModel.calls("", call("a", "getCity", "{}")),
+                        ScriptedChatModel.calls("", call("b", "getDate", "{}")),
+                        ScriptedChatModel.withUsage(new ChatResponse(List.of()), 120, 30))
+                .thenPieces(ScriptedChatModel.reply("Done."));
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(roles()).containsExactly("user", "assistant", "tool", "tool", "assistant");
+        List<Map<String, Object>> rows = rows();
+        assertThat(rows.get(1).get("content")).isEqualTo("Let me check.");
+        assertThat(jdbcTemplate.queryForList("SELECT jsonb_array_elements(metadata->'toolCalls')->>'id' "
+                + "FROM chat_message WHERE session_id = ? AND content = 'Let me check.'", String.class, session))
+                .containsExactly("a", "b");
+        assertThat(failures()).containsExactly(null, null);
+        assertThat(usages()).containsExactly(null, new TokenUsage(120, 30, 150), null, null, null);
+        verify(publisher).publishText(session, "Let me check.");
+        verify(publisher).publishText(session, "Done.");
+    }
+
+    // Scenario: A stream that fails after some text (ADR 103)
+    @Test
+    void aStreamThatFailsAfterSomeTextSavesNoneOfItAndEndsWithTheNotice() {
+        userSays("What is the date?");
+        model.thenPiecesThenFails(new IllegalStateException("connection reset"), ScriptedChatModel.reply("It is "));
+
+        runner.run(agent, session, lastQuestion, NOT_STOPPED);
+
+        assertThat(roles()).containsExactly("user", "assistant");
+        assertThat(lastContent()).isEqualTo(AgentNotices.MODEL_FAILED);
+        verify(publisher).publishText(session, "It is ");
     }
 
     private void setSampling(double temperature, double topP) {

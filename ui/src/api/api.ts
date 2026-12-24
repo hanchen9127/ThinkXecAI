@@ -453,6 +453,7 @@ export function getEvalComparison(scoringIds: readonly string[]) {
 
 export type SseMessageType =
   | 'AI_GENERATED_CONTENT'
+  | 'AI_TEXT'
   | 'AI_PLANNING'
   | 'AI_THINKING'
   | 'AI_EXECUTING'

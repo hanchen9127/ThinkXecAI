@@ -1,5 +1,9 @@
 package com.thinkxecai.agent.model;
 
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
+import reactor.core.publisher.Flux;
+import reactor.core.scheduler.Schedulers;
 import com.google.genai.Client;
 import com.google.genai.types.Candidate;
 import com.google.genai.types.Content;
@@ -47,6 +51,15 @@ public class ThinkXecGoogleGenAiChatModel extends GoogleGenAiChatModel {
                                         ToolExecutionEligibilityPredicate toolExecutionEligibilityPredicate) {
         super(genAiClient, defaultOptions, toolCallingManager, retryTemplate, observationRegistry,
                 toolExecutionEligibilityPredicate);
+    }
+
+    /**
+     * Gemini's SDK reads a stream on the thread that subscribes, blocked while it waits for the next piece, so it is
+     * read on another thread: {@link ModelStream}'s timeout can then end the caller's wait (ADR 103).
+     */
+    @Override
+    public Flux<ChatResponse> stream(Prompt prompt) {
+        return super.stream(prompt).subscribeOn(Schedulers.boundedElastic());
     }
 
     @Override

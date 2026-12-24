@@ -46,6 +46,7 @@ class AgenticBudgetTest extends ServiceTestSupport {
     @BeforeEach
     void anAgenticAgentWithAKnowledgeBase() {
         when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.getForStreaming("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         UUID kb = insertKnowledgeBase("Docs");
         agent = insertAgent("Investigator");
         jdbcTemplate.update("UPDATE agent SET rag_mode = 'AGENTIC', allowed_kbs = ?::jsonb WHERE id = ?",

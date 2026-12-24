@@ -10,9 +10,13 @@ import jakarta.annotation.Nullable;
  */
 public record SseMessage(Type type, Payload payload, Metadata metadata) {
 
-    /** The runtime emits only {@code AI_GENERATED_CONTENT}; the others are kept for the frontend's type (v2). */
+    /**
+     * The runtime emits {@code AI_GENERATED_CONTENT} for a saved message and {@code AI_TEXT} for a streamed reply's
+     * text so far (ADR 103); the others are kept for the frontend's type (v2).
+     */
     public enum Type {
         AI_GENERATED_CONTENT,
+        AI_TEXT,
         AI_PLANNING,
         AI_THINKING,
         AI_EXECUTING,
@@ -23,6 +27,11 @@ public record SseMessage(Type type, Payload payload, Metadata metadata) {
     }
 
     public record Metadata(@Nullable String chatMessageId) {
+    }
+
+    /** A streamed reply's text so far, not saved yet: no message and no number (ADR 103). */
+    public static SseMessage text(String textSoFar) {
+        return new SseMessage(Type.AI_TEXT, new Payload(null, textSoFar, false), new Metadata(null));
     }
 
     /** A message an agent run has saved. */

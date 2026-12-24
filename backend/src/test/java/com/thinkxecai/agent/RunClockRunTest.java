@@ -161,6 +161,7 @@ class RunClockRunTest extends ServiceTestSupport {
                 .thenCall("", call("b", "probeClock", "{}"))
                 .thenReply("Done.");
         when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.getForStreaming("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         UUID agent = insertAgent("Clocked");
         jdbcTemplate.update("UPDATE agent SET rag_mode = 'CLOCK_PROBE' WHERE id = ?", agent);
         UUID session = insertChatSession(agent, "chat");
@@ -187,6 +188,7 @@ class RunClockRunTest extends ServiceTestSupport {
                 .thenCall("", call("d", "getDate", "{}"))
                 .thenReply("Today is the date shown.");
         when(chatClientRegistry.get("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
+        when(chatClientRegistry.getForStreaming("deepseek-flash")).thenReturn(ChatClient.builder(model).build());
         UUID agent = insertAgent("Dated");
         jdbcTemplate.update("UPDATE agent SET system_prompt = 'Be brief.' WHERE id = ?", agent);
         UUID session = insertChatSession(agent, "chat");
