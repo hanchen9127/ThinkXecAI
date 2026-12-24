@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 
 /**
  * The request id of a send (ADR 102). A send that failed keeps its id, so the same send made again reuses it and the
@@ -19,5 +19,5 @@ export function useRequestIds() {
     if (pending.current?.key === key) pending.current = undefined
   }, [])
 
-  return { idFor, sent }
+  return useMemo(() => ({ idFor, sent }), [idFor, sent])
 }

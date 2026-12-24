@@ -270,11 +270,11 @@ function Chat({ sessionId }: { sessionId: string }) {
     session.agentId === null || (!agent && !agents.loading && agents.error === undefined)
   const agentName = agent?.name ?? 'Agent'
 
-  async function submit(content: string) {
+  async function submit(content: string, attempt?: string) {
     setProblem(undefined)
     follow()
     try {
-      await send(content)
+      await send(content, attempt)
       chatSessions.reload()
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === 409) {
@@ -304,7 +304,7 @@ function Chat({ sessionId }: { sessionId: string }) {
   function retry(run: string, question: string) {
     if (retried.current === run) return
     retried.current = run
-    submit(question).catch(() => {
+    submit(question, `again ${run}`).catch(() => {
       retried.current = undefined
     })
   }

@@ -38,9 +38,11 @@ public class AgentRunner {
      */
     public void run(UUID agentId, UUID sessionId, UUID messageId, BooleanSupplier stopRequested) {
         try {
-            chatRunMapper.start(messageId);
-            run(agentId, sessionId, () -> agentRuntimeFactory.create(agentId, sessionId, messageId), stopRequested,
-                    messageId);
+            // Started inside the run, so a failure to mark it running ends it with a notice like any other failure.
+            run(agentId, sessionId, () -> {
+                chatRunMapper.start(messageId);
+                return agentRuntimeFactory.create(agentId, sessionId, messageId);
+            }, stopRequested, messageId);
         } catch (ChatSessionGoneException e) {
             log.info("Agent {} stopped: session {} was deleted", agentId, sessionId);
         }

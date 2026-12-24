@@ -238,6 +238,30 @@ describe('a new chat', () => {
     expect(again).toBe(first)
   })
 
+  it('sends edited text of a failed first message with a new request id', async () => {
+    let fail = true
+    const api = backend({
+      'POST /chat-messages': ({ body }) => {
+        if (fail) throw { code: 500, message: 'Internal server error' }
+        return { ...msg('user', null), ...(body as object) }
+      },
+    })
+    renderApp('/chat')
+
+    const box = await screen.findByRole('textbox', { name: 'Message' })
+    await userEvent.type(box, 'Hello{Enter}')
+    await screen.findByRole('alert')
+    fail = false
+    await userEvent.type(box, ' there{Enter}')
+    // The chat keeps the title its first text gave it.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hello' })).toBeInTheDocument()
+    const [first, edited] = posts(api)
+      .filter(([p]) => p === '/chat-messages')
+      .map(([, body]) => (body as { requestId: string }).requestId)
+    // Another text is another message: the id of "Hello", which the backend may have saved, would be refused.
+    expect(edited).not.toBe(first)
+  })
+
   it('opens the agent form right here when there is no agent yet', async () => {
     fakeApi({ 'GET /agents': [], 'GET /knowledge-bases': [], 'GET /chat-sessions': [] })
     renderApp('/chat')
@@ -540,6 +564,41 @@ describe('a chat', () => {
     await userEvent.type(box, 'Email it. Now.{Enter}')
     await waitFor(() => expect(ids()).toHaveLength(5))
     expect(ids()[4]).not.toBe(ids()[3])
+  })
+
+  it('sends Try again as a new message even after a typed send of its question failed', async () => {
+    let fail = true
+    const api = backend({
+      'GET /chat-messages/session/s1': () => [
+        msg('user', 'Where is my refund?'),
+        msg(
+          'assistant',
+          'The agent could not finish this request: the backend stopped during this run.',
+        ),
+      ],
+      'POST /chat-messages': ({ body }) => {
+        if (fail) throw { code: 500, message: 'Internal server error' }
+        return { ...msg('user', null), ...(body as object) }
+      },
+    })
+    renderApp('/chat/s1')
+    const ids = () => posts(api).map(([, body]) => (body as { requestId: string }).requestId)
+
+    // A typed send of the same question fails: it may have been saved, so its id must not be Try again's.
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: 'Message' }),
+      'Where is my refund?{Enter}',
+    )
+    await screen.findByRole('alert')
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(ids()).toHaveLength(2))
+    expect(ids()[1]).not.toBe(ids()[0])
+
+    // Try again failed too: clicked again, it is the same send, so it keeps its own id.
+    fail = false
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(ids()).toHaveLength(3))
+    expect(ids()[2]).toBe(ids()[1])
   })
 
   it('offers Try again after a restart, which sends the question with a request id of its own', async () => {

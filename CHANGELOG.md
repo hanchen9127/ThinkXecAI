@@ -71,8 +71,8 @@ decisions are ADR 068–101 in
 - `V21` makes every agent run kind `AGENT`, adds each case's turns, and lets a scored answer have no trajectory
   (ADR 100). Stored Agentic runs become agent runs, their cases with 0 turns.
 - `V23` adds the chat runs (`chat_run`, ADR 102): each user message sent from now on is stored with its run and
-  request id, its status (queued, running, ended), the steps it has saved and how it ended. Messages already stored
-  have no run.
+  request id, its status (queued, running, ended or interrupted), the steps it has saved and how it ended.
+  Messages already stored have no run.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -473,7 +473,7 @@ decisions are ADR 068–101 in
 
 ### Quality
 
-- 1736 backend tests and 551 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1755 backend tests and 555 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

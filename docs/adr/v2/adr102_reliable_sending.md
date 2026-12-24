@@ -69,3 +69,7 @@ Owner, 2026-12-24: the first option of each.
 - **The working state is still a guess** until the startup check has run. The check marks only runs queued before
   the backend started, so a message sent while it runs is never caught by it; the backend is single-instance.
 - **A request id is required,** so an older client gets 400 until it sends one.
+- **Work after the ending's save is outside it.** A step that ends the run with its tool results then writes the
+  tool calls' log rows. If that write fails, the runner saves the unexpected-error notice after the answer, while the
+  run row keeps the ending already saved; the chat then shows Try again after an answer. Such a failure is rare and
+  logged.
