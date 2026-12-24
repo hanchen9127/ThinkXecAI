@@ -231,6 +231,11 @@ describe('a new chat', () => {
       '/chat-messages',
       '/chat-messages',
     ])
+    // The same first message sent again keeps its request id, so it is saved once (ADR 102).
+    const [first, again] = posts(api)
+      .filter(([p]) => p === '/chat-messages')
+      .map(([, body]) => (body as { requestId: string }).requestId)
+    expect(again).toBe(first)
   })
 
   it('opens the agent form right here when there is no agent yet', async () => {
@@ -501,6 +506,64 @@ describe('a chat', () => {
       expect(api.calls.filter((c) => c.path === '/chat-sessions')).toHaveLength(2),
     )
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('')
+  })
+
+  it("reuses a failed message's request id only while its text is unchanged", async () => {
+    let fail = true
+    const api = backend({
+      'POST /chat-messages': ({ body }) => {
+        if (fail) throw { code: 500, message: 'Internal server error' }
+        return { ...msg('user', null), ...(body as object) }
+      },
+    })
+    renderApp('/chat/s1')
+    const ids = () =>
+      posts(api).map(([, body]) => (body as { requestId: string; content: string }).requestId)
+
+    const box = await screen.findByRole('textbox', { name: 'Message' })
+    await userEvent.type(box, 'Email it.{Enter}')
+    await screen.findByRole('alert')
+    // Sent again unchanged, as after a lost answer: the same id, so the backend keeps one message.
+    await userEvent.type(box, '{Enter}')
+    await waitFor(() => expect(ids()).toHaveLength(2))
+    expect(ids()[1]).toBe(ids()[0])
+    // Edited, it is another message.
+    await userEvent.type(box, ' Now.{Enter}')
+    await waitFor(() => expect(ids()).toHaveLength(3))
+    expect(ids()[2]).not.toBe(ids()[0])
+
+    // Saved at last, the text is cleared; the next message gets an id of its own, even with that text.
+    fail = false
+    await userEvent.type(box, '{Enter}')
+    await waitFor(() => expect(box).toHaveValue(''))
+    expect(ids()[3]).toBe(ids()[2])
+    await userEvent.type(box, 'Email it. Now.{Enter}')
+    await waitFor(() => expect(ids()).toHaveLength(5))
+    expect(ids()[4]).not.toBe(ids()[3])
+  })
+
+  it('offers Try again after a restart, which sends the question with a request id of its own', async () => {
+    const api = backend({
+      'GET /chat-messages/session/s1': () => [
+        msg('user', 'Where is my refund?'),
+        msg(
+          'assistant',
+          'The agent could not finish this request: the backend stopped during this run.',
+        ),
+      ],
+    })
+    renderApp('/chat/s1')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    await waitFor(() =>
+      expect(posts(api)).toEqual([
+        [
+          '/chat-messages',
+          { sessionId: 's1', requestId: expect.any(String), content: 'Where is my refund?' },
+        ],
+      ]),
+    )
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull())
   })
 
   it('follows the chat again once a message is sent from higher up the page', async () => {

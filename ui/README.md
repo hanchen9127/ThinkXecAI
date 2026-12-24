@@ -42,6 +42,8 @@ first; the button reads Stopping… until the run ends with "Stopped.". Stop als
 queued behind it. Send still queues a message while the agent works. "Stopped." and a run that could
 not finish end with **Try again**, which sends the same question again. It shows only while that
 notice is the last thing in the chat; to repeat an earlier question, send it again yourself.
+Each message is sent with a request id. A send that failed and is sent again with the same text keeps
+its id, so a message the backend saved before its answer was lost appears once.
 
 A tool call that failed is marked on the rail with its reason: "Refused:" (a rule said no, such as a
 query that is not a single SELECT) with a ring, and "Wrong arguments:", "Unknown tool:", or "Failed:"

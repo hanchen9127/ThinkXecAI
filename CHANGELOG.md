@@ -386,6 +386,9 @@ decisions are ADR 068–101 in
 - A chat run the backend left unfinished is told at the next start (ADR 102): each run queued before the start
   and not ended becomes interrupted, and its chat ends with "The agent could not finish this request: the backend
   stopped during this run.", oldest first. Nothing runs again by itself; Try again sends the question anew.
+- The chat sends each message with a request id (ADR 102). A failed send made again with the same text keeps its
+  id, so a message saved before its answer was lost is shown and answered once; edited text and the next message
+  get new ones.
 - Each run reads the time once, when it starts (ADR 073). The model is told it on one line ("The
   current time is 2026-12-03 14:05 (Australia/Sydney).") and the date tool answers that date, so the
   two agree even if the run lasts past midnight. The zone is `THINKXECAI_RUN_CLOCK_ZONE`, the backend
