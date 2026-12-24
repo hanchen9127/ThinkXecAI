@@ -440,12 +440,12 @@ describe("an Agentic run's page", () => {
 
     await userEvent.click(figures().getByRole('button', { name: 'Cost' }))
     expect(figures().getAllByRole('columnheader')[1]).toHaveTextContent('Turns')
-    expect(cells('All cases')).toEqual(['1.5', '2.5', '3.0', '1,900', '13,419', '812'])
+    expect(cells('All cases')).toEqual(['1.50', '2.50', '3.00', '1,900', '13,419', '812'])
     expect(cells('Multi-hop')).toEqual(['–', '–', '–', '–', '–', '–'])
     expect(figures().getByText(/^Means per case, without the failed case\./)).toBeInTheDocument()
 
     await userEvent.click(figures().getByRole('button', { name: 'Evidence' }))
-    expect(cells('All cases')).toEqual(['2', '0.7500', '0.2000', '1', '0.5000', '1.0000'])
+    expect(cells('All cases')).toEqual(['2', '0.75', '0.20', '1', '0.50', '1.00'])
     expect(cells('Multi-hop')).toEqual(['0', '–', '–', '0', '–', '–'])
   })
 

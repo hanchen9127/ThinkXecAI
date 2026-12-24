@@ -87,7 +87,7 @@
 
     <sql id="scoredCase">
         SELECT s.scoring_id, s.case_id, s.answered, s.judged_by, s.claims, s.faithfulness, s.relevancy, s.tools_used,
-               s.steps, s.calls_wasted, s.only_support_cases, c.external_id, c.question_type, c.question,
+               s.steps, s.calls_wasted, s.only_support_cases, c.external_id, c.question_type, c.difficulty, c.question,
                c.required_assertions, c.negative_assertions
         FROM eval_answer_score s
         JOIN eval_case c ON c.id = s.case_id

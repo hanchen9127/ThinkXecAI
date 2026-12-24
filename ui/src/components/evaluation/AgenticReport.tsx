@@ -105,9 +105,9 @@ const OUTCOME_COLUMNS: Column[] = [
 ]
 
 const COSTS = [
-  { name: 'turns', label: 'Turns', digits: 1 },
-  { name: 'modelCalls', label: 'Model calls', digits: 1 },
-  { name: 'toolCalls', label: 'Tool calls', digits: 1 },
+  { name: 'turns', label: 'Turns', digits: 2 },
+  { name: 'modelCalls', label: 'Model calls', digits: 2 },
+  { name: 'toolCalls', label: 'Tool calls', digits: 2 },
   { name: 'maxPromptTokens', label: 'Largest prompt', digits: 0 },
   { name: 'totalTokens', label: 'Total tokens', digits: 0 },
   { name: 'toolResultChars', label: 'Characters', digits: 0 },
@@ -136,7 +136,7 @@ const EVIDENCE_COLUMNS: Column[] = (
   { label: `${name}s measured`, text: ({ figures }: Row) => String(figures[part].measured) },
   ...(['recall', 'precision'] as const).map((metric) => ({
     label: `${name} ${metric}`,
-    text: ({ figures }: Row) => formatMetric(figures[part][metric] ?? undefined, 4),
+    text: ({ figures }: Row) => formatMetric(figures[part][metric] ?? undefined),
     bar: ({ figures }: Row) => figures[part][metric],
   })),
 ])

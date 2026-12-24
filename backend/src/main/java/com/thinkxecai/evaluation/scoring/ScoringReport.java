@@ -2,6 +2,7 @@ package com.thinkxecai.evaluation.scoring;
 
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.vo.EvalScoringReportVO;
+import com.thinkxecai.model.vo.EvalScoringReportVO.DifficultyFiguresVO;
 import com.thinkxecai.model.vo.EvalScoringReportVO.FiguresVO;
 import com.thinkxecai.model.vo.EvalScoringReportVO.QuestionTypeFiguresVO;
 import jakarta.annotation.Nullable;
@@ -20,7 +21,7 @@ public final class ScoringReport {
     private ScoringReport() {
     }
 
-    /** Over all cases, and for each question type that has cases, in the enum's order. */
+    /** Over all cases, for each question type that has cases, in the enum's order, and for each difficulty. */
     public static EvalScoringReportVO of(String scoringId, List<ScoredCase> cases) {
         List<QuestionTypeFiguresVO> byType = new ArrayList<>();
         for (QuestionType type : QuestionType.values()) {
@@ -30,10 +31,15 @@ public final class ScoringReport {
                 byType.add(new QuestionTypeFiguresVO(type, figures(ofType)));
             }
         }
-        return new EvalScoringReportVO(scoringId, figures(cases), byType);
+        List<DifficultyFiguresVO> byDifficulty = new ArrayList<>();
+        cases.stream().map(ScoredCase::difficulty).distinct().sorted().forEach(difficulty -> byDifficulty.add(
+                new DifficultyFiguresVO(difficulty, figures(cases.stream()
+                        .filter(scored -> scored.difficulty() == difficulty).toList()))));
+        return new EvalScoringReportVO(scoringId, figures(cases), byType, byDifficulty);
     }
 
-    static FiguresVO figures(List<ScoredCase> cases) {
+    /** The figures of {@code cases} alone; a comparison gives them for the cases its scorings share. */
+    public static FiguresVO figures(List<ScoredCase> cases) {
         int answered = (int) cases.stream().filter(ScoredCase::answered).count();
         int passed = (int) cases.stream().filter(scored -> Boolean.TRUE.equals(scored.passes())).count();
         int waiting = (int) cases.stream().filter(ScoredCase::undecided).count();
@@ -44,7 +50,16 @@ public final class ScoringReport {
                 ratio(passed, judged), ratio(passed, cases.size()),
                 mean(cases, ScoredCase::faithfulness), mean(cases, ScoredCase::relevancy),
                 mean(cases, ScoredCase::tools), mean(cases, ScoredCase::stepsCount), mean(cases, ScoredCase::calls),
-                ratio((int) measured.stream().filter(scored -> scored.onlySupportCases()).count(), measured.size()));
+                ratio((int) measured.stream().filter(scored -> scored.onlySupportCases()).count(), measured.size()),
+                overlapAgreement(cases));
+    }
+
+    /** Pooled over the statements, not a mean of each case's share: a case with more statements weighs more. */
+    @Nullable
+    private static Double overlapAgreement(List<ScoredCase> cases) {
+        List<Count> counts = cases.stream().filter(ScoredCase::answered).map(ScoredCase::overlap)
+                .filter(Objects::nonNull).toList();
+        return ratio(counts.stream().mapToInt(Count::counted).sum(), counts.stream().mapToInt(Count::total).sum());
     }
 
     @Nullable

@@ -58,9 +58,9 @@ class ScoringReportTest {
     @Test
     void aCaseWithoutATrajectoryIsInNoMeanOfOne() {
         ScoredCase agentic = new ScoredCase("Q-1", "MULTI_HOP", true, List.of(true), List.of(), new Count(1, 1),
-                null, new Count(1, 2), SEARCH_THEN_CONCLUDE, new Count(1, 4), null, false);
+                null, new Count(1, 2), SEARCH_THEN_CONCLUDE, new Count(1, 4), null, false, 3, null);
         ScoredCase naive = new ScoredCase("Q-2", "MULTI_HOP", true, List.of(true), List.of(), new Count(0, 1), null,
-                null, null, null, null, false);
+                null, null, null, null, false, 3, null);
 
         FiguresVO figures = ScoringReport.figures(List.of(agentic, naive));
 
@@ -75,7 +75,7 @@ class ScoringReportTest {
     @Test
     void aFailedStatementDecidesTheCaseEvenWhileAnotherWaits() {
         ScoredCase failed = new ScoredCase("Q-1", "MULTI_HOP", true, Arrays.asList(false, null), List.of(false),
-                null, null, NONE, SEARCH_THEN_CONCLUDE, NONE, null, true);
+                null, null, NONE, SEARCH_THEN_CONCLUDE, NONE, null, true, 3, null);
 
         assertThat(failed.passes()).isFalse();
         assertThat(failed.undecided()).isFalse();
@@ -86,14 +86,14 @@ class ScoringReportTest {
     @Test
     void theSupportCaseShareIsOverTheAnswersItWasMeasuredOn() {
         ScoredCase flagged = new ScoredCase("Q-1", "MULTI_HOP", true, List.of(true), List.of(), null, null, NONE,
-                SEARCH_THEN_CONCLUDE, NONE, true, false);
+                SEARCH_THEN_CONCLUDE, NONE, true, false, 3, null);
         ScoredCase notFlagged = new ScoredCase("Q-2", "MULTI_HOP", true, List.of(true), List.of(), null, null, NONE,
-                SEARCH_THEN_CONCLUDE, NONE, false, false);
+                SEARCH_THEN_CONCLUDE, NONE, false, false, 3, null);
         ScoredCase unmeasured = new ScoredCase("Q-3", "MULTI_HOP", true, List.of(true), List.of(), null, null, NONE,
-                SEARCH_THEN_CONCLUDE, NONE, null, false);
+                SEARCH_THEN_CONCLUDE, NONE, null, false, 3, null);
 
         ScoredCase unanswered = new ScoredCase("Q-4", "MULTI_HOP", false, List.of(), List.of(), null, null, NONE,
-                SEARCH_THEN_CONCLUDE, NONE, false, false);
+                SEARCH_THEN_CONCLUDE, NONE, false, false, 3, null);
 
         assertThat(ScoringReport.figures(List.of(flagged, notFlagged, unmeasured, unanswered)).onlySupportCases())
                 .as("over the two answers it was measured on").isEqualTo(0.5);
@@ -106,11 +106,11 @@ class ScoringReportTest {
     void eachQuestionTypeWithCasesIsGivenInTheEnumsOrder() {
         EvalScoringReportVO report = ScoringReport.of("s", List.of(
                 new ScoredCase("Q-1", "MULTI_SOURCE", false, List.of(), List.of(), null, null, NONE,
-                        SEARCH_THEN_CONCLUDE, NONE, null, false),
+                        SEARCH_THEN_CONCLUDE, NONE, null, false, 3, null),
                 new ScoredCase("Q-2", "SIMPLE_RETRIEVAL", false, List.of(), List.of(), null, null, NONE,
-                        SEARCH_THEN_CONCLUDE, NONE, null, false),
+                        SEARCH_THEN_CONCLUDE, NONE, null, false, 3, null),
                 new ScoredCase("Q-3", "MULTI_SOURCE", false, List.of(), List.of(), null, null, NONE,
-                        SEARCH_THEN_CONCLUDE, NONE, null, false)));
+                        SEARCH_THEN_CONCLUDE, NONE, null, false, 3, null)));
 
         assertThat(report.overall().cases()).isEqualTo(3);
         assertThat(report.byQuestionType()).extracting(EvalScoringReportVO.QuestionTypeFiguresVO::questionType)
@@ -118,15 +118,43 @@ class ScoringReportTest {
         assertThat(report.byQuestionType().get(1).figures().cases()).isEqualTo(2);
     }
 
+    // Scenario: By difficulty (of the scoring's own report)
+    @Test
+    void eachDifficultyWithCasesIsGivenInOrder() {
+        EvalScoringReportVO report = ScoringReport.of("s", List.of(of(4, true, null), of(2, true, null),
+                of(4, false, null)));
+
+        assertThat(report.byDifficulty()).extracting(EvalScoringReportVO.DifficultyFiguresVO::difficulty)
+                .containsExactly(2, 4);
+        assertThat(report.byDifficulty().get(1).figures().cases()).isEqualTo(2);
+        assertThat(report.byDifficulty().get(1).figures().passed()).isEqualTo(1);
+    }
+
+    @Test
+    void wordOverlapsAgreementIsPooledOverTheStatementsOfAnsweredCases() {
+        FiguresVO figures = ScoringReport.figures(List.of(of(1, true, new Count(3, 3)), of(1, true, new Count(0, 1)),
+                of(1, true, null), new ScoredCase("Q-9", "MULTI_HOP", false, List.of(), List.of(), null, null,
+                        null, null, null, null, false, 1, new Count(0, 5))));
+
+        assertThat(figures.overlapAgreement()).as("3 of 4 statements, not the mean of 1 and 0; no answer left out")
+                .isEqualTo(0.75);
+        assertThat(ScoringReport.figures(List.of(of(1, true, null))).overlapAgreement()).isNull();
+    }
+
+    private static ScoredCase of(int difficulty, boolean holds, Count overlap) {
+        return new ScoredCase("Q-" + difficulty, "MULTI_HOP", true, List.of(holds), List.of(), null, null, null,
+                null, null, null, false, difficulty, overlap);
+    }
+
     /** An answered case with one required statement, all its tools used, and the given faithfulness. */
     private static ScoredCase answered(String externalId, Boolean holds, Count faithfulness) {
         return new ScoredCase(externalId, "MULTI_HOP", true, Arrays.asList(holds), List.of(false), faithfulness,
-                new Count(1, 1), new Count(1, 1), SEARCH_THEN_CONCLUDE, NONE, null, holds == null);
+                new Count(1, 1), new Count(1, 1), SEARCH_THEN_CONCLUDE, NONE, null, holds == null, 3, null);
     }
 
     private static ScoredCase noAnswer(String externalId) {
         return new ScoredCase(externalId, "MULTI_HOP", false, List.of(), List.of(), null, null, new Count(0, 1),
-                SEARCH_THEN_CONCLUDE, NONE, null, false);
+                SEARCH_THEN_CONCLUDE, NONE, null, false, 3, null);
     }
 
 }

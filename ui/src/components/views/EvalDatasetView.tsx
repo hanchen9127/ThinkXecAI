@@ -8,6 +8,7 @@ import { cx } from '../../utils/cx'
 import { formatApiTimestamp } from '../../utils/time'
 import CaseFilters from '../evaluation/CaseFilters'
 import CaseTable from '../evaluation/CaseTable'
+import CompareScorings from '../evaluation/CompareScorings'
 import { NO_FILTERS, SOURCES, filtersForApi, hasFilters } from '../evaluation/evaluation'
 import RunForm from '../evaluation/RunForm'
 import RunTable from '../evaluation/RunTable'
@@ -83,6 +84,8 @@ function DatasetPage({ dataset }: { dataset: EvalDataset }) {
         {runs.data?.length === 0 && <p className="m-0 text-muted">No runs yet.</p>}
         {runs.data && runs.data.length > 0 && <RunTable runs={runs.data} />}
       </section>
+
+      {runs.data && <CompareScorings runs={runs.data} />}
 
       <section aria-labelledby="cases-heading" className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between">

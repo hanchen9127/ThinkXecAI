@@ -50,7 +50,9 @@ progress ([status](#project-status)).
   only the misses on request (ADR 080), and for an agent run the read-only trace of each case. A scoring checks an
   agent run's stored answers, and an Agentic agent's tool use, by rule, and lists each answer for a judge outside the
   application, with a second judge for what the first decided against word overlap (ADR 099); a run's page starts its
-  scorings, and a scoring's page shows its report and each case's verdicts and claims.
+  scorings, and a scoring's page shows its report and each case's verdicts and claims. Two or three scorings of a
+  dataset are compared side by side on their shared cases, and a script outside the application cross-checks the
+  judges with DeepEval on a local model (`eval-crosscheck/`, ADR 101).
 - **Observability.** Every retrieval is stored with the sections the model saw and how each was ranked,
   and every model reply stores the prompt, completion, and total tokens its provider reported. The chat shows
   how each section reached its place (its rank in each search, its fused and re-rank scores) and its
@@ -154,7 +156,7 @@ endpoint, and the SSE events, are in [backend/API.md](backend/API.md).
 | Benchmark import | `GET /benchmark/import`<br>`POST /benchmark/import`<br>`GET /benchmark/import/{importId}` |
 | Evaluation datasets | `GET /eval/datasets`<br>`GET /eval/datasets/{datasetId}`<br>`GET /eval/datasets/{datasetId}/cases`<br>`GET /eval/cases/{caseId}`<br>`GET /eval/strategies` |
 | Evaluation runs | `GET /eval/runs?datasetId=`<br>`POST /eval/runs`<br>`GET /eval/runs/{runId}`<br>`POST /eval/runs/{runId}/stop`<br>`GET /eval/runs/{runId}/report`<br>`GET /eval/runs/{runId}/results` |
-| Answer scorings | `GET /eval/runs/{runId}/scorings`<br>`POST /eval/runs/{runId}/scorings`<br>`GET /eval/scorings/{scoringId}`<br>`POST /eval/scorings/{scoringId}/stop`<br>`POST /eval/scorings/{scoringId}/resume`<br>`GET /eval/scorings/{scoringId}/report`<br>`GET /eval/scorings/{scoringId}/results`<br>`GET /eval/scorings/{scoringId}/waiting`<br>`POST /eval/scorings/{scoringId}/waiting/{itemId}` |
+| Answer scorings | `GET /eval/runs/{runId}/scorings`<br>`POST /eval/runs/{runId}/scorings`<br>`GET /eval/scorings/{scoringId}`<br>`POST /eval/scorings/{scoringId}/stop`<br>`POST /eval/scorings/{scoringId}/resume`<br>`GET /eval/scorings/{scoringId}/report`<br>`GET /eval/scorings/{scoringId}/results`<br>`GET /eval/scorings/{scoringId}/waiting`<br>`POST /eval/scorings/{scoringId}/waiting/{itemId}`<br>`GET /eval/scorings/{scoringId}/export`<br>`GET /eval/comparisons?scorings=` |
 | Live updates    | `GET /sse/connect/{chatSessionId}` (outside `/api`) |
 
 ## Project Status
@@ -175,8 +177,12 @@ version 2.
 - [x] Phase 18 — Agentic: the model searches with its own tools, plus typed read-only data tools. On the test split
   its first 10 sections hold, on average, 0.403 of a question's evidence, against Hybrid's 0.530; everything it
   retrieved, 53 sections on average, holds 0.812, which is not comparable with Hybrid's 0.530 over 10
-  sections. Its answers are not measured yet ([results](docs/evaluation/agentic-vs-hybrid.md); ADR 092–098)
-- [ ] Phase 19 — Answer, trajectory, and multi-turn evaluation
+  sections. Its answers are measured in Phase 19 ([results](docs/evaluation/agentic-vs-hybrid.md); ADR 092–098)
+- [x] Phase 19 — Answer, trajectory, and multi-turn evaluation, with a comparison of scorings and a cross-check by
+  DeepEval. On the test split answers pass 0.53 of the time for Naive, 0.60 for Hybrid and 0.59 for Agentic. Agentic
+  passes more often than the other modes on multi-turn cases (0.54 against Hybrid's 0.42) and less often on
+  single-turn ones (0.66 against 0.89), where it sometimes asks the user instead of answering
+  ([results](docs/evaluation/three-modes.md); ADR 099–101)
 - [ ] Phase 20 — Feedback from real chats, a comparison of the three modes, release 2.0.0
 
 <details>

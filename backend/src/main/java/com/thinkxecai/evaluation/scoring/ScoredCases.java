@@ -38,7 +38,25 @@ public class ScoredCases {
                 row.getSteps() == null ? null : read(row.getSteps(), Trajectory.Steps.class),
                 count(row.getCallsWasted()), row.getOnlySupportCases(),
                 row.getAnswered() && (row.getJudgedBy() == null
-                        || verdicts.stream().anyMatch(verdict -> verdict.getVerdict() == null)));
+                        || verdicts.stream().anyMatch(verdict -> verdict.getVerdict() == null)),
+                row.getDifficulty(), overlap(verdicts));
+    }
+
+    /**
+     * Of the required statements that are settled, how many word overlap got right: the final verdict is the
+     * judge's, or the second judge's when they disputed. Every required verdict has a word-overlap value (V20 checks
+     * it), so only the settled ones are chosen. Null when the case has none such.
+     */
+    @Nullable
+    private static Count overlap(List<EvalVerdictEntity> verdicts) {
+        List<EvalVerdictEntity> settled = ofKind(verdicts, EvalVerdictEntity.Kind.REQUIRED).stream()
+                .filter(verdict -> verdict.getVerdict() != null).toList();
+        if (settled.isEmpty()) {
+            return null;
+        }
+        int agreed = (int) settled.stream().filter(verdict -> verdict.getOverlap().equals(verdict.getVerdict()))
+                .count();
+        return new Count(agreed, settled.size());
     }
 
     /** The case as the API gives it; {@code verdicts} are the case's own. */

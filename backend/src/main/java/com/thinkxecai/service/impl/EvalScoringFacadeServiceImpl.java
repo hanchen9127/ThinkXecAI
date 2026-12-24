@@ -22,6 +22,8 @@ import com.thinkxecai.model.request.SettleVerdictRequest;
 import com.thinkxecai.model.vo.EvalRunAgentVO;
 import com.thinkxecai.model.vo.EvalRunVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO;
+import com.thinkxecai.model.vo.EvalScoringExportVO;
+import com.thinkxecai.model.vo.EvalScoringExportVO.ExportedCaseVO;
 import com.thinkxecai.model.vo.EvalScoringReportVO;
 import com.thinkxecai.model.vo.EvalScoringVO;
 import com.thinkxecai.model.vo.EvalWaitingItemVO;
@@ -120,6 +122,37 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
         Map<UUID, List<EvalVerdictEntity>> verdicts = verdictsByCase(scoringId);
         return scoringMapper.listScoredCases(scoringId).stream()
                 .map(row -> scoredCases.vo(row, verdicts.getOrDefault(row.getCaseId(), List.of()))).toList();
+    }
+
+    @Override
+    public EvalScoringExportVO export(UUID scoringId) {
+        requireCompleted(scoringId);
+        if (!scoringMapper.listUnjudged(scoringId).isEmpty() || !scoringMapper.listDisputed(scoringId).isEmpty()) {
+            throw new BizException(409, "The scoring still waits for a judge; it is exported once nothing waits.");
+        }
+        EvalScoringEntity scoring = find(scoringId);
+        EvalRunEntity run = runMapper.selectById(scoring.getRunId());
+        EvalRunAgentVO agent = agent(run);
+        AnswerScorer.Plan plan = plan(scoringId, run, agent, null);
+        Map<UUID, List<EvalVerdictEntity>> verdicts = verdictsByCase(scoringId);
+        List<ExportedCaseVO> cases = new ArrayList<>();
+        int leftOut = 0;
+        for (EvalScoredCaseEntity row : scoringMapper.listScoredCases(scoringId)) {
+            if (row.getJudgedBy() == null) {
+                continue; // no answer, so never judged
+            }
+            AnswerScorer.Shown shown = scorer.show(plan, row.getCaseId());
+            if (shown == null || shown.answer() == null) {
+                leftOut++; // judged, but its session was deleted since, so its answer is gone
+                continue;
+            }
+            EvalScoredCaseVO scored = scoredCases.vo(row, verdicts.getOrDefault(row.getCaseId(), List.of()));
+            cases.add(new ExportedCaseVO(scored.caseId(), scored.externalId(), scored.questionType(),
+                    row.getDifficulty(), shown.question(), shown.answer(), shown.toolResults(), scored.statements(),
+                    scored.faithfulness(), scored.relevancy()));
+        }
+        return new EvalScoringExportVO(scoringId.toString(), run.getId().toString(), agent.ragMode(), cases,
+                leftOut);
     }
 
     @Override

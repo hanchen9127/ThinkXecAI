@@ -100,6 +100,6 @@ function ended(run: AgentCase): string {
 
 function scores(value: AgentCase['sections']): string {
   return value === null
-    ? formatMetric(undefined, 2)
-    : `${formatMetric(value.recall, 2)} / ${formatMetric(value.precision, 2)}`
+    ? formatMetric(undefined)
+    : `${formatMetric(value.recall)} / ${formatMetric(value.precision)}`
 }

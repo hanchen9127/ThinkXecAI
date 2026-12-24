@@ -2,6 +2,7 @@ package com.thinkxecai.service;
 
 import com.thinkxecai.model.request.SettleVerdictRequest;
 import com.thinkxecai.model.vo.EvalScoredCaseVO;
+import com.thinkxecai.model.vo.EvalScoringExportVO;
 import com.thinkxecai.model.vo.EvalScoringReportVO;
 import com.thinkxecai.model.vo.EvalScoringVO;
 import com.thinkxecai.model.vo.EvalWaitingItemVO;
@@ -46,6 +47,12 @@ public interface EvalScoringFacadeService {
 
     /** A completed scoring's cases, by external id. 404 for an unknown id; 409 until it is completed. */
     List<EvalScoredCaseVO> listResults(UUID scoringId);
+
+    /**
+     * A completed scoring's judged answers with what their judge read, for the cross-check (ADR 101). 404 for an
+     * unknown id; 409 until it is completed with nothing waiting.
+     */
+    EvalScoringExportVO export(UUID scoringId);
 
     /**
      * What waits for a judge: each answer not yet judged, then each statement judged against word overlap, by case,

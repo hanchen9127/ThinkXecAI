@@ -22,8 +22,11 @@ third RAG mode, Agentic, lets the model search, read and look records up itself 
 Agentic chat keeps the case conditions the user gives, such as the account and environment, and a run can ask
 the user for what is missing. An evaluation run can ask the benchmark's cases of an Agentic agent and report how they
 ended, what they cost and what evidence they found, and a scoring checks the answers such a run stored and the agent's
-tool use by rule, and lists each answer for a judge outside the application, with a second judge for disputes. The
-decisions are ADR 068–100 in
+tool use by rule, and lists each answer for a judge outside the application, with a second judge for disputes. Two or
+three scorings are compared side by side, and the three modes' answers on the test split are recorded: Hybrid's pass
+more often than Naive's, and Agentic's pass more often than the others on multi-turn cases and less often on
+single-turn ones. The
+decisions are ADR 068–101 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -281,7 +284,16 @@ decisions are ADR 068–100 in
   [docs/evaluation/agentic-vs-hybrid.md](docs/evaluation/agentic-vs-hybrid.md): evidence, outcomes and cost. Its first 10
   sections hold 0.403 of a question's evidence on average, against Hybrid's 0.530; everything it retrieved in a case,
   53 sections on average, holds 0.812, which is not comparable with Hybrid's 0.530 over 10
-  sections. Whether the answers are right is not measured yet.
+  sections. Its answers are judged in the three modes' report, below.
+- The three modes' answers on the test split are recorded in
+  [docs/evaluation/three-modes.md](docs/evaluation/three-modes.md), every answer judged. Over all 240 cases, answers
+  pass 0.53 of the time for Naive, 0.60 for Hybrid and 0.59 for Agentic: Hybrid against Naive +0.08 (95% interval
+  0.03 to 0.13). Agentic passes more often than Hybrid on the 144 multi-turn cases, +0.12 (0.03 to 0.22). It passes
+  less often on the 96 single-turn ones, −0.23 (−0.34 to −0.11), where it asked the user in 28 cases and so gave no
+  answer. It uses about 40 times the tokens. DeepEval on a local model agrees with the judges on 0.77 of the required
+  statements, but with a kappa of 0.54, under ADR 101's threshold of 0.6, and poorly on the rest. Every metric
+  agrees poorly overall, for causes found on DeepEval's side, so the figures are published with their causes and the
+  metrics are unchanged (ADR 101).
 - The sessions of an Agentic run are in no chat list, can be opened from a case's result, and refuse every change
   with `409`. While the run runs, so does changing or deleting its agent or a knowledge base the agent uses.
 - Reads for the screens (ADR 080): `GET /api/benchmark/import` lists the imports, latest first;
@@ -313,11 +325,33 @@ decisions are ADR 068–100 in
   waits for a second judge, who sees neither verdict and whose verdict is final. A conversation's last reply is its
   answer, judged against the tool results of every turn; a Naive or Hybrid answer is judged against its retrieved
   sections and has no tool-use figures. A scoring's results give each statement's text, the judge's claims and the
-  case's question.
+  case's question. Its report also gives the figures by difficulty, and how often word overlap matched the final
+  verdict on the required statements (ADR 101).
+- Two or three completed scorings of one dataset are compared side by side (ADR 101):
+  `GET /api/eval/comparisons?scorings=…` gives, for each, its agent and mode, and its retrieval, answers, trajectory
+  and cost over the cases all of them scored, by question type and by difficulty.
+- A completed scoring with nothing waiting is exported for the cross-check outside the application:
+  `GET /api/eval/scorings/{id}/export` gives each judged answer with its question, the sources its judge read, its
+  final verdicts and its scores, and counts the judged answers it left out because their sessions were deleted. It
+  holds the benchmark's text and is kept out of the repository (ADR 101).
+- `eval-crosscheck/`, outside the application and run by hand: DeepEval's faithfulness, answer relevancy and a G-Eval
+  per statement, on a local model through Ollama, over a fixed sample of exported answers, with the agreement figures
+  and the thresholds of ADR 101, over all statements and for required and forbidden ones apart. It warns of an
+  export's left-out answers and records them in its summary. To run on a local GPU it caps each reply and penalizes
+  repetition, lists at most 40 facts for faithfulness, and leaves out of faithfulness, counted, an answer whose
+  sources do not fit the context; an answer whose faithfulness failed is tried again. Its tests use a fake judge and
+  call no model.
 - A completed agent run's page lists its scorings, latest first, with their progress and pass rate, and starts one.
-  A scoring's page says what still waits for a judge, then shows its figures by question type in three views
-  (Answers, Quality, Tool use) and its cases; an opened case shows its scores, each statement with its verdict,
-  reason and judge, and the answer's claims.
+  A scoring's page says what still waits for a judge, then shows its figures by question type and by difficulty in
+  three views (Answers, Quality, Tool use), with how often word overlap agreed in the Answers view, and its cases; an
+  opened case shows its scores, each statement with its verdict, reason and judge, and the answer's claims.
+- A dataset's page lists its completed scorings, each with a tick; two or three of them open on a comparison page,
+  which puts them side by side over their shared cases, grouped under answers, trajectory, retrieval and cost, then
+  shows one chosen figure as bars by question type or by difficulty. The best value of each figure is bold, ties
+  as shown included; a Naive or Hybrid trajectory reads "not measured"; scorings of one agent and mode are told
+  apart by model, then by place; and a refused comparison shows why, offering to try again only for a scoring not
+  completed yet or a server error.
+- Every evaluation screen shows its means and shares to two decimals, so a table scans at a glance.
 
 ### Chat
 
@@ -427,7 +461,7 @@ decisions are ADR 068–100 in
 
 ### Quality
 
-- 1729 backend tests and 540 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1736 backend tests and 551 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

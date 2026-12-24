@@ -276,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/eval/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["compareEvalScorings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/eval/datasets": {
         parameters: {
             query?: never;
@@ -428,6 +444,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getEvalScoring"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval/scorings/{scoringId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportEvalScoring"];
         put?: never;
         post?: never;
         delete?: never;
@@ -781,6 +813,12 @@ export interface components {
             data: components["schemas"]["EvalCaseVO"];
             message: string;
         };
+        ApiResponseEvalComparisonVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalComparisonVO"];
+            message: string;
+        };
         ApiResponseEvalDatasetVO: {
             /** Format: int32 */
             code: number;
@@ -803,6 +841,12 @@ export interface components {
             /** Format: int32 */
             code: number;
             data: components["schemas"]["EvalScoredCaseVO"];
+            message: string;
+        };
+        ApiResponseEvalScoringExportVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["EvalScoringExportVO"];
             message: string;
         };
         ApiResponseEvalScoringReportVO: {
@@ -1060,6 +1104,20 @@ export interface components {
             supported: boolean;
             text: string;
         };
+        ComparedFiguresVO: {
+            answers: components["schemas"]["FiguresVO"];
+            run: components["schemas"]["AgenticFiguresVO"];
+        };
+        ComparedScoringVO: {
+            agentName: string;
+            byDifficulty: components["schemas"]["DifficultyVO"][];
+            byQuestionType: components["schemas"]["QuestionTypeVO"][];
+            model: string;
+            overall: components["schemas"]["ComparedFiguresVO"];
+            ragMode: string;
+            runId: string;
+            scoringId: string;
+        };
         ConditionChangeVO: {
             /** @enum {string} */
             action: "SET" | "CLEAR";
@@ -1107,6 +1165,16 @@ export interface components {
         DatasetKbVO: {
             kbId: string;
             kbName: string;
+        };
+        DifficultyFiguresVO: {
+            /** Format: int32 */
+            difficulty: number;
+            figures: components["schemas"]["FiguresVO"];
+        };
+        DifficultyVO: {
+            /** Format: int32 */
+            difficulty: number;
+            figures: components["schemas"]["ComparedFiguresVO"];
         };
         DocumentMetadataVO: {
             apiVersions: string[];
@@ -1184,6 +1252,12 @@ export interface components {
             source: "BENCHMARK" | "MANUAL";
             /** @enum {string} */
             split: "DEV" | "TEST";
+        };
+        EvalComparisonVO: {
+            datasetId: string;
+            scorings: components["schemas"]["ComparedScoringVO"][];
+            /** Format: int32 */
+            sharedCases: number;
         };
         EvalDatasetVO: {
             /** Format: int32 */
@@ -1274,7 +1348,16 @@ export interface components {
             toolsUsed: components["schemas"]["ShareVO"] | null;
             waits: boolean;
         };
+        EvalScoringExportVO: {
+            cases: components["schemas"]["ExportedCaseVO"][];
+            /** Format: int32 */
+            leftOut: number;
+            ragMode: string;
+            runId: string;
+            scoringId: string;
+        };
         EvalScoringReportVO: {
+            byDifficulty: components["schemas"]["DifficultyFiguresVO"][];
             byQuestionType: components["schemas"]["QuestionTypeFiguresVO"][];
             overall: components["schemas"]["FiguresVO"];
             scoringId: string;
@@ -1312,6 +1395,20 @@ export interface components {
             reason: string | null;
             section: string;
         };
+        ExportedCaseVO: {
+            answer: string;
+            caseId: string;
+            /** Format: int32 */
+            difficulty: number;
+            externalId: string;
+            faithfulness: components["schemas"]["ShareVO"] | null;
+            question: string;
+            /** @enum {string} */
+            questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
+            relevancy: components["schemas"]["ShareVO"] | null;
+            sources: string[];
+            statements: components["schemas"]["StatementVO"][];
+        };
         FiguresVO: {
             /** Format: int32 */
             answered: number;
@@ -1327,6 +1424,8 @@ export interface components {
             noAnswer: number;
             /** Format: double */
             onlySupportCases: number | null;
+            /** Format: double */
+            overlapAgreement: number | null;
             /** Format: double */
             passRate: number | null;
             /** Format: double */
@@ -1408,6 +1507,11 @@ export interface components {
             } | null;
             /** Format: int32 */
             notMeasured: number;
+            /** @enum {string} */
+            questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
+        };
+        QuestionTypeVO: {
+            figures: components["schemas"]["ComparedFiguresVO"];
             /** @enum {string} */
             questionType: "SIMPLE_RETRIEVAL" | "MULTI_DOCUMENT" | "MULTI_HOP" | "TEMPORAL_VERSIONED" | "TOOL_USE_DIAGNOSTIC" | "MULTI_SOURCE";
         };
@@ -2174,6 +2278,28 @@ export interface operations {
             };
         };
     };
+    compareEvalScorings: {
+        parameters: {
+            query?: {
+                scorings?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalComparisonVO"];
+                };
+            };
+        };
+    };
     listEvalDatasets: {
         parameters: {
             query?: never;
@@ -2442,6 +2568,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseEvalScoringVO"];
+                };
+            };
+        };
+    };
+    exportEvalScoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scoringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEvalScoringExportVO"];
                 };
             };
         };

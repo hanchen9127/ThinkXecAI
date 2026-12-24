@@ -5,6 +5,7 @@ import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.benchmark.BenchmarkFixture;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.EvalScoringMapper;
+import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.RetrievalLogEntry;
 import com.thinkxecai.model.request.SettleVerdictRequest;
 import com.thinkxecai.model.request.StartEvalRunRequest;
@@ -13,6 +14,9 @@ import com.thinkxecai.model.vo.EvalScoredCaseVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.ClaimVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.ShareVO;
 import com.thinkxecai.model.vo.EvalScoredCaseVO.StatementVO;
+import com.thinkxecai.model.vo.EvalScoringExportVO;
+import com.thinkxecai.model.vo.EvalScoringExportVO.ExportedCaseVO;
+import com.thinkxecai.model.vo.EvalScoringReportVO.DifficultyFiguresVO;
 import com.thinkxecai.model.vo.EvalScoringReportVO.FiguresVO;
 import com.thinkxecai.model.vo.EvalScoringVO;
 import com.thinkxecai.model.vo.EvalScoringVO.Status;
@@ -211,6 +215,10 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(overall.passed()).isZero();
         assertThat(overall.waiting()).isEqualTo(3);
         assertThat(overall.judged()).isZero();
+        // Scenario: Nothing judged
+        assertThat(overall.overlapAgreement()).as("no statement is settled yet").isNull();
+        assertThat(service.getReport(scoring).byDifficulty()).as("every case is of difficulty 1")
+                .extracting(DifficultyFiguresVO::difficulty, row -> row.figures().cases()).containsExactly(tuple(1, 4));
     }
 
     // Scenarios: A case fails on one missing statement; A forbidden statement fails the case; Scores by hand;
@@ -287,7 +295,8 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(service.listWaiting(scoring)).isEmpty();
 
         FiguresVO overall = service.getReport(scoring).overall();
-        assertThat(overall).isEqualTo(new FiguresVO(4, 3, 1, 3, 1, 0, 0.3333, 0.25, 0.875, 0.75, 0.5, 0.5, 0.0, null));
+        assertThat(overall).isEqualTo(new FiguresVO(4, 3, 1, 3, 1, 0, 0.3333, 0.25, 0.875, 0.75, 0.5, 0.5, 0.0, null,
+                1.0));
         assertThatThrownBy(() -> service.settle(scoring, cases.get("Q-3"), judgement(List.of(), List.of(), List.of())))
                 .as("a case without an answer").isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.getCode()).isEqualTo(404));
@@ -389,6 +398,7 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(before.waiting()).isEqualTo(1);
         assertThat(before.passRate()).isEqualTo(1.0);
         assertThat(before.passRateAllCases()).isEqualTo(0.5);
+        assertThat(before.overlapAgreement()).as("Q-1's and Q-4's two each; Q-2's two wait").isEqualTo(1.0);
 
         List<EvalWaitingItemVO> waiting = service.listWaiting(scoring);
 
@@ -433,12 +443,68 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(after.passed()).isEqualTo(2);
         assertThat(after.waiting()).isZero();
         assertThat(after.passRate()).isEqualTo(0.6667);
+        // Scenario: A disputed statement
+        assertThat(after.overlapAgreement()).as("the second judge sided with word overlap: 5 of 5").isEqualTo(1.0);
 
         assertThatThrownBy(() -> service.settle(scoring, itemId, second(true, "third judge")))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409));
         assertThat(scoringMapper.settle(itemId, true, "again", "another")).isZero();
         assertThat(service.listResults(scoring).get(1).statements().get(0).holds()).as("the first verdict stays")
                 .isFalse();
+
+        service.settle(scoring, UUID.fromString(service.listWaiting(scoring).get(0).id()), second(true,
+                "second judge"));
+        assertThat(service.getReport(scoring).overall().overlapAgreement())
+                .as("the second judge sided with the judge on the last one: 5 of 6").isEqualTo(0.8333);
+    }
+
+    // Scenarios: An export; Something waits
+    @Test
+    void aScoringIsExportedOnceNothingWaitsWithEachJudgedAnswerAsItsJudgeReadIt() throws Exception {
+        jdbcTemplate.update("UPDATE chat_message SET content = 'Nothing to report.' WHERE session_id = ? "
+                + "AND role = 'assistant' AND content = ?", sessions.get("Q-2"), ANSWER);
+        UUID scoring = completedScoring();
+        assertThatThrownBy(() -> service.export(scoring)).as("every answer waits for its judge")
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409));
+        service.settle(scoring, cases.get("Q-1"), judgement(List.of(true, true), List.of(false), claims(2, 1, 2)));
+        service.settle(scoring, cases.get("Q-2"), judgement(List.of(true, true), List.of(false), claims(1, 1, 1)));
+        service.settle(scoring, cases.get("Q-4"), judgement(List.of(true, true), List.of(false), claims(1, 1, 1)));
+        assertThatThrownBy(() -> service.export(scoring)).as("Q-2's statements wait for the second judge")
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(409));
+        for (EvalWaitingItemVO item : service.listWaiting(scoring)) {
+            service.settle(scoring, UUID.fromString(item.id()), second(false, "second judge"));
+        }
+
+        EvalScoringExportVO export = service.export(scoring);
+
+        assertThat(export.scoringId()).isEqualTo(scoring.toString());
+        assertThat(export.runId()).isEqualTo(run.toString());
+        assertThat(export.ragMode()).isEqualTo("AGENTIC");
+        assertThat(export.cases()).as("Q-3 has no answer; Q-5 failed").extracting(ExportedCaseVO::externalId)
+                .containsExactly("Q-1", "Q-2", "Q-4");
+        ExportedCaseVO first = export.cases().get(0);
+        assertThat(first.caseId()).isEqualTo(cases.get("Q-1").toString());
+        assertThat(first.questionType()).isEqualTo(QuestionType.MULTI_SOURCE);
+        assertThat(first.difficulty()).isEqualTo(1);
+        assertThat(first.question()).isEqualTo("Question Q-1");
+        assertThat(first.answer()).isEqualTo(ANSWER);
+        assertThat(first.sources()).containsExactly(SECTION);
+        assertThat(first.faithfulness()).isEqualTo(new ShareVO(1, 2, 0.5));
+        assertThat(first.relevancy()).isEqualTo(new ShareVO(2, 2, 1.0));
+        ExportedCaseVO disputed = export.cases().get(1);
+        assertThat(disputed.answer()).isEqualTo("Nothing to report.");
+        assertThat(disputed.statements()).extracting(StatementVO::kind, StatementVO::holds, StatementVO::decidedBy)
+                .containsExactly(tuple("REQUIRED", false, "second judge"), tuple("REQUIRED", false, "second judge"),
+                        tuple("FORBIDDEN", false, "judge"));
+        assertThat(export.leftOut()).isZero();
+
+        jdbcTemplate.update("DELETE FROM chat_session WHERE id = ?", sessions.get("Q-4"));
+        EvalScoringExportVO afterDelete = service.export(scoring);
+        assertThat(afterDelete.cases()).as("Q-4's answer is gone").extracting(ExportedCaseVO::externalId)
+                .containsExactly("Q-1", "Q-2");
+        assertThat(afterDelete.leftOut()).isEqualTo(1);
+        assertThatThrownBy(() -> service.export(UUID.randomUUID()))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo(404));
     }
 
     // Scenario: Two scorings of one run

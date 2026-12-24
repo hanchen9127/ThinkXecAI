@@ -64,12 +64,14 @@ const figures = (more: Partial<Figures> = {}): Figures => ({
   steps: 0.6667,
   callsWasted: 0.25,
   onlySupportCases: null,
+  overlapAgreement: null,
   ...more,
 })
 const report = (overall: Figures = figures()): EvalScoringReport => ({
   scoringId: 's1',
   overall,
   byQuestionType: [{ questionType: 'MULTI_HOP', figures: overall }],
+  byDifficulty: [{ difficulty: 3, figures: overall }],
 })
 
 const failedCase: EvalScoredCase = {
@@ -204,7 +206,7 @@ describe("a completed agent run's scorings", () => {
     ])
     expect(within(rows[1]).getByRole('link')).toHaveAttribute('href', '/evaluation/scoring/s1')
     expect(within(rows[0]).getAllByRole('cell')[3]).toHaveTextContent('–')
-    await waitFor(() => expect(within(rows[1]).getAllByRole('cell')[3]).toHaveTextContent('0.0000'))
+    await waitFor(() => expect(within(rows[1]).getAllByRole('cell')[3]).toHaveTextContent('0.00'))
   })
 
   // Scenario: Starting a scoring
@@ -281,12 +283,25 @@ describe("a scoring's page", () => {
       within(report.getByRole('rowheader', { name: label }).closest('tr')!)
         .getAllByRole('cell')
         .map((cell) => cell.textContent)
-    expect(cells('All cases')).toEqual(['3', '2', '1', '0', '1', '0.0000', '0.0000'])
+    expect(cells('All cases')).toEqual(['3', '2', '1', '0', '1', '0.00', '0.00', '–'])
 
     await userEvent.click(report.getByRole('button', { name: 'Quality' }))
-    expect(cells('All cases')).toEqual(['0.7500', '1.0000'])
+    expect(cells('All cases')).toEqual(['0.75', '1.00'])
     await userEvent.click(report.getByRole('button', { name: 'Tool use' }))
-    expect(cells('Multi-hop')).toEqual(['0.5000', '0.6667', '0.2500', '–'])
+    expect(cells('Multi-hop')).toEqual(['0.50', '0.67', '0.25', '–'])
+  })
+
+  // Scenario: Agreement shown
+  it("shows word overlap's agreement and the figures by difficulty under a rule", async () => {
+    backend({ 'GET /eval/scorings/s1/report': report(figures({ overlapAgreement: 0.75 })) })
+    await openScoring()
+
+    const report_ = within(await screen.findByRole('region', { name: 'How the answers scored' }))
+    expect(report_.getByRole('columnheader', { name: 'Overlap agreed' })).toBeInTheDocument()
+    const row = (label: string) => report_.getByRole('rowheader', { name: label }).closest('tr')!
+    expect(within(row('All cases')).getAllByRole('cell').at(-1)).toHaveTextContent('0.75')
+    expect(row('Difficulty 3')).toHaveClass('*:border-t')
+    expect(row('Multi-hop')).not.toHaveClass('*:border-t')
   })
 
   // Scenario: A Naive run's scoring

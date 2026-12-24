@@ -508,6 +508,7 @@ POST   /eval/scorings/{scoringId}/stop
 POST   /eval/scorings/{scoringId}/resume
 GET    /eval/scorings/{scoringId}/report
 GET    /eval/scorings/{scoringId}/results
+GET    /eval/scorings/{scoringId}/export
 GET    /eval/scorings/{scoringId}/waiting
 POST   /eval/scorings/{scoringId}/waiting/{itemId}
 ```
@@ -544,13 +545,16 @@ verdicts through this API.
 - **A scoring.** `id`, `runId`, `supportCorpusSet` (whether `onlySupportCases` was measured), `status`, `reason` (why
   it failed, else null), `casesTotal` (the run's cases that did not fail), `casesDone`, `startedAt` and `finishedAt`
   (null while it runs). `GET /eval/runs/{runId}/scorings` lists a run's scorings, the latest started first.
-- **The report.** `GET …/report` gives `{ scoringId, overall, byQuestionType }`, with `{ questionType, figures }` for
-  each type with cases. `overall` and each `figures` have `cases`, `answered`, `noAnswer`, `judged` (answered cases
+- **The report.** `GET …/report` gives `{ scoringId, overall, byQuestionType, byDifficulty }`, with
+  `{ questionType, figures }` for each type with cases and `{ difficulty, figures }` for each difficulty with cases,
+  from 1 to 5. `overall` and each `figures` have `cases`, `answered`, `noAnswer`, `judged` (answered cases
   whose pass is decided), `passed`, `waiting` (answered cases whose pass waits; a case that already fails is judged,
   even while a disputed statement of it is still listed as waiting), `passRate` (passed of judged),
   `passRateAllCases` (passed of all cases), and the means of each case's share, to 4 decimals: `faithfulness`,
   `relevancy`, `toolsUsed`, `steps` and `callsWasted`. A mean is null when no case has the value. `onlySupportCases`
-  is the share of answers so flagged, null when not measured. A case passes when every required statement is
+  is the share of answers so flagged, null when not measured. `overlapAgreement` is, over the settled required
+  statements of answered cases, the share where word overlap matched the final verdict (the judge's, or the second
+  judge's when disputed), pooled over the statements; null when there is none. A case passes when every required statement is
   supported and no forbidden one is made; one unsupported or made decides it, even while another statement waits.
 - **Per-case results.** `GET …/results` gives each case, by external id: `caseId`, `externalId`, `question`,
   `questionType`, `answered`, `passes` (null without an answer, or while it waits), `waits` (whether anything of it
@@ -560,6 +564,13 @@ verdicts through this API.
   `steps` and `callsWasted`, each `{ counted, total, share }` or null (`faithfulness` and `relevancy` until judged or
   without claims, `steps` while the conclusion waits), and `onlySupportCases`. Both the report and the results are
   read from the verdicts given so far, and are refused with `409` until the scoring is `COMPLETED`.
+- **The export.** `GET …/export` gives `{ scoringId, runId, ragMode, cases, leftOut }` for the cross-check outside the
+  application (ADR 101): each judged case, by external id, as `{ caseId, externalId, questionType, difficulty,
+  question, answer, sources, statements, faithfulness, relevancy }`. `sources` are what its judge was shown: the tool
+  results, or a Naive or Hybrid run's retrieved sections. `statements` are as in the results, with final verdicts. A
+  case without an answer is left out, and so is a judged case whose chat session was deleted since: `leftOut`
+  counts those, and the cross-check warns of them and records them in its summary. It is `409` until the scoring is completed with nothing waiting. It holds the
+  benchmark's text, so keep it out of the repository.
 - **The waiting list.** `GET …/waiting` lists what waits: first each answer not yet judged, by case, then each
   disputed statement. Each item is `{ id, kind, question, answer, required, forbidden, toolResults, statement }`.
   `kind` `ANSWER` (its `id` is the case's) lists the required and forbidden statements and what the answer was given,
@@ -577,7 +588,31 @@ verdicts through this API.
 |--------|----------------------------------------------------------------------------------------------|
 | `400`  | `THINKXECAI_SUPPORT_CORPUS` names no corpus of the run's dataset; a judgement without `judge`, with a verdict missing, extra or without `reason`, without `claims` or with a claim without text, with a claim supported when the session returned nothing, or with `holds` or `reason` for an answer; a verdict on a disputed statement without `holds` or `reason`, with the answer's lists, or from the answer's own judge |
 | `404`  | An unknown run, scoring, or waiting item                                                     |
-| `409`  | The run is not a completed agent run; a run, a scoring or an import is running; a resume of a running or completed scoring; the report or results of a scoring not completed; a judgement of an answer already judged, or a verdict on a statement already settled |
+| `409`  | The run is not a completed agent run; a run, a scoring or an import is running; a resume of a running or completed scoring; the report or results of a scoring not completed; its export while it is not completed or anything waits; a judgement of an answer already judged, or a verdict on a statement already settled |
+
+## Scoring comparisons
+
+```
+GET    /eval/comparisons?scorings={scoringId},{scoringId}[,{scoringId}]
+```
+
+- **What it compares.** Two or three completed scorings of one dataset's agent runs, side by side (ADR 101), each over
+  the cases every one of them scored. A case that failed in one run, so was not scored there, is in none of the
+  figures; each scoring's own report still counts it.
+- **The comparison** is `{ datasetId, sharedCases, scorings }`, the scorings in the order named. Each is
+  `{ scoringId, runId, agentName, ragMode, model, overall, byQuestionType, byDifficulty }`, the agent as it was when
+  its run was accepted. `byQuestionType` has `{ questionType, figures }` for each type with shared cases;
+  `byDifficulty` has `{ difficulty, figures }` for each difficulty with shared cases, from 1 to 5.
+- **Figures** are `{ run, answers }`, computed as the reports compute them. `run` has the fields of an agent run
+  report's `agentic` figures: retrieval (`sections` and `records`, each `{ measured, recall, precision }`) and cost
+  (`turns`, `modelCalls`, `toolCalls`, `totalTokens` and the others). `answers` has the fields of a scoring report's
+  figures: the answers and the trajectory, which is null for a Naive or Hybrid run.
+
+| `code` | When                                                                                                    |
+|--------|---------------------------------------------------------------------------------------------------------|
+| `400`  | Fewer than 2 or more than 3 scorings; one named twice; two of one run; runs on different datasets; no shared case |
+| `404`  | An unknown scoring                                                                                      |
+| `409`  | A scoring that is not completed                                                                         |
 
 ## Outside `/api`
 

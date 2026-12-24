@@ -27,6 +27,7 @@ import { cx } from './utils/cx'
 const AgentChatView = lazy(() => import('./components/views/AgentChatView'))
 const AgentHomeView = lazy(() => import('./components/views/AgentHomeView'))
 const AgentProfileView = lazy(() => import('./components/views/AgentProfileView'))
+const EvalComparisonView = lazy(() => import('./components/views/EvalComparisonView'))
 const EvalDatasetView = lazy(() => import('./components/views/EvalDatasetView'))
 const EvalRunView = lazy(() => import('./components/views/EvalRunView'))
 const EvalScoringView = lazy(() => import('./components/views/EvalScoringView'))
@@ -72,6 +73,7 @@ export function AppRoutes() {
                 <Route path="/knowledge-base" element={<KnowledgeBaseView />} />
                 <Route path="/knowledge-base/:knowledgeBaseId" element={<KnowledgeBaseView />} />
                 <Route path="/evaluation" element={<EvaluationHomeView />} />
+                <Route path="/evaluation/compare" element={<EvalComparisonView />} />
                 <Route path="/evaluation/:datasetId" element={<EvalDatasetView />} />
                 <Route path="/evaluation/run/:runId" element={<EvalRunView />} />
                 <Route path="/evaluation/scoring/:scoringId" element={<EvalScoringView />} />

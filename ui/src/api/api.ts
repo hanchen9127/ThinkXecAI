@@ -304,6 +304,9 @@ export type EvalScoring = Schemas['EvalScoringVO']
 export type EvalScoringReport = Schemas['EvalScoringReportVO']
 export type EvalScoredCase = Schemas['EvalScoredCaseVO']
 export type EvalWaitingItem = Schemas['EvalWaitingItemVO']
+export type EvalComparison = Schemas['EvalComparisonVO']
+export type ComparedScoring = Schemas['ComparedScoringVO']
+export type ComparedFigures = Schemas['ComparedFiguresVO']
 export type ChunkRef = Schemas['ChunkRefVO']
 export type QuestionType = EvalCaseSummary['questionType']
 export type Split = EvalCaseSummary['split']
@@ -433,6 +436,13 @@ export function listEvalScoringWaiting(scoringId: string) {
   return http.get<ResponseData<'/api/eval/scorings/{scoringId}/waiting', 'get'>>(
     path`/eval/scorings/${scoringId}/waiting`,
   )
+}
+
+/** Two or three completed scorings of one dataset, side by side over the cases all of them scored. */
+export function getEvalComparison(scoringIds: readonly string[]) {
+  return http.get<ResponseData<'/api/eval/comparisons', 'get'>>('/eval/comparisons', {
+    scorings: scoringIds,
+  })
 }
 
 // ---------------------------------------------------------------------------
