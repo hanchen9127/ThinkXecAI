@@ -22,7 +22,9 @@ third RAG mode, Agentic, lets the model search, read and look records up itself 
 Agentic chat keeps the case conditions the user gives, such as the account and environment, and a run can ask
 the user for what is missing. An evaluation run can ask the benchmark's cases of an Agentic agent and report how they
 ended, what they cost and what evidence they found, and a scoring checks the answers such a run stored and the agent's
-tool use by rule, and lists each answer for a judge outside the application, with a second judge for disputes. The
+tool use by rule, and lists each answer for a judge outside the application, with a second judge for disputes. Two or
+three scorings are compared side by side, and the three modes' answers on the test split are recorded: Hybrid's pass
+more often than Naive's, and Agentic's pass most often on multi-turn cases and least often on single-turn ones. The
 decisions are ADR 068–101 in
 [docs/adr/](docs/adr/README.md).
 
@@ -282,6 +284,14 @@ decisions are ADR 068–101 in
   sections hold 0.403 of a question's evidence on average, against Hybrid's 0.530; everything it retrieved in a case,
   53 sections on average, holds 0.812, which is not comparable with Hybrid's 0.530 over 10
   sections. Whether the answers are right is not measured yet.
+- The three modes' answers on the test split are recorded in
+  [docs/evaluation/three-modes.md](docs/evaluation/three-modes.md), every answer judged. Over all 240 cases, answers
+  pass 0.53 of the time for Naive, 0.60 for Hybrid and 0.59 for Agentic: Hybrid against Naive +0.08 (95% interval
+  0.03 to 0.13). Agentic passes more often than Hybrid on the 144 multi-turn cases, +0.12 (0.03 to 0.22). It passes
+  less often on the 96 single-turn ones, −0.23 (−0.34 to −0.11), where it asked the user in 28 cases and so gave no
+  answer. It uses about 40 times the tokens. DeepEval on a local model agrees with the judges on 0.77 of the required
+  statements (kappa 0.54) and poorly on the rest, for causes found on its side; these figures are published with
+  their causes, and the metrics are unchanged (ADR 101).
 - The sessions of an Agentic run are in no chat list, can be opened from a case's result, and refuse every change
   with `409`. While the run runs, so does changing or deleting its agent or a knowledge base the agent uses.
 - Reads for the screens (ADR 080): `GET /api/benchmark/import` lists the imports, latest first;
@@ -324,8 +334,11 @@ decisions are ADR 068–101 in
   holds the benchmark's text and is kept out of the repository (ADR 101).
 - `eval-crosscheck/`, outside the application and run by hand: DeepEval's faithfulness, answer relevancy and a G-Eval
   per statement, on a local model through Ollama, over a fixed sample of exported answers, with the agreement figures
-  and the thresholds of ADR 101. It warns of an export's left-out answers and records them in its summary. Its tests
-  use a fake judge and call no model.
+  and the thresholds of ADR 101, over all statements and for required and forbidden ones apart. It warns of an
+  export's left-out answers and records them in its summary. To run on a local GPU it caps each reply and penalizes
+  repetition, lists at most 40 facts for faithfulness, and leaves out of faithfulness, counted, an answer whose
+  sources do not fit the context; an answer whose faithfulness failed is tried again. Its tests use a fake judge and
+  call no model.
 - A completed agent run's page lists its scorings, latest first, with their progress and pass rate, and starts one.
   A scoring's page says what still waits for a judge, then shows its figures by question type and by difficulty in
   three views (Answers, Quality, Tool use), with how often word overlap agreed in the Answers view, and its cases; an

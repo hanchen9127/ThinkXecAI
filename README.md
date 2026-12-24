@@ -51,7 +51,8 @@ progress ([status](#project-status)).
   agent run's stored answers, and an Agentic agent's tool use, by rule, and lists each answer for a judge outside the
   application, with a second judge for what the first decided against word overlap (ADR 099); a run's page starts its
   scorings, and a scoring's page shows its report and each case's verdicts and claims. Two or three scorings of a
-  dataset are compared side by side on their shared cases (ADR 101).
+  dataset are compared side by side on their shared cases, and a script outside the application cross-checks the
+  judges with DeepEval on a local model (`eval-crosscheck/`, ADR 101).
 - **Observability.** Every retrieval is stored with the sections the model saw and how each was ranked,
   and every model reply stores the prompt, completion, and total tokens its provider reported. The chat shows
   how each section reached its place (its rank in each search, its fused and re-rank scores) and its
@@ -177,7 +178,10 @@ version 2.
   its first 10 sections hold, on average, 0.403 of a question's evidence, against Hybrid's 0.530; everything it
   retrieved, 53 sections on average, holds 0.812, which is not comparable with Hybrid's 0.530 over 10
   sections. Its answers are not measured yet ([results](docs/evaluation/agentic-vs-hybrid.md); ADR 092–098)
-- [ ] Phase 19 — Answer, trajectory, and multi-turn evaluation
+- [x] Phase 19 — Answer, trajectory, and multi-turn evaluation, with a comparison of scorings and a cross-check by
+  DeepEval. On the test split answers pass 0.53 of the time for Naive, 0.60 for Hybrid and 0.59 for Agentic, which
+  passes most often on multi-turn cases (0.54) and least often on single-turn ones (0.66), where it sometimes asks
+  the user instead of answering ([results](docs/evaluation/three-modes.md); ADR 099–101)
 - [ ] Phase 20 — Feedback from real chats, a comparison of the three modes, release 2.0.0
 
 <details>

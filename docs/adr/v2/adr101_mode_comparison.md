@@ -1,6 +1,6 @@
 # ADR 101: The three modes are compared on shared cases, and DeepEval on a local model cross-checks the judges
 
-- **Status:** Accepted, 2026-12-23
+- **Status:** Accepted, 2026-12-23; decision 4 amended, 2026-12-24
 
 ## Context
 
@@ -33,7 +33,8 @@ on a fixed sample.
    answers: 40 cases answered by all three modes, spread across question types, chosen by a fixed rule.
 4. **Agreement:** for each score, Spearman correlation and the mean absolute difference; poor if Spearman is below
    0.5 or the difference above 0.15. For the statements, Cohen's kappa; poor if below 0.6. A metric that agrees poorly
-   is fixed or removed before 2.0.0. Word overlap's agreement with the final verdicts is in every scoring's report.
+   is fixed or removed before 2.0.0. *Amended below: a poor figure is published with its cause.* Word overlap's
+   agreement with the final verdicts is in every scoring's report.
 5. **No hand labels.** The judges are checked by word overlap, the second judge and DeepEval.
 6. **The export** of a completed scoring holds the benchmark's text, so it is kept in a private folder and never
    committed; only the agreement figures are published.
@@ -52,3 +53,33 @@ on a fixed sample.
   so a poor figure is read case by case before a metric is fixed or removed.
 - DeepEval's claims are its own, not the judge's, so faithfulness is compared as scores, not claim by claim.
 - 40 cases per mode give agreement figures overall and per mode, not per question type.
+
+## Amendment, 2026-12-24
+
+Measured, every figure of the cross-check is poor, and each time the cause shows on DeepEval's side. On a local 14B
+model, DeepEval gives most answers full marks, so its scores do not rank them, and it reads most forbidden statements
+as made. A metric is therefore not fixed or removed because of a poor figure. The figures are published with their
+causes, and the cross-check is read as a limited check. Changing a metric until a weaker model agrees with it would
+make the check worthless.
+
+To run at all on a local GPU, the cross-check also:
+
+- serves the model with one request at a time, so each has the whole 32k context;
+- caps each reply at 4,096 tokens, with a repeat penalty of 1.1, because at temperature 0 the model looped on lists;
+- lists at most 40 facts from the sources for faithfulness, for the same reason;
+- leaves out of faithfulness an answer with more than 40,000 characters of sources, which do not fit the context.
+  That left out 15 of the 40 Agentic answers, over a third of Agentic's sample, so its faithfulness figure
+  rests on 25 answers.
+
+## Measured
+
+On the 240 test cases ([the report](../../evaluation/three-modes.md)):
+
+- **Pass rate over all cases:** Naive 0.53, Hybrid 0.60, Agentic 0.59. Hybrid against Naive +0.08 (95% interval
+  +0.03 to +0.13). Agentic against Hybrid −0.02 (−0.09 to +0.06): +0.12 (+0.03 to +0.22) on the 144 multi-turn
+  cases, −0.23 (−0.34 to −0.11) on the 96 single-turn ones, where it asked the user in 28 and so gave no answer.
+- **Cost:** 3,650, 3,697 and 147,375 tokens a case.
+- **The cross-check,** 120 answers, 40 per mode: faithfulness Spearman 0.20 and mean difference 0.09 over 105 answers;
+  relevancy −0.03 and 0.16 over 117; required statements 0.77 agreement and kappa 0.54 over 216; forbidden statements
+  0.38 and −0.02 over 120. All four are poor by decision 4.
+- **Word overlap** agreed with the final verdict on 0.77, 0.77 and 0.82 of the required statements.
