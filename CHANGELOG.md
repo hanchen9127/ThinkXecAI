@@ -383,6 +383,9 @@ decisions are ADR 068–101 in
 - **A breaking API change:** `POST /api/chat-messages` requires a `requestId`, a UUID the client makes for each
   message (ADR 102). Sent again with the same content, the same id returns the message saved the first time and
   starts no second run; with other content it is refused with `409`. A request without it gets `400`.
+- A chat run the backend left unfinished is told at the next start (ADR 102): each run queued before the start
+  and not ended becomes interrupted, and its chat ends with "The agent could not finish this request: the backend
+  stopped during this run.", oldest first. Nothing runs again by itself; Try again sends the question anew.
 - Each run reads the time once, when it starts (ADR 073). The model is told it on one line ("The
   current time is 2026-12-03 14:05 (Australia/Sydney).") and the date tool answers that date, so the
   two agree even if the run lasts past midnight. The zone is `THINKXECAI_RUN_CLOCK_ZONE`, the backend

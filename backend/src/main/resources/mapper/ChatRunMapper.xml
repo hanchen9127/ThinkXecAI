@@ -37,4 +37,21 @@
         WHERE message_id = #{messageId} AND status IN ('QUEUED', 'RUNNING')
     </update>
 
+    <!-- LOCALTIMESTAMP, like the now() a run's queued_at defaults to in its TIMESTAMP column. -->
+    <select id="now" resultType="java.time.LocalDateTime">
+        SELECT LOCALTIMESTAMP
+    </select>
+
+    <select id="listUnfinishedQueuedBefore" resultType="com.thinkxecai.model.entity.ChatRunEntity">
+        SELECT <include refid="columns"/>
+        FROM chat_run
+        WHERE status IN ('QUEUED', 'RUNNING') AND queued_at &lt; #{start}
+        ORDER BY queued_at, id
+    </select>
+
+    <update id="interrupt">
+        UPDATE chat_run SET status = 'INTERRUPTED', ended_at = now()
+        WHERE message_id = #{messageId} AND status IN ('QUEUED', 'RUNNING')
+    </update>
+
 </mapper>
