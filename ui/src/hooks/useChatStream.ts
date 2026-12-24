@@ -13,6 +13,8 @@ export interface StreamHandlers {
   onInit: () => void
   /** A message the agent runtime stored and pushed (`AI_GENERATED_CONTENT`). */
   onMessage: (message: ChatMessage) => void
+  /** The text so far of a reply being written (`AI_TEXT`, ADR 103): never saved, replaced by the next message. */
+  onText: (text: string) => void
   /** The chat no longer exists: the browser's reconnect got a real 404 (ADR 047, 049). */
   onGone: () => void
 }
@@ -43,7 +45,10 @@ export function useChatStream(sessionId: string, handlers: StreamHandlers, enabl
       latest.current.onInit()
     })
     source.addEventListener('message', (event) => {
-      const message = generatedMessage((event as MessageEvent<string>).data)
+      const data = parse((event as MessageEvent<string>).data)
+      const text = textSoFar(data)
+      if (text !== null) latest.current.onText(text)
+      const message = generatedMessage(data)
       if (message) latest.current.onMessage(message)
     })
     source.addEventListener('replaced', () => {
@@ -88,13 +93,21 @@ export function useChatStream(sessionId: string, handlers: StreamHandlers, enabl
   }
 }
 
-function generatedMessage(data: string): ChatMessage | null {
-  let event: SseMessageEvent
+function parse(data: string): SseMessageEvent | null {
   try {
-    event = JSON.parse(data) as SseMessageEvent
+    return JSON.parse(data) as SseMessageEvent
   } catch {
     return null
   }
+}
+
+function textSoFar(event: SseMessageEvent | null): string | null {
+  if (event?.type !== 'AI_TEXT') return null
+  const text = event.payload?.statusText
+  return typeof text === 'string' ? text : null
+}
+
+function generatedMessage(event: SseMessageEvent | null): ChatMessage | null {
   if (event?.type !== 'AI_GENERATED_CONTENT') return null
   const message = event.payload?.message
   return message && typeof message.id === 'string' ? message : null

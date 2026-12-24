@@ -400,6 +400,8 @@ decisions are ADR 068–101 in
 - A chat run streams each reply and saves the joined pieces as one message (ADR 103); while it is written,
   `AI_TEXT` live events carry its text so far, at most every 100 ms. A stream that fails after some text saves
   none of it and ends the run with the usual notice. Evaluation runs keep whole calls.
+- The chat shows a reply as it is written, as Markdown in place of the waiting row; the saved message replaces it,
+  and a reconnect or a stopped run leaves none of it behind (ADR 103).
 - The chat sends each message with a request id (ADR 102). A failed send made again with the same text keeps its
   id, so a message saved before its answer was lost is shown and answered once; edited text and the next message
   get new ones.

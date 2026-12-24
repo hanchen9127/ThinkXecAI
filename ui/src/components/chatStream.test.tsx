@@ -518,6 +518,121 @@ describe('the working indicator', () => {
     await waitFor(() => expect(screen.queryByText(/is working/)).toBeNull())
   })
 
+  const text = (soFar: string) => ({
+    type: 'AI_TEXT',
+    payload: { message: null, statusText: soFar, done: false },
+    metadata: { chatMessageId: null },
+  })
+
+  // Scenario: An answer appears as it is written (ADR 103)
+  it('shows a reply as it is written in place of the waiting row, until the saved answer replaces it', async () => {
+    backend({ 'GET /chat-messages/session/s1': () => [recent('m1', 'user', 5_000)] })
+    renderApp('/chat/s1')
+    const run = await screen.findByRole('article', { name: 'Store analyst' })
+    await within(run).findByText('Store analyst is working')
+    const source = FakeEventSource.latest()
+
+    // Another event's status text is not the reply.
+    source.emit('message', { ...text('Thinking it over'), type: 'AI_THINKING' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(within(run).queryByText('Thinking it over')).toBeNull()
+    expect(within(run).getByText('Store analyst is working')).toBeInTheDocument()
+
+    source.emit('message', text('The refund'))
+    expect(await within(run).findByText('The refund')).toBeInTheDocument()
+    expect(
+      within(run).getByRole('status', { name: 'Store analyst is writing' }),
+    ).toBeInTheDocument()
+    expect(within(run).queryByText(/is working/)).toBeNull()
+
+    source.emit('message', text('The refund was **sent** on Monday.'))
+    expect(await within(run).findByText('sent')).toHaveProperty('tagName', 'STRONG')
+    expect(within(run).queryByText('The refund')).toBeNull()
+
+    source.emit(
+      'message',
+      generated({ ...recent('m2', 'assistant', 0), content: 'Sent on Monday.' }),
+    )
+    expect(await screen.findByText('Sent on Monday.')).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: /is writing/ })).toBeNull()
+    expect(screen.queryByText(/The refund was/)).toBeNull()
+  })
+
+  // Scenario: A stream cut mid-answer (ADR 103)
+  it('drops the text so far on init and shows it again at the next text event', async () => {
+    backend({
+      'GET /chat-messages/session/s1': () => [
+        recent('m1', 'user', 90_000),
+        recent('m2', 'assistant', 60_000, calls),
+      ],
+    })
+    renderApp('/chat/s1')
+    const run = await screen.findByRole('article', { name: 'Store analyst' })
+    await within(run).findByRole('status')
+    const source = FakeEventSource.latest()
+
+    source.emit('message', text('It is'))
+    expect(await within(run).findByText('It is')).toBeInTheDocument()
+    source.emit('init', 'connected')
+    await waitFor(() => expect(within(run).queryByText('It is')).toBeNull())
+    expect(within(run).getByText(/Store analyst is working/)).toBeInTheDocument()
+
+    source.emit('message', text('It is Monday.'))
+    expect(await within(run).findByText('It is Monday.')).toBeInTheDocument()
+  })
+
+  it('shows the text so far of one chat in that chat only', async () => {
+    backend({
+      'GET /chat-messages/session/s1': () => [recent('m1', 'user', 5_000)],
+      'GET /chat-messages/session/s2': () => [{ ...recent('m5', 'user', 5_000), sessionId: 's2' }],
+    })
+    renderApp('/chat/s1')
+    await screen.findByText('Store analyst is working')
+    FakeEventSource.latest().emit('message', text('The refund'))
+    expect(await screen.findByText('The refund')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('link', { name: /Earbud returns/ }))
+
+    expect(await screen.findByText('user m5')).toBeInTheDocument()
+    expect(await screen.findByText('Store analyst is working')).toBeInTheDocument()
+    expect(screen.queryByText('The refund')).toBeNull()
+  })
+
+  it('drops the text so far when a step is saved and the run goes on', async () => {
+    backend({ 'GET /chat-messages/session/s1': () => [recent('m1', 'user', 5_000)] })
+    renderApp('/chat/s1')
+    const run = await screen.findByRole('article', { name: 'Store analyst' })
+    await within(run).findByText('Store analyst is working')
+    const source = FakeEventSource.latest()
+
+    source.emit('message', text('Let me check the date.'))
+    expect(await screen.findByText('Let me check the date.')).toBeInTheDocument()
+    source.emit(
+      'message',
+      generated({ ...recent('m2', 'assistant', 0, calls), content: 'Checking.' }),
+    )
+
+    // The saved step replaces it, and the waiting row comes back after it.
+    expect(await screen.findByText('Checking.')).toBeInTheDocument()
+    expect(screen.queryByText('Let me check the date.')).toBeNull()
+    expect(screen.getByText(/Store analyst is working/)).toBeInTheDocument()
+  })
+
+  it('leaves no text so far behind the notice of a run that stopped', async () => {
+    backend({ 'GET /chat-messages/session/s1': () => [recent('m1', 'user', 5_000)] })
+    renderApp('/chat/s1')
+    const run = await screen.findByRole('article', { name: 'Store analyst' })
+    await within(run).findByText('Store analyst is working')
+    const source = FakeEventSource.latest()
+
+    source.emit('message', text('It is'))
+    expect(await screen.findByText('It is')).toBeInTheDocument()
+    source.emit('message', generated(notice('m2', 0)))
+
+    expect(await screen.findByText('Stopped.')).toBeInTheDocument()
+    expect(screen.queryByText('It is')).toBeNull()
+  })
+
   it('shows it, with the steps so far, when the opened chat ends with a tool step', async () => {
     backend({
       'GET /chat-messages/session/s1': () => [
