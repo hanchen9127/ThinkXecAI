@@ -81,12 +81,25 @@ public class SseServiceImpl implements SseService {
             return;
         }
         try {
-            emitter.send(SseEmitter.event().name("message").data(message, MediaType.APPLICATION_JSON));
+            emitter.send(event(message));
         } catch (IOException | IllegalStateException e) {
             log.warn("SSE send failed for session {}: {}", chatSessionId, failure(e));
             emitters.remove(chatSessionId, emitter);
             emitter.completeWithError(e);
         }
+    }
+
+    /**
+     * A saved message's event has its number as the event id (ADR 103); the browser keeps the last one, though the
+     * chat reads what it missed by its own highest number. An event without a saved message has no id.
+     */
+    private static SseEmitter.SseEventBuilder event(SseMessage message) {
+        SseEmitter.SseEventBuilder event = SseEmitter.event();
+        Long seq = message.payload().message() == null ? null : message.payload().message().getSeq();
+        if (seq != null) {
+            event.id(String.valueOf(seq));
+        }
+        return event.name("message").data(message, MediaType.APPLICATION_JSON);
     }
 
     /**

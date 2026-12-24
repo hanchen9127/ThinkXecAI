@@ -37,7 +37,7 @@ const message = (
   metadata: object | null = null,
 ) => {
   const at = `2026-12-03T09:12:${String(second).padStart(2, '0')}`
-  return { id, sessionId: 's1', role, content, metadata, createdAt: at, updatedAt: at }
+  return { id, sessionId: 's1', seq: second, role, content, metadata, createdAt: at, updatedAt: at }
 }
 // One question answered after a Think that called a tool: two rows, 4.0 s.
 const history = [

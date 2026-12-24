@@ -76,6 +76,18 @@ class SseServiceImplTest {
         assertThat(emitter.completed).isFalse();
     }
 
+    // Scenario: A published message carries its number (ADR 103)
+    @Test
+    void aSavedMessagesEventHasItsNumberAsTheEventId() {
+        FakeEmitter emitter = connect();
+        SseMessage numbered = SseMessage.generated(ChatMessageVO.builder().id("m7").sessionId(SESSION.toString())
+                .seq(7L).role(ChatMessageRole.ASSISTANT).content("text").build());
+
+        service.send(SESSION, numbered);
+
+        assertThat(emitter.sent).containsExactly(INIT, "id:7\n" + event(numbered));
+    }
+
     @Test
     void sendingWithoutAClientDoesNothing() {
         service.send(SESSION, message("1"));

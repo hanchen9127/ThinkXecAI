@@ -175,7 +175,7 @@ function Chat({ sessionId }: { sessionId: string }) {
   const chatSessions = useChatSessions()
   const agents = useAgents()
   const navigate = useNavigate()
-  const { messages, loading, error, reload, send, receive } = useChatMessages(sessionId)
+  const { messages, loading, error, reload, catchUp, send, receive } = useChatMessages(sessionId)
   // What failed (sending or stopping) and why, shown above the composer.
   const [problem, setProblem] = useState<{ title: string; error: unknown }>()
   const history = useMemo(() => groupHistory(messages), [messages])
@@ -216,7 +216,8 @@ function Chat({ sessionId }: { sessionId: string }) {
     sessionId,
     {
       onInit: () => {
-        reload()
+        // Only what was saved after the highest number shown: what a reconnect may have missed (ADR 103).
+        catchUp()
         retrievals.reload()
         conditions.reload()
       },

@@ -390,6 +390,9 @@ decisions are ADR 068–101 in
 - A chat run the backend left unfinished is told at the next start (ADR 102): each run queued before the start
   and not ended becomes interrupted, and its chat ends with "The agent could not finish this request: the backend
   stopped during this run.", oldest first. Nothing runs again by itself; Try again sends the question anew.
+- Each saved message's live event carries its number as the event id, and a chat whose stream reconnects loads
+  only the messages saved after the last number it heard, instead of the whole history (ADR 103). A sent
+  message's own number does not count, so a reply saved while the stream was down still appears.
 - The chat sends each message with a request id (ADR 102). A failed send made again with the same text keeps its
   id, so a message saved before its answer was lost is shown and answered once; edited text and the next message
   get new ones.

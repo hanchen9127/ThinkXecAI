@@ -30,7 +30,16 @@ const chat = (id: string, title: string) => ({
 
 const message = (id: string, role: string, content: string, second: number) => {
   const at = `2026-11-02T03:00:${String(second).padStart(2, '0')}`
-  return { id, sessionId: 's1', role, content, metadata: null, createdAt: at, updatedAt: at }
+  return {
+    id,
+    sessionId: 's1',
+    seq: second,
+    role,
+    content,
+    metadata: null,
+    createdAt: at,
+    updatedAt: at,
+  }
 }
 const question = message('m1', 'user', 'Which phones are out of stock?', 1)
 const answer = message('m2', 'assistant', 'One phone is out of stock.', 2)
@@ -48,6 +57,13 @@ function backend(extra: Record<string, (call: ApiCall) => unknown> = {}) {
     'GET /chat-sessions': () => [chat('s1', 'Out-of-stock products'), chat('s2', 'Earbud returns')],
     'GET /chat-sessions/s1': () => chat('s1', 'Out-of-stock products'),
     'GET /chat-messages/session/s1': () => stored,
+    // What a reconnect asks for: only the messages numbered above the chat's highest (ADR 103).
+    ...Object.fromEntries(
+      [1, 2, 9].map((after) => [
+        `GET /chat-messages/session/s1?after=${after}`,
+        () => stored.filter((m) => (m as { seq: number }).seq > after),
+      ]),
+    ),
     'GET /chat-messages/session/s2': [],
     'POST /chat-messages': ({ body }) => ({
       ...message('m9', 'user', '', 9),
@@ -71,21 +87,82 @@ async function openChat() {
 }
 
 const messageLoads = (api: { calls: ApiCall[] }) =>
+  api.calls.filter((c) => c.path.startsWith('/chat-messages/session/s1')).length
+const fullLoads = (api: { calls: ApiCall[] }) =>
   api.calls.filter((c) => c.path === '/chat-messages/session/s1').length
 
 describe('live replies', () => {
-  it('opens the stream for the chat and loads the history again on init', async () => {
+  // Scenario: Reconnecting backfills (ADR 103)
+  it('opens the stream for the chat and loads what was saved after its highest number on init', async () => {
     const { api, store } = backend()
     const source = await openChat()
     expect(source.url).toBe(getSseUrl('s1'))
     expect(source.url).toBe('http://localhost:8080/sse/connect/s1')
 
-    // Produced while the stream was not open yet: the reload on init brings it.
+    // Produced while the stream was not open yet: the catch-up on init brings it.
     store([question, answer])
     source.emit('init', 'connected')
 
     expect(await screen.findByText('One phone is out of stock.')).toBeInTheDocument()
-    expect(messageLoads(api)).toBe(2)
+    expect(api.calls.map((c) => c.path)).toContain('/chat-messages/session/s1?after=1')
+    expect(fullLoads(api)).toBe(1)
+  })
+
+  it('catches up from the last number it heard, not its own sent message, in the order saved', async () => {
+    const { api, store } = backend()
+    const source = await openChat()
+    const user = userEvent.setup()
+    // While the stream was down, the reply was saved (2); then the user sent a message (9).
+    store([question, answer])
+    await user.type(screen.getByRole('textbox'), 'And the earbuds?')
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText('And the earbuds?')).toBeInTheDocument()
+    store([question, answer, message('m9', 'user', 'And the earbuds?', 9)])
+
+    source.emit('init', 'connected')
+
+    expect(await screen.findByText('One phone is out of stock.')).toBeInTheDocument()
+    expect(api.calls.map((c) => c.path)).toContain('/chat-messages/session/s1?after=1')
+    const shown = [
+      'Which phones are out of stock?',
+      'One phone is out of stock.',
+      'And the earbuds?',
+    ]
+    const nodes = shown.map((text) => screen.getByText(text))
+    for (let i = 1; i < nodes.length; i++) {
+      expect(
+        nodes[i - 1].compareDocumentPosition(nodes[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    }
+  })
+
+  it('loads every message on init when it has none yet', async () => {
+    const { api, store } = backend()
+    store([])
+    renderApp('/chat/s1')
+    await waitFor(() => expect(FakeEventSource.open()).toHaveLength(1))
+    store([question])
+
+    FakeEventSource.latest().emit('init', 'connected')
+
+    expect(await screen.findByText('Which phones are out of stock?')).toBeInTheDocument()
+    expect(api.calls.filter((c) => c.path.includes('after'))).toHaveLength(0)
+    expect(fullLoads(api)).toBe(2)
+  })
+
+  it('loads every message again when the catch-up fails', async () => {
+    const { api, store } = backend({
+      'GET /chat-messages/session/s1?after=1': () => {
+        throw { code: 500, message: 'Internal server error' }
+      },
+    })
+    const source = await openChat()
+    store([question, answer])
+
+    source.emit('init', 'connected')
+
+    expect(await screen.findByText('One phone is out of stock.')).toBeInTheDocument()
+    expect(fullLoads(api)).toBe(2)
   })
 
   it('adds a pushed message once, even when a reload brings it too', async () => {

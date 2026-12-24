@@ -30,7 +30,7 @@ const message = (
   metadata: object | null = null,
 ) => {
   const at = `2026-12-19T09:12:${String(second).padStart(2, '0')}`
-  return { id, sessionId: 's1', role, content, metadata, createdAt: at, updatedAt: at }
+  return { id, sessionId: 's1', seq: second, role, content, metadata, createdAt: at, updatedAt: at }
 }
 const QUESTION = 'Sorry, it is production, not sandbox.'
 const answered = [message('m1', 'user', QUESTION, 1), message('m2', 'assistant', 'Checked.', 3)]
