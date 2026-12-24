@@ -96,3 +96,38 @@ def test_the_summary_holds_figures_and_no_text():
     assert list(summary["byMode"]) == ["AGENTIC", "NAIVE"]
     assert summary["byMode"]["AGENTIC"]["failed"] == 1
     assert "MADE-UP" not in json.dumps(summary)
+
+
+def test_answers_left_out_of_faithfulness_are_counted_by_reason():
+    results = [
+        {"mode": "AGENTIC", "failed": False, "faithfulness": None, "faithfulnessOut": "too long",
+         "relevancy": [1.0, 0.9], "statements": [[True, True]]},
+        {"mode": "AGENTIC", "failed": False, "faithfulness": None, "faithfulnessOut": "ValidationError",
+         "relevancy": [1.0, 0.9], "statements": []},
+        {"mode": "AGENTIC", "failed": False, "faithfulness": None, "faithfulnessOut": "too long",
+         "relevancy": None, "statements": []},
+        {"mode": "NAIVE", "failed": False, "faithfulness": [0.5, 0.4], "relevancy": None, "statements": []},
+    ]
+
+    summary = agreement.summary(results)
+
+    assert summary["overall"]["faithfulnessOut"] == {"ValidationError": 1, "too long": 2}
+    assert summary["byMode"]["NAIVE"]["faithfulnessOut"] == {}
+    assert summary["overall"]["faithfulness"]["n"] == 1
+    assert summary["overall"]["relevancy"]["n"] == 2
+
+
+def test_statements_are_also_summarized_by_kind():
+    results = [
+        {"mode": "NAIVE", "failed": False, "faithfulness": None, "relevancy": None,
+         "statements": [[True, True], [False, False], [False, True]], "kinds": ["REQUIRED", "REQUIRED", "FORBIDDEN"]},
+        {"mode": "NAIVE", "failed": False, "faithfulness": None, "relevancy": None,
+         "statements": [[True, False]], "kinds": ["REQUIRED"]},
+    ]
+
+    by_kind = agreement.summary(results)["overall"]["statementsByKind"]
+
+    assert by_kind["REQUIRED"]["n"] == 3
+    assert by_kind["REQUIRED"]["percent"] == pytest.approx(2 / 3, abs=1e-4)
+    assert by_kind["FORBIDDEN"]["n"] == 1
+    assert by_kind["FORBIDDEN"]["percent"] == 0.0

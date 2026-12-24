@@ -155,3 +155,52 @@ def test_answers_an_export_left_out_are_warned_of_and_counted(tmp_path, capsys):
 
     assert "scoring s-NAIVE left out 2" in capsys.readouterr().err
     assert crosscheck.summarize(tmp_path)["leftOut"] == {"s-NAIVE": 2, "s-AGENTIC": 0}
+
+
+def test_sources_fit_up_to_the_limit():
+    assert crosscheck.fits(None)
+    assert crosscheck.fits(["x" * (crosscheck.SOURCE_CHARS - 1), "y"])
+    assert not crosscheck.fits(["x" * crosscheck.SOURCE_CHARS, "y"])
+
+
+def test_an_answer_left_out_of_faithfulness_keeps_its_other_checks_and_the_reason():
+    item = dict(case("a"), mode="AGENTIC", scoringId="s-AGENTIC")
+
+    row = crosscheck.result(item, {"faithfulness": None, "faithfulnessOut": "too long", "relevancy": 0.8,
+                                   "statements": [True, False]})
+
+    assert not row["failed"]
+    assert row["faithfulness"] is None
+    assert row["faithfulnessOut"] == "too long"
+    assert row["relevancy"] == [1.0, 0.8]
+    assert row["statements"] == [[True, True], [False, False]]
+    assert "faithfulnessOut" not in crosscheck.result(item, agreeing(item))
+
+
+def test_an_answer_whose_faithfulness_failed_is_tried_again_but_not_one_too_long(tmp_path):
+    exports = [export("AGENTIC", case("a"), case("b"))]
+    first = {"a": "ValidationError", "b": "too long"}
+    crosscheck.run(exports, 2, tmp_path, lambda item: dict(agreeing(item), faithfulness=None,
+                                                         faithfulnessOut=first[item["caseId"]]))
+    again = []
+
+    assert crosscheck.run(exports, 2, tmp_path, lambda item: again.append(item["caseId"]) or agreeing(item)) == 1
+    assert again == ["a"]
+    assert crosscheck.summarize(tmp_path)["overall"]["faithfulnessOut"] == {"too long": 1}
+
+
+def test_a_statement_that_holds_scores_the_top_of_g_evals_scale():
+    steps = crosscheck.statement_steps("MADE-UP STATEMENT")
+
+    assert "MADE-UP STATEMENT" in steps[0]
+    assert "Score 10 if it does and 0 if it does not" in steps[-1]
+
+
+def test_each_kept_statement_records_its_kind():
+    item = dict(case("a", holds=(True, None, False)), mode="NAIVE", scoringId="s-NAIVE")
+    item["statements"][2]["kind"] = "FORBIDDEN"
+
+    row = crosscheck.result(item, {"faithfulness": 0.4, "relevancy": 1.0, "statements": [True, True, True]})
+
+    assert row["statements"] == [[True, True], [False, True]]
+    assert row["kinds"] == ["REQUIRED", "FORBIDDEN"]

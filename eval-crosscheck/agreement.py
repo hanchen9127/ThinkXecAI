@@ -121,7 +121,8 @@ def summary(results: list[dict]) -> dict:
     """Figures only, overall and per mode, from per-answer results; no text of any answer is copied.
 
     A result is ``{mode, failed, faithfulness: [app, deepeval] | None, relevancy: ..., statements: [[final, deepeval],
-    ...]}``; a failed one is counted and left out of every figure.
+    ...], kinds: [REQUIRED | FORBIDDEN, ...]}``, with ``faithfulnessOut`` when faithfulness was left out; a failed one is counted and left out of every
+    figure, and an answer left out of faithfulness is counted by reason.
     """
     def figures(of: list[dict]) -> dict:
         kept = [r for r in of if not r["failed"]]
@@ -129,8 +130,14 @@ def summary(results: list[dict]) -> dict:
             "answers": len(of),
             "failed": len(of) - len(kept),
             "faithfulness": score_figures([tuple(r["faithfulness"]) for r in kept if r["faithfulness"]]),
+            "faithfulnessOut": {reason: sum(r.get("faithfulnessOut") == reason for r in kept)
+                                for reason in sorted({r["faithfulnessOut"] for r in kept if r.get("faithfulnessOut")})},
             "relevancy": score_figures([tuple(r["relevancy"]) for r in kept if r["relevancy"]]),
             "statements": statement_figures([tuple(s) for r in kept for s in r["statements"]]),
+            "statementsByKind": {kind: statement_figures([tuple(s) for r in kept
+                                                          for s, k in zip(r["statements"], r.get("kinds") or [])
+                                                          if k == kind])
+                                 for kind in ("REQUIRED", "FORBIDDEN")},
         }
 
     modes = sorted({r["mode"] for r in results})

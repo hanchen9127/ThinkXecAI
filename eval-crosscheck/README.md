@@ -6,8 +6,9 @@ application: it is not built, shipped or run in CI.
 For a sample of answers judged in every export, it scores each answer with DeepEval's faithfulness and answer
 relevancy, and each required and forbidden statement with a G-Eval, on a model served by Ollama. It then gives the
 agreement with the application: for each score, Spearman's rank correlation and the mean absolute difference; for the
-statements, percent agreement and Cohen's kappa. A metric agrees poorly when Spearman is below 0.5, the mean
-difference is above 0.15, or kappa is below 0.6.
+statements, percent agreement and Cohen's kappa, over all statements and for required and forbidden ones apart. A
+metric agrees poorly when Spearman is below 0.5, the mean difference is above 0.15, or kappa is below 0.6. A poor
+figure is recorded with its cause; it is not by itself a reason to change the application's metric (ADR 101).
 
 The model is never the one under test: a model tends to rate its own answers too kindly.
 
@@ -27,8 +28,35 @@ py -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 ```
 
+Serve the model with one request at a time, so each request has the whole context. With two or more, Ollama divides
+the context between them and cuts long prompts. Quit the Ollama app first, then:
+
+```
+set OLLAMA_NUM_PARALLEL=1
+set OLLAMA_CONTEXT_LENGTH=32768
+ollama serve
+```
+
+Add `set OLLAMA_MODELS=<folder>` first if the app keeps its models somewhere other than the default.
+
 DeepEval's telemetry is turned off by the script before it loads DeepEval. Keep `DEEPEVAL_TELEMETRY_OPT_OUT=YES` set
 when using DeepEval's own commands too.
+
+## What the script sets
+
+A local model is slower and more easily caught in a loop than a hosted one, so the script sets the following:
+
+- **Temperature 0, no thinking:** each reply is only the JSON that DeepEval asked for.
+- **At most 4,096 tokens a reply, and a repeat penalty of 1.1:** at temperature 0 the model can repeat a list until
+  the reply is cut and no JSON is left. The penalty stops that, and the cap ends any loop that remains.
+- **Faithfulness lists at most 40 facts from the sources,** for the same reason. A claim the listed facts do not cover
+  is not counted against the answer, so on long sources DeepEval's faithfulness can be generous.
+- **Faithfulness reads at most 40,000 characters of sources,** about 20,000 tokens, which leaves room in the context
+  for DeepEval's instructions and the reply. An answer with more sources is left out of faithfulness and counted as
+  "too long". Its relevancy and statements are still scored.
+- **Up to 30 minutes a metric,** not DeepEval's 180 seconds. A long answer takes longer on a local GPU.
+- **A statement that holds scores 10:** G-Eval scores out of 10, so a score of 1 would read as 0.1, under the 0.5
+  threshold.
 
 ## Run
 
@@ -50,9 +78,10 @@ Then score a sample, first one answer to check that the model fits on the GPU:
 
 `--cases 40` takes 40 cases judged in every export, the same for each mode, spread across question types by a fixed
 rule. A run can be stopped and run again: answers already in the results are skipped, and an answer the model failed
-on is tried again. Each answer is known by its scoring and case, so two exports of one mode never mix, and the summary
-reads the latest line of each answer. An answer still failed is counted as failed and left out of the figures. An
-export's `leftOut`, judged answers whose sessions were deleted, is warned of and kept in `summary.json`; results
+on, or whose faithfulness it failed on, is tried again. Each answer is known by its scoring and case, so two exports
+of one mode never mix, and the summary reads the latest line of each answer. An answer still failed is counted as
+failed and left out of the figures; one left out of faithfulness only is counted by its reason, as `faithfulnessOut`.
+An export's `leftOut`, judged answers whose sessions were deleted, is warned of and kept in `summary.json`; results
 written before answers were known by their scoring are refused, to be moved aside.
 
 ## Test

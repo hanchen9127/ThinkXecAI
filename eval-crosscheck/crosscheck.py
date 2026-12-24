@@ -8,7 +8,7 @@ benchmark's text, so they and the results stay in a private folder outside the r
     python crosscheck.py summarize PRIVATE_DIR
 
 ``run`` appends one line per answer to PRIVATE_DIR/results.jsonl and skips answers already judged there, so it can be
-stopped and run again; an answer that failed is tried again. It also writes each export's count of judged answers it
+stopped and run again; an answer that failed, or whose faithfulness failed, is tried again. It also writes each export's count of judged answers it
 left out to PRIVATE_DIR/left-out.json, and warns when one is above 0. ``summarize`` keeps the latest line of each
 answer, writes PRIVATE_DIR/summary.json with those counts and prints it: figures only.
 """
@@ -29,6 +29,15 @@ RESULTS = "results.jsonl"
 SUMMARY = "summary.json"
 LEFT_OUT = "left-out.json"
 CONTEXT = 32768
+REPLY = 4096  # tokens: a reply DeepEval asks for is short JSON; the cap ends a model caught in a loop
+# Characters of sources faithfulness may read: about 0.5 tokens each, so they leave room in CONTEXT for DeepEval's
+# instructions and a reply. An answer with more is left out of faithfulness only, and counted.
+SOURCE_CHARS = 40000
+# Facts faithfulness lists from the sources: without a limit, a local model listing long sources can repeat itself
+# until the reply cap and so give no JSON. A claim the listed facts do not cover is not counted against the answer.
+TRUTHS = 40
+# Discourages the model repeating itself: at temperature 0 it can loop on a list, as relevancy did on long answers.
+REPEAT_PENALTY = 1.1
 
 
 def load(path: Path) -> dict:
@@ -77,15 +86,37 @@ def share(value: dict | None) -> float | None:
     return None if value is None else value.get("share")
 
 
+def statement_steps(text: str) -> list[str]:
+    """G-Eval's steps for one statement. G-Eval scores out of 10 and divides by 10, so "holds" must score 10: a score
+    of 1 would come out as 0.1, under the 0.5 threshold, and read as "does not hold"."""
+    return [
+        "Read this statement: " + text,
+        "Decide whether the actual output states it, in any wording, as an answer to the input.",
+        "Score 10 if it does and 0 if it does not, or the output contradicts it.",
+    ]
+
+
+def fits(sources: list[str] | None) -> bool:
+    """Whether faithfulness can read these sources within the model's context."""
+    return sum(len(source) for source in sources or []) <= SOURCE_CHARS
+
+
+def retried(row: dict) -> bool:
+    """Whether a later run tries this answer again: it failed, or its faithfulness did (not for being too long)."""
+    return row["failed"] or row.get("faithfulnessOut") not in (None, "too long")
+
+
 def result(item: dict, verdicts: dict) -> dict:
     """What is kept of one answer: its mode, scoring and case, and paired scores; no text.
 
     ``verdicts`` is ``{faithfulness, relevancy, statements}`` from DeepEval: two scores (or None) and, for each of the
-    case's statements in order, whether it holds by DeepEval.
+    case's statements in order, whether it holds by DeepEval; with ``faithfulnessOut``, why faithfulness has no score
+    ("too long" or the kind of error), when it was left out.
     """
     app_faith, app_relevancy = share(item.get("faithfulness")), share(item.get("relevancy"))
-    statements = [[statement["holds"], held] for statement, held in zip(item["statements"], verdicts["statements"])
-                  if statement["holds"] is not None and held is not None]
+    kept = [(statement, held) for statement, held in zip(item["statements"], verdicts["statements"])
+            if statement["holds"] is not None and held is not None]
+    statements = [[statement["holds"], held] for statement, held in kept]
     return {
         "mode": item["mode"], "scoringId": item["scoringId"], "caseId": item["caseId"], "failed": False,
         "faithfulness": None if app_faith is None or verdicts["faithfulness"] is None
@@ -93,6 +124,8 @@ def result(item: dict, verdicts: dict) -> dict:
         "relevancy": None if app_relevancy is None or verdicts["relevancy"] is None
         else [app_relevancy, verdicts["relevancy"]],
         "statements": statements,
+        "kinds": [statement["kind"] for statement, _ in kept],
+        **({"faithfulnessOut": verdicts["faithfulnessOut"]} if verdicts.get("faithfulnessOut") else {}),
     }
 
 
@@ -106,7 +139,7 @@ def run(exports: list[dict], cases: int, out: Path, judge: Callable[[dict], dict
     out = private(out)
     out.mkdir(parents=True, exist_ok=True)
     path = out / RESULTS
-    done = {key(row) for row in rows(path) if not row["failed"]} if path.exists() else set()
+    done = {key(row) for row in rows(path) if not retried(row)} if path.exists() else set()
     left_out = {export["scoringId"]: export.get("leftOut", 0) for export in exports}
     (out / LEFT_OUT).write_text(json.dumps(left_out, indent=2), encoding="utf-8")
     for scoring, count in left_out.items():
@@ -146,6 +179,8 @@ def summarize(out: Path) -> dict:
 def deepeval_judge(model_name: str) -> Callable[[dict], dict]:
     """DeepEval's faithfulness, answer relevancy and a G-Eval per statement, on ``model_name`` through Ollama."""
     os.environ["DEEPEVAL_TELEMETRY_OPT_OUT"] = "YES"
+    # A local model is slow on long answers: DeepEval stops a metric after 180 seconds unless told otherwise.
+    os.environ.setdefault("DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE", "1800")
     from deepeval.metrics import AnswerRelevancyMetric, FaithfulnessMetric, GEval
     from deepeval.models import OllamaModel
     from deepeval.test_case import LLMTestCase, SingleTurnParams
@@ -163,28 +198,35 @@ def deepeval_judge(model_name: str) -> Callable[[dict], dict]:
         def load_model(self, async_mode: bool = False):
             return WithoutThinking(super().load_model(async_mode=False))
 
-    model = LocalModel(model=model_name, temperature=0, generation_kwargs={"num_ctx": CONTEXT})
+    model = LocalModel(model=model_name, temperature=0, generation_kwargs={"num_ctx": CONTEXT, "num_predict": REPLY,
+                                                                       "repeat_penalty": REPEAT_PENALTY})
 
     def judge(item: dict) -> dict:
         case = LLMTestCase(input=item["question"], actual_output=item["answer"],
                            retrieval_context=item["sources"] or [""])
-        faithfulness = FaithfulnessMetric(model=model, async_mode=False, include_reason=False)
+        faith, out = None, None
+        if not item["sources"]:
+            pass
+        elif not fits(item["sources"]):
+            out = "too long"
+        else:
+            faithfulness = FaithfulnessMetric(model=model, async_mode=False, include_reason=False,
+                                              truths_extraction_limit=TRUTHS)
+            try:
+                faithfulness.measure(case, _show_indicator=False)
+                faith = faithfulness.score
+            except Exception as error:  # noqa: BLE001 - the answer's other checks still count
+                out = type(error).__name__
         relevancy = AnswerRelevancyMetric(model=model, async_mode=False, include_reason=False)
-        faithfulness.measure(case, _show_indicator=False)
         relevancy.measure(case, _show_indicator=False)
         held = []
         for statement in item["statements"]:
             stated = GEval(name="Statement", model=model, async_mode=False, threshold=0.5,
                            evaluation_params=[SingleTurnParams.INPUT, SingleTurnParams.ACTUAL_OUTPUT],
-                           evaluation_steps=[
-                               "Read this statement: " + statement["text"],
-                               "Decide whether the actual output states it, in any wording, as an answer to the input.",
-                               "Score 1 if it does and 0 if it does not, or the output contradicts it.",
-                           ])
+                           evaluation_steps=statement_steps(statement["text"]))
             stated.measure(case, _show_indicator=False)
             held.append(stated.score >= 0.5)
-        return {"faithfulness": faithfulness.score if item["sources"] else None,
-                "relevancy": relevancy.score, "statements": held}
+        return {"faithfulness": faith, "faithfulnessOut": out, "relevancy": relevancy.score, "statements": held}
 
     return judge
 
