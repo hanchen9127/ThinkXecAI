@@ -98,7 +98,8 @@ class SseDeliveryEndToEndTest extends ServiceTestSupport {
         HttpResponse<String> response = http.send(HttpRequest.newBuilder(uri("/api/chat-messages"))
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(
-                                "{\"sessionId\":\"" + session + "\",\"content\":\"" + content + "\"}"))
+                                "{\"sessionId\":\"" + session + "\",\"requestId\":\"" + UUID.randomUUID()
+                                + "\",\"content\":\"" + content + "\"}"))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(JSON.readTree(response.body()).get("code").asInt()).isEqualTo(200);

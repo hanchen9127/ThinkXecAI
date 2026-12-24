@@ -54,7 +54,9 @@ export type ApiTypeChecks = [
   Expect<Equal<CreateAgentRequest['chatOptions'], ChatOptionsInput | undefined>>,
   Expect<Equal<ChatOptionsInput['temperature'], number | undefined>>,
   Expect<Equal<keyof UpdateChatSessionRequest, 'title'>>,
-  Expect<Equal<CreateChatMessageRequest, { sessionId: string; content: string }>>,
+  Expect<
+    Equal<CreateChatMessageRequest, { sessionId: string; requestId: string; content: string }>
+  >,
   Expect<Equal<Data<typeof listRetrievalLog>, RetrievalLogEntry[]>>,
   Expect<Equal<RetrievalLogEntry['kind'], 'RETRIEVAL' | 'DATA_TOOL' | 'KNOWLEDGE_TOOL'>>,
   Expect<Equal<RetrievalLogEntry['chunks'], RetrievedChunk[]>>,

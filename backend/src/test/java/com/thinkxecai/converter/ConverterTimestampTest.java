@@ -78,6 +78,7 @@ class ConverterTimestampTest {
 
         CreateChatMessageRequest create = new CreateChatMessageRequest();
         create.setSessionId(UUID.randomUUID());
+        create.setRequestId(UUID.randomUUID());
         create.setContent("hi");
         ChatMessageDTO created = converter.fromCreateRequest(create);
         assertThat(created.getCreatedAt()).isNull();

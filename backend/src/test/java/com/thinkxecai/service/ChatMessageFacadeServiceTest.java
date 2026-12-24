@@ -59,7 +59,85 @@ class ChatMessageFacadeServiceTest extends ServiceTestSupport {
         assertCode(409, () -> service.createChatMessage(request(session, "Hello")));
 
         assertThat(countRows("chat_message", "session_id = ?", session)).isZero();
+        assertThat(countRows("chat_run", "session_id = ?", session)).isZero();
         assertThat(events.stream(ChatEvent.class)).isEmpty();
+    }
+
+    // Scenario: A posted message is queued with its run (its QUEUED part)
+    @Test
+    void aMessageIsStoredWithItsQueuedRunAndRequestId() {
+        UUID session = insertChatSession(insertAgent("Research"), "chat");
+        UUID requestId = UUID.randomUUID();
+
+        ChatMessageVO created = service.createChatMessage(request(session, requestId, "Hello"));
+
+        assertThat(jdbcTemplate.queryForMap("SELECT session_id, request_id, status, outcome, steps, model_calls, queued_at"
+                + " FROM chat_run WHERE message_id = ?", UUID.fromString(created.getId())))
+                .containsEntry("session_id", session).containsEntry("request_id", requestId)
+                .containsEntry("status", "QUEUED").containsEntry("outcome", null)
+                .containsEntry("steps", 0).containsEntry("model_calls", 0)
+                .extractingByKey("queued_at").isNotNull();
+    }
+
+    // Scenario: A message sent twice
+    @Test
+    void theSameRequestIdAndContentReturnTheSavedMessageAndStartNoSecondRun() {
+        UUID agent = insertAgent("Research");
+        UUID session = insertChatSession(agent, "chat");
+        UUID requestId = UUID.randomUUID();
+
+        ChatMessageVO first = service.createChatMessage(request(session, requestId, "Hello"));
+        ChatMessageVO again = service.createChatMessage(request(session, requestId, "Hello"));
+
+        assertThat(again).usingRecursiveComparison().isEqualTo(first);
+        assertThat(countRows("chat_message", "session_id = ?", session)).isEqualTo(1);
+        assertThat(countRows("chat_run", "session_id = ?", session)).isEqualTo(1);
+        assertThat(events.stream(ChatEvent.class)).containsExactly(new ChatEvent(agent, session, UUID.fromString(first.getId())));
+    }
+
+    // Scenario: One request id with other content
+    @Test
+    void theSameRequestIdWithOtherContentIsAConflictAndSavesNothing() {
+        UUID session = insertChatSession(insertAgent("Research"), "chat");
+        UUID requestId = UUID.randomUUID();
+        service.createChatMessage(request(session, requestId, "Hello"));
+
+        assertThatThrownBy(() -> service.createChatMessage(request(session, requestId, "Goodbye")))
+                .isInstanceOf(BizException.class)
+                .hasMessage("This request id was already used for another message.")
+                .extracting(e -> ((BizException) e).getCode()).isEqualTo(409);
+
+        assertThat(service.listChatMessagesBySession(session)).extracting(ChatMessageVO::getContent).containsExactly("Hello");
+        assertThat(events.stream(ChatEvent.class)).hasSize(1);
+    }
+
+    // Scenario: One request id in two sessions
+    @Test
+    void oneRequestIdInTwoSessionsSavesAMessageInEach() {
+        UUID agent = insertAgent("Research");
+        UUID first = insertChatSession(agent, "first");
+        UUID second = insertChatSession(agent, "second");
+        UUID requestId = UUID.randomUUID();
+
+        service.createChatMessage(request(first, requestId, "Hello"));
+        service.createChatMessage(request(second, requestId, "Hello"));
+
+        assertThat(countRows("chat_run", "request_id = ?", requestId)).isEqualTo(2);
+        assertThat(events.stream(ChatEvent.class)).hasSize(2);
+    }
+
+    @Test
+    void deletingTheMessageOrItsSessionDeletesItsRun() {
+        UUID session = insertChatSession(insertAgent("Research"), "chat");
+        UUID kept = UUID.fromString(service.createChatMessage(request(session, "Kept")).getId());
+        UUID deleted = UUID.fromString(service.createChatMessage(request(session, "Deleted")).getId());
+
+        service.deleteChatMessage(deleted);
+        assertThat(countRows("chat_run", "message_id = ?", deleted)).isZero();
+        assertThat(countRows("chat_run", "message_id = ?", kept)).isEqualTo(1);
+
+        jdbcTemplate.update("DELETE FROM chat_session WHERE id = ?", session);
+        assertThat(countRows("chat_run", "session_id = ?", session)).isZero();
     }
 
     // Scenario: A case's session is hidden and read-only (its messages)
@@ -132,8 +210,13 @@ class ChatMessageFacadeServiceTest extends ServiceTestSupport {
     }
 
     private static CreateChatMessageRequest request(UUID sessionId, String content) {
+        return request(sessionId, UUID.randomUUID(), content);
+    }
+
+    private static CreateChatMessageRequest request(UUID sessionId, UUID requestId, String content) {
         CreateChatMessageRequest request = new CreateChatMessageRequest();
         request.setSessionId(sessionId);
+        request.setRequestId(requestId);
         request.setContent(content);
         return request;
     }

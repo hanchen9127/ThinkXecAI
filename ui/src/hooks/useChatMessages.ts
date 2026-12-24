@@ -28,7 +28,11 @@ export function useChatMessages(sessionId: string) {
 
   const send = useCallback(
     async (content: string) => {
-      const message = await createChatMessage({ sessionId, content })
+      const message = await createChatMessage({
+        sessionId,
+        requestId: crypto.randomUUID(),
+        content,
+      })
       receive(message)
       return message
     },

@@ -108,7 +108,7 @@ function NewChat() {
         })
       }
       const session = created.current
-      await createChatMessage({ sessionId: session.id, content })
+      await createChatMessage({ sessionId: session.id, requestId: crypto.randomUUID(), content })
       chatSessions.reload()
       navigate(path`/chat/${session.id}`, { state: { quiet: true } })
     } catch (error) {

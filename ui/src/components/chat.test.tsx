@@ -132,7 +132,14 @@ describe('a new chat', () => {
     ).toBeInTheDocument()
     expect(posts(api)).toEqual([
       ['/chat-sessions', { agentId: 'a1', title: 'Which phones are out of stock?' }],
-      ['/chat-messages', { sessionId: 's9', content: 'Which phones are out of stock?' }],
+      [
+        '/chat-messages',
+        {
+          sessionId: 's9',
+          requestId: expect.any(String),
+          content: 'Which phones are out of stock?',
+        },
+      ],
     ])
     // The new chat becoming its session is not a move to another page (ADR 061).
     expect(document.querySelector('[data-entering]')).toBeNull()
@@ -483,7 +490,12 @@ describe('a chat', () => {
       'Email it.{Enter}',
     )
     await waitFor(() =>
-      expect(posts(api)).toEqual([['/chat-messages', { sessionId: 's1', content: 'Email it.' }]]),
+      expect(posts(api)).toEqual([
+        [
+          '/chat-messages',
+          { sessionId: 's1', requestId: expect.any(String), content: 'Email it.' },
+        ],
+      ]),
     )
     await waitFor(() =>
       expect(api.calls.filter((c) => c.path === '/chat-sessions')).toHaveLength(2),

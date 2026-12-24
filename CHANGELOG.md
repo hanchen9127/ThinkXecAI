@@ -70,6 +70,8 @@ decisions are ADR 068–101 in
   unscored.
 - `V21` makes every agent run kind `AGENT`, adds each case's turns, and lets a scored answer have no trajectory
   (ADR 100). Stored Agentic runs become agent runs, their cases with 0 turns.
+- `V23` adds the chat runs (`chat_run`, ADR 102): each user message sent from now on is stored with its run and
+  request id. Messages already stored have no run.
 - The database runs on `paradedb/paradedb:0.27.2-pg18`: PostgreSQL 18.7 with pgvector 0.8.6, as before,
   and `pg_search` for the BM25 keyword search that Hybrid retrieval uses (ADR 084). Compose preloads
   the image's libraries on the command line, so a volume from the earlier image can load `pg_search`, and
@@ -377,6 +379,9 @@ decisions are ADR 068–101 in
 
 ### Agent runs
 
+- **A breaking API change:** `POST /api/chat-messages` requires a `requestId`, a UUID the client makes for each
+  message (ADR 102). Sent again with the same content, the same id returns the message saved the first time and
+  starts no second run; with other content it is refused with `409`. A request without it gets `400`.
 - Each run reads the time once, when it starts (ADR 073). The model is told it on one line ("The
   current time is 2026-12-03 14:05 (Australia/Sydney).") and the date tool answers that date, so the
   two agree even if the run lasts past midnight. The zone is `THINKXECAI_RUN_CLOCK_ZONE`, the backend
