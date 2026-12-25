@@ -6,7 +6,8 @@ README for running the whole system.
 ## Using the app
 
 The app opens on the **Overview** (ADR 105), the first link of the icon rail. It starts with what
-ThinkXecAI is for and one button for the next step, beside the latest chat to carry on; then four tiles
+ThinkXecAI is for, a box for each RAG mode and one button for the next step, beside the latest chats to carry
+on, three at a time with the rest scrolling (ADR 106); then four tiles
 count the agents, chats, knowledge bases and evaluation sets. Where to start lists the seven steps in
 order, under Chat (Knowledge base, Documents, Agent, Chat) and Evaluate (Import benchmark, Run, Score),
 each with a line saying what it does and what exists; the first step not done says "Do this next".

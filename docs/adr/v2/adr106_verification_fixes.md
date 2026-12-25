@@ -14,6 +14,16 @@ agents, its latest evaluation wrapped its status and date, its Carry on card str
 run page's Scorings sat below every case row, its header facts broke inside words, one sentence said "their" for
 one case, the chat's timer started again after a reload, and the chat's agent picker did not group agents by mode.
 
+## Amendment, 2026-12-25
+
+The owner asked for the intro and the Carry on card to be the same height, without empty space in either. This
+replaces look 4A (the card ending after its chats); the rest of decision 5 stands.
+
+- The top row stretches both cards to one height, which the intro sets.
+- The intro gains a box for each RAG mode, with its name and the description the backend gives, and its button
+  moves to the bottom of the card.
+- Carry on shows three chats at once, sharing the card's height, and the rest scroll inside the card.
+
 ## Options considered
 
 - **When a chat reply holds markup:** ask again once, then fail (chosen); fail at once, which loses a chat a second

@@ -41,7 +41,8 @@ export default function OverviewView() {
       {overview.loading && !data && <p className="m-0 text-muted">Loading the overview…</p>}
       {data && steps && (
         <>
-          <div className="grid grid-cols-3 items-start gap-4.5">
+          {/* The intro and the Carry on card share the row's height (ADR 106, amended 2026-12-25). */}
+          <div className="grid grid-cols-3 gap-4.5">
             <Intro next={steps.find((step) => step.next)} />
             <Chats chats={data.chats} hasAgents={data.agents.total > 0} />
           </div>
@@ -62,8 +63,10 @@ export default function OverviewView() {
 
 /** What the app is for, and one button for the next step; none once every step is done. */
 function Intro({ next }: { next: Step | undefined }) {
+  const { ragModes } = useRagModes()
   return (
-    <section aria-labelledby="overview-intro" className={cx(CARD, 'col-span-2')}>
+    // The intro sets the band's height; its button sits at the bottom (ADR 106, amended 2026-12-25).
+    <section aria-labelledby="overview-intro" className={cx(CARD, 'col-span-2 flex flex-col')}>
       <h2 id="overview-intro" className="m-0 mb-1.5 max-w-3xl text-3xl leading-tight font-semibold">
         Build AI agents you can trust, inspect, and evaluate.
       </h2>
@@ -75,13 +78,25 @@ function Intro({ next }: { next: Step | undefined }) {
         tool call, and benchmark Naive, Hybrid, and Agentic approaches using a consistent evaluation
         framework.
       </p>
+      {ragModes.length > 0 && (
+        <ul aria-label="RAG modes" className="m-0 mt-4 grid list-none grid-cols-3 gap-2.5 p-0">
+          {ragModes.map((mode) => (
+            <li key={mode.name} className="rounded-ui border border-line px-3 py-2.5">
+              <b className="block font-semibold">{mode.label}</b>
+              <span className="text-sm text-muted">{mode.description}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {next && (
-        <Link
-          to={next.to}
-          className="mt-4 inline-block rounded-ui bg-ink px-4 py-2 text-base font-semibold text-white no-underline hover:bg-ink/90"
-        >
-          {next.action}
-        </Link>
+        <div className="mt-auto pt-4">
+          <Link
+            to={next.to}
+            className="inline-block rounded-ui bg-ink px-4 py-2 text-base font-semibold text-white no-underline hover:bg-ink/90"
+          >
+            {next.action}
+          </Link>
+        </div>
       )}
     </section>
   )
@@ -317,40 +332,39 @@ function Chats({ chats, hasAgents }: { chats: Overview['chats']; hasAgents: bool
       </Empty>
     )
   }
-  const [latest, ...rest] = chats.recent
   const title = (chat: (typeof chats.recent)[number]) => chat.title ?? 'New chat'
   const agent = (chat: (typeof chats.recent)[number]) => chat.agentName ?? 'Deleted agent'
   return (
-    <section aria-labelledby="overview-chats" className={CARD}>
+    <section aria-labelledby="overview-chats" className={cx(CARD, 'flex min-h-0 flex-col')}>
       <h2 id="overview-chats" className={HEAD}>
         Carry on
         <Link to="/chat/new" className={cx(LINK, 'text-base font-normal')}>
           New chat
         </Link>
       </h2>
-      <Link
-        to={`/chat/${latest.id}`}
-        className="mt-2 block rounded-ui border border-line bg-ground px-3 py-2 text-ink no-underline hover:border-ink"
+      {/* Three chats show at once, sharing the card's height, which the intro sets; the rest scroll inside the
+          card (ADR 106, amended 2026-12-25). The latest is shaded. */}
+      <ul
+        aria-label="Latest chats"
+        className="m-0 mt-2 flex min-h-48 flex-1 basis-0 list-none flex-col overflow-y-auto p-0"
       >
-        <b className="block font-semibold">{title(latest)}</b>
-        <span className="text-sm text-muted">
-          {agent(latest)}, <When at={latest.updatedAt} />
-        </span>
-      </Link>
-      {rest.length > 0 && (
-        <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0 text-base">
-          {rest.map((chat) => (
-            <li key={chat.id}>
-              <Link to={`/chat/${chat.id}`} className={LINK}>
-                {title(chat)}
-              </Link>{' '}
-              <span className="text-sm text-muted">
+        {chats.recent.map((chat, index) => (
+          <li key={chat.id} className="h-1/3 shrink-0 pb-1.5">
+            <Link
+              to={`/chat/${chat.id}`}
+              className={cx(
+                'flex h-full flex-col justify-center rounded-ui border border-line px-3 text-ink no-underline hover:border-ink',
+                index === 0 && 'bg-ground',
+              )}
+            >
+              <b className="truncate font-semibold">{title(chat)}</b>
+              <span className="truncate text-sm text-muted">
                 {agent(chat)}, <When at={chat.updatedAt} />
               </span>
-            </li>
-          ))}
-        </ul>
-      )}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

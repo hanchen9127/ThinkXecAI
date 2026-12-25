@@ -369,8 +369,9 @@ decisions are ADR 068–106 in
   a button for the next step, beside the latest chats; four tiles counting agents, chats, knowledge bases and
   evaluation sets; then the steps of where to start as a numbered list, beside the agents by mode, the knowledge
   bases and the latest evaluation. A new chat stays at `/chat/new`. The agents part names only the modes that have
-  agents, the latest evaluation shows each status with its date below it, and the Carry on card is only as tall as
-  its chats (ADR 106).
+  agents, the latest evaluation shows each status with its date below it, and the intro and the Carry on card
+  share one height (ADR 106): the intro has a box for each mode with the button at its bottom, and Carry on shows
+  three chats at once, the rest scrolling inside it.
 
 ### Chat
 
@@ -511,7 +512,7 @@ decisions are ADR 068–106 in
 
 ### Quality
 
-- 1832 backend tests and 602 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1832 backend tests and 603 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

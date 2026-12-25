@@ -133,6 +133,20 @@ describe('the intro', () => {
     expect(within(intro()).getByRole('link')).toHaveAttribute('href', '/knowledge-base')
   })
 
+  // Scenario: The intro names the modes (ADR 106, amended 2026-12-25)
+  it('shows a box for each mode, in the backend order, with the button at the bottom', async () => {
+    open(emptyOverview)
+    await screen.findByRole('region', { name: 'Where to start' })
+    const modes = await within(intro()).findByRole('list', { name: 'RAG modes' })
+
+    const boxes = within(modes).getAllByRole('listitem')
+    expect(boxes.map((box) => box.querySelector('b')?.textContent)).toEqual(
+      RAG_MODES.map((mode) => mode.label),
+    )
+    expect(boxes[2]).toHaveTextContent(RAG_MODES[2].description)
+    expect(within(intro()).getByRole('link').parentElement).toHaveClass('mt-auto')
+  })
+
   it('names the next step later on, such as scoring the latest run', async () => {
     open({
       ...busyOverview,
@@ -316,8 +330,13 @@ describe('the parts', () => {
   it('leads the chats with the latest, naming a deleted agent and an untitled chat', async () => {
     open(busyOverview)
     const chats = await screen.findByRole('region', { name: /^Carry on/ })
-    // Beside the taller intro, the card ends after its chats rather than stretching to the row (ADR 106).
-    expect(chats.parentElement).toHaveClass('grid', 'items-start')
+    // The card is as tall as the intro beside it: the row stretches both (ADR 106, amended 2026-12-25).
+    expect(chats.parentElement).toHaveClass('grid')
+    expect(chats.parentElement?.className).not.toMatch(/items-/)
+    // Three chats share the card's height at once, and the rest scroll inside it.
+    const list = within(chats).getByRole('list', { name: 'Latest chats' })
+    expect(list).toHaveClass('flex-1', 'overflow-y-auto')
+    expect(within(list).getAllByRole('listitem')[0]).toHaveClass('h-1/3', 'shrink-0')
 
     const links = within(chats).getAllByRole('link')
     expect(links[0]).toHaveAttribute('href', '/chat/new')
