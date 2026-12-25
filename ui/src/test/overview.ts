@@ -8,7 +8,7 @@ export const emptyOverview: Overview = {
   evaluation: { datasets: 0, latestRun: null, latestScoring: null },
 }
 
-/** `GET /overview` for an app in use: every step of the flow chart done. */
+/** `GET /overview` for an app in use: every step of where to start done. */
 export const busyOverview: Overview = {
   agents: {
     total: 3,

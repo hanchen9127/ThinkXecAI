@@ -5,13 +5,14 @@ README for running the whole system.
 
 ## Using the app
 
-The app opens on the **Overview** (ADR 105), the first link of the icon rail. A flow chart of where to
-start runs down its left: Knowledge base, Documents, Agent, Chat, and beside it Import benchmark, Run,
-Score. Each box says what exists and opens its page; the first step not done is outlined as the next
-one, and none once all are done. Beside it are the agents, a bar by mode and a tag per agent in its
-mode's colour; the latest chat to carry on, with four more; each knowledge base with its documents and
-sections, shown as bars when their heading is pressed; and the latest run and scoring, figures to two
-decimals. An empty part says what it needs and links to where to make it.
+The app opens on the **Overview** (ADR 105), the first link of the icon rail. It starts with what
+ThinkXecAI is for and one button for the next step, beside the latest chat to carry on; then four tiles
+count the agents, chats, knowledge bases and evaluation sets. Where to start lists the seven steps in
+order, under Chat (Knowledge base, Documents, Agent, Chat) and Evaluate (Import benchmark, Run, Score),
+each with a line saying what it does and what exists; the first step not done says "Do this next".
+Beside it are the agents, a bar by mode and a tag per agent in its mode's colour; each knowledge base
+with its documents and sections, shown as bars when their heading is pressed; and the latest run and
+scoring, figures to two decimals. An empty part says what it needs and links to where to make it.
 
 The rest of the rail switches between four lists:
 

@@ -21,7 +21,7 @@ function open(overview: Route) {
   return api
 }
 
-const flow = () => screen.getByRole('region', { name: 'Where to start' })
+const whereToStart = () => screen.getByRole('region', { name: 'Where to start' })
 
 describe('the overview page', () => {
   it('reads the summary once, in one request', async () => {
@@ -57,30 +57,54 @@ describe('while it loads', () => {
   })
 })
 
-describe('the flow chart', () => {
+describe('where to start', () => {
   it('marks the knowledge base next in a new app, linking each step to its page', async () => {
     open(emptyOverview)
     await screen.findByRole('region', { name: 'Where to start' })
 
-    const next = within(flow()).getByRole('link', { current: 'step' })
-    expect(next).toHaveAccessibleName('Knowledge base: do this next. Opens Knowledge bases.')
+    const next = within(whereToStart()).getByRole('link', { current: 'step' })
+    expect(next).toHaveAccessibleName('1. Knowledge base: do this next. Opens Knowledge bases.')
     expect(next).toHaveAttribute('href', '/knowledge-base')
-    expect(within(flow()).getAllByRole('link')).toHaveLength(7)
-    expect(within(flow()).getByRole('link', { name: /^Run:/ })).toHaveTextContent('with an agent')
-    expect(within(flow()).getByRole('link', { name: /^Agent:/ })).toHaveAttribute('href', '/agent')
-    expect(within(flow()).getByRole('link', { name: /^Chat:/ })).toHaveAttribute(
+    expect(next).toHaveTextContent('Do this next')
+    expect(within(whereToStart()).getAllByRole('link')).toHaveLength(7)
+    expect(within(whereToStart()).getByRole('link', { name: /^6\. Run:/ })).toHaveTextContent(
+      'Ask an agent every question',
+    )
+    expect(within(whereToStart()).getByRole('link', { name: /^3\. Agent:/ })).toHaveAttribute(
+      'href',
+      '/agent',
+    )
+    expect(within(whereToStart()).getByRole('link', { name: /^4\. Chat:/ })).toHaveAttribute(
       'href',
       '/chat/new',
     )
+  })
+
+  it('lists the first four steps under Chat and the last three under Evaluate', async () => {
+    open(emptyOverview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    const names = (lane: string) =>
+      within(within(whereToStart()).getByRole('list', { name: lane }))
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('aria-label')?.split(':')[0])
+    expect(names('Chat')).toEqual(['1. Knowledge base', '2. Documents', '3. Agent', '4. Chat'])
+    expect(names('Evaluate, once an agent exists')).toEqual([
+      '5. Import benchmark',
+      '6. Run',
+      '7. Score',
+    ])
   })
 
   it('marks no step once every one is done, and says each is done', async () => {
     open(busyOverview)
     await screen.findByRole('region', { name: 'Where to start' })
 
-    expect(within(flow()).queryByRole('link', { current: 'step' })).toBeNull()
-    expect(within(flow()).getByRole('link', { name: /^Chat: done, 7 chats\./ })).toBeInTheDocument()
-    expect(within(flow()).getByRole('link', { name: /^Score:/ })).toHaveAttribute(
+    expect(within(whereToStart()).queryByRole('link', { current: 'step' })).toBeNull()
+    const chat = within(whereToStart()).getByRole('link', { name: /^4\. Chat: done, 7 chats\./ })
+    expect(chat).toHaveTextContent('✓ 7 chats')
+    expect(chat).not.toHaveTextContent('Do this next')
+    expect(within(whereToStart()).getByRole('link', { name: /^7\. Score:/ })).toHaveAttribute(
       'href',
       '/evaluation/scoring/s1',
     )
@@ -90,8 +114,139 @@ describe('the flow chart', () => {
     open(emptyOverview)
     await screen.findByRole('region', { name: 'Where to start' })
 
-    await userEvent.click(within(flow()).getByRole('link', { name: /^Agent:/ }))
+    await userEvent.click(within(whereToStart()).getByRole('link', { name: /^3\. Agent:/ }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Agents' })).toBeInTheDocument()
+  })
+})
+
+describe('the intro', () => {
+  const intro = () =>
+    screen.getByRole('region', { name: 'Build AI agents you can trust, inspect, and evaluate.' })
+
+  it('says what the app is for, with a button for the first step in a new app', async () => {
+    open(emptyOverview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(intro()).toHaveTextContent('Grounded in your knowledge.')
+    expect(intro()).toHaveTextContent('benchmark Naive, Hybrid, and Agentic approaches')
+    expect(within(intro()).getByRole('link')).toHaveAccessibleName('Make a knowledge base')
+    expect(within(intro()).getByRole('link')).toHaveAttribute('href', '/knowledge-base')
+  })
+
+  it('names the next step later on, such as scoring the latest run', async () => {
+    open({
+      ...busyOverview,
+      evaluation: { ...busyOverview.evaluation, latestScoring: null },
+    } satisfies Overview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(within(intro()).getByRole('link', { name: 'Score the latest run' })).toHaveAttribute(
+      'href',
+      '/evaluation/run/r1',
+    )
+  })
+
+  const withRun = (latestRun: Partial<NonNullable<Overview['evaluation']['latestRun']>>) =>
+    ({
+      ...busyOverview,
+      evaluation: {
+        ...busyOverview.evaluation,
+        latestRun: { ...busyOverview.evaluation.latestRun!, ...latestRun },
+        latestScoring: null,
+      },
+    }) satisfies Overview
+
+  it('opens the latest run while it is still running, rather than offering to score it', async () => {
+    open(withRun({ status: 'RUNNING' }))
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(within(intro()).getByRole('link', { name: 'Open the latest run' })).toHaveAttribute(
+      'href',
+      '/evaluation/run/r1',
+    )
+    expect(within(whereToStart()).getByRole('link', { name: /^7\. Score:/ })).toHaveAttribute(
+      'href',
+      '/evaluation/run/r1',
+    )
+  })
+
+  it.each([
+    ['a retrieval run', { kind: 'RETRIEVAL' as const }],
+    ['a failed agent run', { status: 'FAILED' as const }],
+    ['a stopped agent run', { status: 'STOPPED' as const }],
+  ])(
+    'offers to start an agent run when the latest is %s, which cannot be scored',
+    async (_, run) => {
+      open(withRun(run))
+      await screen.findByRole('region', { name: 'Where to start' })
+
+      expect(within(intro()).getByRole('link', { name: 'Start an agent run' })).toHaveAttribute(
+        'href',
+        '/evaluation',
+      )
+      expect(within(whereToStart()).getByRole('link', { name: /^7\. Score:/ })).toHaveAttribute(
+        'href',
+        '/evaluation',
+      )
+    },
+  )
+
+  it('has no button once every step is done', async () => {
+    open(busyOverview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(within(intro()).queryByRole('link')).toBeNull()
+  })
+})
+
+describe('the number tiles', () => {
+  const tile = (label: string) => screen.getByRole('link', { name: new RegExp(`^${label}: `) })
+
+  it('counts each section, with a note, and opens it', async () => {
+    open(busyOverview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(tile('Agents')).toHaveAccessibleName('Agents: 3, Naive 1, Hybrid 1, Agentic 1')
+    expect(within(tile('Agents')).getByText('3')).toBeInTheDocument()
+    expect(within(tile('Agents')).getByText('Naive 1, Hybrid 1, Agentic 1')).toBeInTheDocument()
+    expect(tile('Agents')).toHaveAttribute('href', '/agent')
+    expect(tile('Chats')).toHaveAccessibleName(/^Chats: 7, Latest /)
+    expect(tile('Chats')).toHaveAttribute('href', '/chat')
+    expect(tile('Knowledge bases')).toHaveAccessibleName(
+      'Knowledge bases: 2, 12 documents, 500 sections',
+    )
+    expect(within(tile('Knowledge bases')).getByText('2')).toBeInTheDocument()
+    expect(
+      within(tile('Knowledge bases')).getByText('12 documents, 500 sections'),
+    ).toBeInTheDocument()
+    expect(tile('Knowledge bases')).toHaveAttribute('href', '/knowledge-base')
+    expect(tile('Evaluation sets')).toHaveAccessibleName(/^Evaluation sets: 1, Latest run /)
+    expect(tile('Evaluation sets')).toHaveAttribute('href', '/evaluation')
+  })
+
+  it('says what is missing in a new app, and when a set has no runs', async () => {
+    open(emptyOverview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(tile('Agents')).toHaveAccessibleName('Agents: 0, None yet')
+    expect(tile('Chats')).toHaveAccessibleName('Chats: 0, None yet')
+    expect(tile('Knowledge bases')).toHaveAccessibleName('Knowledge bases: 0, None yet')
+    expect(within(tile('Knowledge bases')).getByText('None yet')).toBeInTheDocument()
+    expect(tile('Evaluation sets')).toHaveAccessibleName(
+      'Evaluation sets: 0, Benchmark not imported',
+    )
+  })
+
+  it('leaves out modes with no agents', async () => {
+    open({
+      ...emptyOverview,
+      agents: { total: 2, byMode: { NAIVE: 0, HYBRID: 2, AGENTIC: 0 }, items: [] },
+      evaluation: { datasets: 1, latestRun: null, latestScoring: null },
+    } satisfies Overview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(tile('Agents')).toHaveAccessibleName('Agents: 2, Hybrid 2')
+    expect(tile('Evaluation sets')).toHaveAccessibleName('Evaluation sets: 1, No runs yet')
   })
 })
 
@@ -103,10 +258,11 @@ describe('the parts', () => {
     expect(screen.getByText(/No agents yet\./)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Make an agent' })).toHaveAttribute('href', '/agent')
     expect(screen.getByText('No chats yet. A chat needs an agent first.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Make a knowledge base' })).toHaveAttribute(
-      'href',
-      '/knowledge-base',
-    )
+    expect(
+      screen
+        .getAllByRole('link', { name: 'Make a knowledge base' })
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/knowledge-base', '/knowledge-base'])
     expect(screen.getByRole('link', { name: 'Import the benchmark' })).toHaveAttribute(
       'href',
       '/evaluation',

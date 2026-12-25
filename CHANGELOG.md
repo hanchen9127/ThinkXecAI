@@ -363,9 +363,10 @@ decisions are ADR 068–105 in
 - `GET /api/overview` summarises the app in one read (ADR 105): the agents with a count by mode, the five chats
   changed last, each knowledge base with its documents and sections, the number of datasets, and the newest run and
   scoring, the scoring with its overall pass rate, faithfulness and relevancy once it has completed.
-- The app opens on an overview page at `/`, the first link of the rail: a flow chart of where to start, whose
-  first step not done is marked next, beside the agents by mode, the latest chats, the knowledge bases and the
-  latest evaluation. A new chat stays at `/chat/new`.
+- The app opens on an overview page at `/`, the first link of the rail: an intro saying what the app is for with
+  a button for the next step, beside the latest chats; four tiles counting agents, chats, knowledge bases and
+  evaluation sets; then the steps of where to start as a numbered list, beside the agents by mode, the knowledge
+  bases and the latest evaluation. A new chat stays at `/chat/new`.
 
 ### Chat
 
@@ -499,7 +500,7 @@ decisions are ADR 068–105 in
 
 ### Quality
 
-- 1815 backend tests and 585 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1815 backend tests and 597 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
