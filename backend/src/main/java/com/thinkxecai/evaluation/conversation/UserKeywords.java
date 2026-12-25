@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -54,9 +53,7 @@ public record UserKeywords(Map<String, List<String>> categories, String fallback
             throw new IllegalArgumentException("it has no categories");
         }
         Map<String, List<String>> categories = new LinkedHashMap<>();
-        Iterator<Map.Entry<String, JsonNode>> fields = root.path("categories").fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> field = fields.next();
+        for (Map.Entry<String, JsonNode> field : root.path("categories").properties()) {
             List<String> keywords = new ArrayList<>();
             for (JsonNode keyword : field.getValue()) {
                 if (!keyword.isTextual() || keyword.asText().isBlank()) {

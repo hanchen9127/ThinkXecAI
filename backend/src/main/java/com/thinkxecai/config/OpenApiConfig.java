@@ -37,7 +37,8 @@ public class OpenApiConfig {
 
     @Bean
     public OpenApiCustomizer responseFieldsAreRequired() {
-        return openApi -> openApi.getComponents().getSchemas().forEach((name, schema) -> {
+        return openApi -> openApi.getComponents().getSchemas().forEach((name, raw) -> {
+            Schema<?> schema = raw;
             if ((name.endsWith("VO") || name.startsWith("ApiResponse") || ALWAYS_COMPLETE.contains(name)) && schema.getProperties() != null) {
                 schema.setRequired(new ArrayList<>(schema.getProperties().keySet()));
             }
@@ -45,15 +46,15 @@ public class OpenApiConfig {
     }
 
     @Bean
-    @SuppressWarnings("rawtypes")
     public OpenApiCustomizer namedObjectTypesAreNeverNull() {
-        return openApi -> openApi.getComponents().getSchemas().values().forEach(schema -> {
+        return openApi -> openApi.getComponents().getSchemas().values().forEach(raw -> {
+            Schema<?> schema = raw;
             Set<String> types = schema.getTypes();
             if (schema.getProperties() != null && types != null && types.contains("null")) {
                 Set<String> nonNull = new LinkedHashSet<>(types);
                 nonNull.remove("null");
                 nonNull.add("object");
-                ((Schema) schema).setTypes(nonNull);
+                schema.setTypes(nonNull);
             }
         });
     }

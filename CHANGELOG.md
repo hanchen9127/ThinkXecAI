@@ -1,33 +1,43 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 — 2026-12-25
 
-Version 2 in progress: a workbench for comparing ways of retrieving knowledge, built on 1.0.0. So far
-the existing search runs as the first RAG mode, Naive, behind a design that later modes plug into,
-each agent stores its mode, each run has one clock, every retrieval is logged and shown with its
-question, a document's front matter is read as metadata a search can filter on, each model reply
-records the tokens it used, an agent's temperature and top-p are applied, a benchmark release is
-imported as knowledge bases and evaluation cases, each knowledge base records which embedding made
-its vectors, so a search never compares vectors of two models, retrieval-only runs score the
-strategies against the benchmark's evidence, an Evaluation section in the UI imports, runs, and
-shows the results case by case, a setting chooses what is embedded for each section, and a knowledge
-base can be embedded again in place. The Naive baseline on the test split is recorded, and it is
-decided that the data tools planned for Agentic mode stay out of the fixed-pipeline modes. The
-database runs on ParadeDB, and the second RAG mode, Hybrid, joins vector and keyword search with a
-re-ranker, is tuned on the development split, is the default for new agents, and finds more than
-Naive on the test split. The chat shows how each retrieved section was found. A benchmark import also
-stores the release's business and runtime records, and the database tool reads only the sample tables. Data
-tool packs give an agent typed, read-only lookups of those records as they were at a given time, and the
-third RAG mode, Agentic, lets the model search, read and look records up itself within a limit per run. An
-Agentic chat keeps the case conditions the user gives, such as the account and environment, and a run can ask
-the user for what is missing. An evaluation run can ask the benchmark's cases of an Agentic agent and report how they
-ended, what they cost and what evidence they found, and a scoring checks the answers such a run stored and the agent's
-tool use by rule, and lists each answer for a judge outside the application, with a second judge for disputes. Two or
-three scorings are compared side by side, and the three modes' answers on the test split are recorded: Hybrid's pass
-more often than Naive's, and Agentic's pass more often than the others on multi-turn cases and less often on
-single-turn ones. The
-decisions are ADR 068–106 in
+The second release: a workbench for comparing ways of retrieving knowledge, built on 1.0.0. Each agent
+uses one of three RAG modes: Naive (search with the question, then answer), Hybrid (keyword and vector
+search, fused and re-ranked; the default for new agents) or Agentic (the model searches, reads and looks
+records up itself with typed, read-only data tools). Every retrieval and every model reply's tokens are
+stored, so a benchmark kept outside the repository can be imported and the modes measured against it:
+retrieval runs score each mode's ranking against the benchmark's evidence, agent runs ask its cases of
+any agent, playing a case that holds facts back with a simulated user, and scorings judge the answers.
+Sending a message is safe to repeat, a run is saved step by step and marked interrupted if the backend
+stops, the chat resumes after a lost connection and shows the answer as it is written, and an overview
+page at `/` says what the app is for and where to start. The decisions are ADR 068–106 in
 [docs/adr/](docs/adr/README.md).
+
+### Measured results
+
+All on the benchmark's 240 test cases, with every agent answering on `deepseek-flash`, thinking off. The
+full reports, with their setups and intervals, are in [docs/evaluation/](docs/evaluation/three-modes.md).
+Only scores are published; no benchmark content is.
+
+- **Hybrid finds more evidence than Naive:** its first 10 sections hold, on average, 0.532 of a question's
+  evidence against Naive's 0.387, a gain of 0.145 (95% interval 0.104 to 0.188).
+- **Hybrid's answers pass more often than Naive's:** 0.60 of the cases against 0.53, a gain of 0.08 (0.03 to
+  0.13).
+- **Agentic and Hybrid pass about as often over all cases,** 0.59 against 0.60, but not by case kind. On the
+  144 multi-turn cases Agentic passes 0.54 against Hybrid's 0.42 and Naive's 0.33; on the 96 single-turn
+  cases it passes 0.66 against Hybrid's 0.89, because in 28 of them it asked the user a question that
+  nothing answers.
+- **By question type,** Hybrid passes more often than the other modes on simple retrieval (0.96) and
+  multi-document questions (0.78), and Agentic on multi-hop (0.56) and multi-source questions (0.59). Temporal questions gain most
+  from Hybrid over Naive: 0.60 against 0.20.
+- **Agentic's answers are the most faithful and relevant,** 0.94 and 0.88 on average, against Hybrid's 0.92
+  and 0.85 and Naive's 0.89 and 0.79, each judged against the sources that mode retrieved, so an indication only.
+- **Agentic costs about 40 times as much:** 147,375 tokens a case on average, against Hybrid's 3,697.
+- **The judges:** word overlap agreed with the final verdict on 0.77 of Naive's and Hybrid's required
+  statements and 0.82 of Agentic's, and a second judge decided the 291 where they disagreed. A cross-check
+  with DeepEval on a local model agrees poorly on every metric, for reasons found on DeepEval's side; it
+  comes closest on required statements, at 0.77 agreement and a kappa of 0.54.
 
 ### Database
 
@@ -518,6 +528,13 @@ decisions are ADR 068–106 in
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store
   each reply's usage. The payment platform pack is tested on made-up records changed after a chosen time; on
   a real release, 1,504 calls of its tools at four times returned no value later than the time asked.
+
+### Not included
+
+Feedback on chat answers and hand-written evaluation cases (moved to a later version, ADR 104),
+authentication and multiple users, document formats other than Markdown, and a layout designed for
+narrow screens. A reply that writes its tool calls as text is asked again only in chats; evaluation
+runs store it as written, as they did when the results above were measured (ADR 106).
 
 ## 1.0.0 — 2026-11-09
 

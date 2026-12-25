@@ -151,7 +151,9 @@ By question type:
   Agentic played 0.94 to 1.00 turns with the simulated user on average, depending on the type, and no case ran out
   of turns.
 - **Three of Agentic's answers are not text.** The model wrote its tool calls as markup in the reply instead of
-  calling the tools, and that markup was stored as the answer and judged as it stands. This is not fixed yet.
+  calling the tools, and that markup was stored as the answer and judged as it stands. Since 2.0.0 a chat asks
+  such a reply again; evaluation runs still store it as written, so these figures stand
+  ([ADR 106](../adr/v2/adr106_verification_fixes.md)).
 
 ## Agentic's tool use
 

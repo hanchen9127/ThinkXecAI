@@ -3,14 +3,11 @@
 Checks the application's judges against DeepEval on a local model (ADR 101). It is run by hand, outside the
 application: it is not built, shipped or run in CI.
 
-For a sample of answers judged in every export, it scores each answer with DeepEval's faithfulness and answer
-relevancy, and each required and forbidden statement with a G-Eval, on a model served by Ollama. It then gives the
-agreement with the application: for each score, Spearman's rank correlation and the mean absolute difference; for the
-statements, percent agreement and Cohen's kappa, over all statements and for required and forbidden ones apart. A
-metric agrees poorly when Spearman is below 0.5, the mean difference is above 0.15, or kappa is below 0.6. A poor
-figure is recorded with its cause; it is not by itself a reason to change the application's metric (ADR 101).
-
-The model is never the one under test: a model tends to rate its own answers too kindly.
+For a sample of answers judged in every export, it scores faithfulness and answer relevancy with DeepEval, and each
+required and forbidden statement with a G-Eval, on a model served by Ollama, never the model under test. It reports
+Spearman's correlation and the mean absolute difference for each score, and percent agreement and Cohen's kappa for
+the statements. A metric agrees poorly when Spearman is below 0.5, the difference above 0.15 or kappa below 0.6; a poor
+figure is recorded with its cause, not by itself a reason to change the application's metric (ADR 101).
 
 ## Keep it private
 
@@ -44,21 +41,16 @@ when using DeepEval's own commands too.
 
 ## What the script sets
 
-A local model is slower and more easily caught in a loop than a hosted one, so the script sets the following:
+A local model is slower and more easily caught in a loop than a hosted one, so the script sets:
 
-- **Temperature 0, no thinking:** each reply is only the JSON that DeepEval asked for.
-- **At most 4,096 tokens a reply, and a repeat penalty of 1.1:** at temperature 0 the model can repeat a list until
-  the reply is cut and no JSON is left. The penalty stops that, and the cap ends any loop that remains.
-- **Faithfulness lists at most 40 facts from the sources,** for the same reason. A claim the listed facts do not cover
-  is not counted against the answer, so on long sources DeepEval's faithfulness can be generous.
-- **Faithfulness reads at most 40,000 characters of sources,** about 20,000 tokens, which leaves room in the context
-  for DeepEval's instructions and the reply. An answer with more sources is left out of faithfulness and counted as
-  "too long". Its relevancy and statements are still scored.
-- **About 15 minutes a model call, tried once more if it runs out,** not DeepEval's default of about 90 seconds. With
-  metrics measured one at a time, DeepEval limits each model call, not the metric, and a long answer takes longer on
-  a local GPU. A metric that makes several calls can take longer than that.
-- **A statement that holds scores 10:** G-Eval scores out of 10, so a score of 1 would read as 0.1, under the 0.5
-  threshold.
+- **Temperature 0, no thinking,** at most 4,096 tokens a reply and a repeat penalty of 1.1, so each reply is only the
+  JSON DeepEval asked for and a repeating list cannot crowd it out.
+- **Faithfulness lists at most 40 facts from the sources,** so on long sources it can be generous: a claim the listed
+  facts do not cover is not counted against the answer.
+- **Faithfulness reads at most 40,000 characters of sources;** an answer with longer sources is left out of
+  faithfulness as "too long", while its relevancy and statements are still scored.
+- **About 15 minutes a model call,** tried once more if it runs out, instead of DeepEval's 90 seconds.
+- **A statement that holds scores 10,** since G-Eval scores out of 10.
 
 ## Run
 
@@ -78,15 +70,11 @@ Then score a sample, first one answer to check that the model fits on the GPU:
 .venv\Scripts\python crosscheck.py summarize <private>/crosscheck
 ```
 
-`--cases 40` takes 40 cases judged in every export, the same for each mode, spread across question types by a fixed
-rule. A run can be stopped and run again: answers already in the results are skipped, and an answer the model failed
-on, or whose faithfulness it failed on, is tried again. Each answer is known by its scoring and case, so two exports
-of one mode never mix, and the summary reads the latest line of each answer. An answer still failed is counted as
-failed and left out of the figures; one left out of faithfulness only is counted by its reason, as `faithfulnessOut`.
-An export's `leftOut`, judged answers whose sessions were deleted, is warned of, merged into `left-out.json` across
-runs and kept in `summary.json`. Results written before answers were known by their scoring, or before statements
-had their kind and were scored out of 10, are refused; to start afresh, move the whole output folder aside, so old
-`leftOut` counts go with the old results.
+- `--cases 40` takes the same 40 cases from each export, spread across question types by a fixed rule.
+- A run can be stopped and run again: answers already scored are skipped, and failed ones are tried again.
+- The summary reads the latest line of each answer; answers still failed are counted and left out of the figures.
+- An export's `leftOut` (judged answers whose sessions were deleted) is warned of and kept in `summary.json`.
+- Results from older versions of the script are refused; to start afresh, move the whole output folder aside.
 
 ## Test
 

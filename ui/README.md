@@ -5,74 +5,27 @@ README for running the whole system.
 
 ## Using the app
 
-The app opens on the **Overview** (ADR 105), the first link of the icon rail. It starts with what
-ThinkXecAI is for, a box for each RAG mode and one button for the next step, beside the latest chats to carry
-on, three at a time with the rest scrolling (ADR 106); then four tiles
-count the agents, chats, knowledge bases and evaluation sets. Where to start lists the seven steps in
-order, under Chat (Knowledge base, Documents, Agent, Chat) and Evaluate (Import benchmark, Run, Score),
-each with a line saying what it does and what exists; the first step not done says "Do this next".
-Beside it are the agents, a bar by mode and a tag per agent in its mode's colour; each knowledge base
-with its documents and sections, shown as bars when their heading is pressed; and the latest run and
-scoring, figures to two decimals. An empty part says what it needs and links to where to make it.
+The icon rail switches between five pages. They are laid out for a wide screen.
 
-The rest of the rail switches between four lists:
+- **Overview** (`/`): what ThinkXecAI is for, a box per RAG mode, the latest chats, counts of
+  what exists, the steps of where to start with the next one marked, and summaries of the agents, knowledge
+  bases and the latest evaluation.
+- **Agents:** create and edit agents, each with its model, RAG mode, tools and knowledge bases; Start chat
+  begins a chat with one.
+- **Knowledge bases:** create one, then drop Markdown files (up to 1 MB) onto its page to index them.
+- **Chats:** each run shows as a trace of its steps and tool results as they arrive, with a timer, Stop and
+  Try again; the answer shows as it is written and the steps fold above it when it is done.
+- **Evaluation:** import the benchmark, browse its cases, start retrieval or agent runs and read their
+  reports, score an agent run's answers, and compare two or three scorings.
 
-- **Agents** — New agent opens a dialog with sections (basics, model, tools, knowledge, chat
-  options). Knowledge starts with the RAG mode, one card per mode the backend has, the default
-  already chosen; the knowledge bases it searches follow. Clicking an agent opens its profile, which
-  shows its mode after its model; Start chat begins a chat with it.
-- **Knowledge bases** — create one, then drop Markdown files (`.md` / `.markdown`, up to 1 MB)
-  onto its page. A file waits in the list while its sections are indexed. Deleting a knowledge base
-  removes it from every agent that used it, and the dialog names those agents first.
-- **Chats** — the newest first, with search by title or agent. A new chat asks what the chosen
-  agent should look into; sending starts the agent. Its steps appear on a rail as they are
-  produced: what it thought, and each tool it called with a one-line summary of the result (Show
-  opens the arguments and the full result). A timer counts while it works. Once it answers, the
-  steps fold into one line ("6 steps in 7.0 s" and the tools used) above the answer; Show steps
-  opens them again.
-- **Evaluation** — the datasets, newest first. With none chosen, the page imports the benchmark
-  release from the backend's dataset folder (Import benchmark) and shows the latest import: a banner
-  while it runs, read every 2 seconds, then its report (knowledge bases, documents, cases, aligned and
-  partial, and each piece of evidence that did not align, with its reason). A dataset's page shows
-  where it comes from and its counts, its runs with a form to start one (retrieval with strategies and
-  k from 1 to 20, or Agentic with an agent; all cases or those the case filters show), and its cases with a filter column (question type,
-  split, difficulty, each value with its count); a question opens its reference answer and evidence
-  under its row. A run's page shows what it measured and its progress with Stop, read every 2
-  seconds; once it completes or is stopped, a strategy and k switch, the means by question type with
-  bars in the chosen metric's column, and each case's metrics with Misses only. A case opens to its
-  top k sections, the relevant ones marked, and the relevant sections not in the top k. An Agentic
-  run's page also names its agent, model, packs and limits, and has a table by question type that
-  switches between Outcomes, Cost and Evidence; an open case shows how it ended, what it cost, and the
-  records it found, and opens its trace, a chat without a message box. These pages are laid out for a
-  wide screen.
+How the chat behaves:
 
-While the agent works, a **Stop** button sits beside Send, and stays there while you type a
-correction. Stopping takes effect between steps, so a model call or tool already running finishes
-first; the button reads Stopping… until the run ends with "Stopped.". Stop also ends the messages
-queued behind it. Send still queues a message while the agent works. "Stopped." and a run that could
-not finish end with **Try again**, which sends the same question again. It shows only while that
-notice is the last thing in the chat; to repeat an earlier question, send it again yourself.
-Each message is sent with a request id. A send that failed and is sent again with the same text keeps
-its id, so a message the backend saved before its answer was lost appears once.
-
-A tool call that failed is marked on the rail with its reason: "Refused:" (a rule said no, such as a
-query that is not a single SELECT) with a ring, and "Wrong arguments:", "Unknown tool:", or "Failed:"
-with a red cross. A run that ends with a notice stays open, so its steps can be read.
-
-Deleting a chat or a document waits 5 seconds for Undo before it is sent; leaving the page or
-closing the tab sends it at once. Messages keep arriving if you close the tab mid-run: they are
-stored, and the chat shows them all when it is opened again. When the live stream reconnects, the chat
-loads only the messages saved after the last one it heard, so nothing produced meanwhile is missed.
-A reply shows as it is written, in place of the waiting row, until the saved message replaces it; after a
-reconnect it shows again from the next piece of text.
-
-One chat can be live in one tab at a time. Opening it in a second tab moves the live stream there;
-the first tab says the chat is open in another tab and offers Use it here, which takes it back. A
-chat deleted in another tab is closed with a notice. A chat whose agent was deleted stays readable
-but cannot continue.
-
-While the backend is not up, the app shows an error with Try again; uploads, and answers of agents with
-knowledge bases, fail while Ollama is not running.
+- Each message is sent with a request id, so a send that is repeated after a failure appears once.
+- Stop takes effect between steps; a failed tool call is marked with its reason on the trace.
+- Deleting a chat or a document waits 5 seconds for Undo.
+- A run goes on when its tab is closed; its messages are stored and shown when the chat is opened again, and a
+  reconnect loads only what was missed.
+- One chat is live in one tab at a time; opening it in another tab moves the stream there.
 
 ## Scripts
 
