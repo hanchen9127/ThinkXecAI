@@ -1,7 +1,7 @@
 export type Section = 'overview' | 'agents' | 'chats' | 'knowledgeBases' | 'evaluation'
 
 /** The sections with a list beside their pages; the overview has none (ADR 105). */
-export type ListSection = Exclude<Section, 'overview'>
+type ListSection = Exclude<Section, 'overview'>
 
 /** Each section's list route and its name in "Back to …". */
 export const LISTS: Record<ListSection, { to: string; name: string }> = {

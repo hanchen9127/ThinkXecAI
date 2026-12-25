@@ -499,7 +499,7 @@ decisions are ADR 068–105 in
 
 ### Quality
 
-- 1814 backend tests and 581 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1815 backend tests and 585 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

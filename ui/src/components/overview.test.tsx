@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Overview } from '../api/api'
-import { fakeApi, type Route } from '../test/fakeApi'
+import { deferred, fakeApi, type Route } from '../test/fakeApi'
 import { busyOverview, emptyOverview } from '../test/overview'
 import { RAG_MODES } from '../test/ragModes'
 import { renderApp } from '../test/renderApp'
@@ -42,6 +42,18 @@ describe('the overview page', () => {
     fail = false
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('region', { name: 'Where to start' })).toBeInTheDocument()
+  })
+})
+
+describe('while it loads', () => {
+  it('says the overview is loading until the summary comes', async () => {
+    const answer = deferred<Overview>()
+    open(() => answer.promise)
+
+    expect(await screen.findByText('Loading the overview…')).toBeInTheDocument()
+    answer.resolve(busyOverview)
+    expect(await screen.findByRole('region', { name: 'Where to start' })).toBeInTheDocument()
+    expect(screen.queryByText('Loading the overview…')).toBeNull()
   })
 })
 
@@ -124,6 +136,23 @@ describe('the parts', () => {
     expect(within(agents).getByRole('link', { name: 'Searcher Hybrid' })).toHaveClass(
       'text-think-ink',
     )
+    const plain = within(agents).getByRole('link', { name: 'Plain Naive' })
+    expect(plain).toHaveAttribute('href', '/agent/a1')
+    expect(plain).toHaveClass('text-ink')
+  })
+
+  it('splits the mode bar by the share of agents in each mode', async () => {
+    open({
+      ...busyOverview,
+      agents: { ...busyOverview.agents, total: 4, byMode: { NAIVE: 1, HYBRID: 0, AGENTIC: 3 } },
+    } satisfies Overview)
+    const bar = await screen.findByRole('img', { name: 'Agents by mode' })
+
+    expect(Array.from(bar.children, (part) => (part as HTMLElement).style.width)).toEqual([
+      '25%',
+      '0%',
+      '75%',
+    ])
   })
 
   it('leads the chats with the latest, naming a deleted agent and an untitled chat', async () => {
@@ -134,6 +163,8 @@ describe('the parts', () => {
     expect(links[0]).toHaveAttribute('href', '/chat/new')
     expect(links[1]).toHaveAttribute('href', '/chat/c1')
     expect(links[1]).toHaveTextContent('Refund rules')
+    expect(links[1]).toHaveTextContent('Planner')
+    expect(links[1].querySelector('time')).toHaveAttribute('datetime', '2026-12-25T09:00:00Z')
     expect(links[2]).toHaveAttribute('href', '/chat/c2')
     expect(links[2]).toHaveTextContent('New chat')
     expect(links[2].closest('li')).toHaveTextContent('Deleted agent')
@@ -161,6 +192,28 @@ describe('the parts', () => {
     expect(within(kbs).queryAllByTestId('kb-bar')).toHaveLength(0)
   })
 
+  it('draws empty bars for a column of zeros', async () => {
+    open({
+      ...busyOverview,
+      knowledgeBases: {
+        total: 2,
+        documents: 0,
+        items: [
+          { id: 'k1', name: 'Handbook', documents: 0, sections: 0 },
+          { id: 'k2', name: 'Notes', documents: 0, sections: 0 },
+        ],
+      },
+    } satisfies Overview)
+    const kbs = await screen.findByRole('region', { name: /knowledge base/i })
+
+    await userEvent.click(within(kbs).getByRole('button', { name: 'Sections' }))
+    expect(
+      within(kbs)
+        .getAllByTestId('kb-bar')
+        .map((bar) => bar.style.width),
+    ).toEqual(['0%', '0%'])
+  })
+
   it('gives the latest run and scoring, its figures to two decimals', async () => {
     open(busyOverview)
     const evaluation = await screen.findByRole('region', { name: /^Latest evaluation/ })
@@ -177,7 +230,27 @@ describe('the parts', () => {
     expect(within(evaluation).getByText(/faithfulness 0\.90, relevancy 0\.81/)).toBeInTheDocument()
     expect(within(evaluation).getByRole('link', { name: 'Compare scorings' })).toHaveAttribute(
       'href',
-      '/evaluation/compare',
+      '/evaluation/d1',
+    )
+    expect(within(evaluation).getByRole('row', { name: /^Run/ })).toHaveTextContent(
+      'Planner Agentic, fixture-2026.1',
+    )
+    expect(within(evaluation).queryByRole('link', { name: 'an earlier run' })).toBeNull()
+  })
+
+  it('names the run a scoring belongs to when it is not the latest run', async () => {
+    open({
+      ...busyOverview,
+      evaluation: {
+        ...busyOverview.evaluation,
+        latestScoring: { ...busyOverview.evaluation.latestScoring!, runId: 'r0' },
+      },
+    } satisfies Overview)
+    const evaluation = await screen.findByRole('region', { name: /^Latest evaluation/ })
+
+    expect(within(evaluation).getByRole('link', { name: 'an earlier run' })).toHaveAttribute(
+      'href',
+      '/evaluation/run/r0',
     )
   })
 
@@ -198,6 +271,8 @@ describe('the parts', () => {
     const evaluation = await screen.findByRole('region', { name: /^Latest evaluation/ })
 
     expect(within(evaluation).getByRole('link', { name: 'Retrieval run' })).toBeInTheDocument()
+    const runCell = within(evaluation).getByRole('link', { name: 'Retrieval run' }).closest('td')!
+    expect(runCell.textContent).toBe('Retrieval run, fixture-2026.1')
     expect(within(evaluation).getByText('Not scored')).toBeInTheDocument()
   })
 })

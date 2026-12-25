@@ -2,7 +2,7 @@ import type { Overview } from '../../api/api'
 import { countLabel } from '../../utils/text'
 import { formatListTime } from '../../utils/time'
 
-export type StepId = 'kb' | 'documents' | 'agent' | 'chat' | 'import' | 'run' | 'score'
+type StepId = 'kb' | 'documents' | 'agent' | 'chat' | 'import' | 'run' | 'score'
 
 export interface Step {
   id: StepId

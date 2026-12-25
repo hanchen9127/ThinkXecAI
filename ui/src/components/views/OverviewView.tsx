@@ -5,22 +5,25 @@ import { getOverview, type Overview } from '../../api/api'
 import { useRagModes } from '../../hooks/useRagModes'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { cx } from '../../utils/cx'
+import { countLabel } from '../../utils/text'
 import { formatApiTimestamp, formatListTime } from '../../utils/time'
-import { formatMetric } from '../evaluation/evaluation'
+import { formatMetric, RUN_STATUSES, SCORING_STATUSES } from '../evaluation/evaluation'
 import LoadError from '../LoadError'
+import { MODE_BAR, MODE_TAG, QUIET_TAG } from '../overview/modeColours'
 import { overviewSteps, type Step } from '../overview/steps'
 
 const CARD = 'rounded-ui border border-line bg-surface px-5 py-4'
 const HEAD = 'm-0 flex items-baseline justify-between gap-3 text-base font-semibold'
 const LINK = 'text-ink underline-offset-2 hover:underline'
 
-/** A mode's colour, as in the trace: Hybrid and Agentic in their own inks, any other mode quiet. */
-const MODE_TAG: Record<string, string> = {
-  HYBRID: 'border-think/40 bg-think/8 text-think-ink',
-  AGENTIC: 'border-execute/40 bg-execute/8 text-execute-ink',
+/** A list time, with the full time on hover. */
+function When({ at }: { at: string }) {
+  return (
+    <time dateTime={at} title={formatApiTimestamp(at)}>
+      {formatListTime(at)}
+    </time>
+  )
 }
-const MODE_BAR: Record<string, string> = { HYBRID: 'bg-think', AGENTIC: 'bg-execute' }
-const QUIET_TAG = 'border-line bg-ground text-ink'
 
 /**
  * `/` (ADR 105): where to start, as a flow chart beside four summaries (agents, chats, knowledge bases,
@@ -53,7 +56,7 @@ export default function OverviewView() {
 }
 
 function FlowChart({ steps }: { steps: Step[] }) {
-  const byId = Object.fromEntries(steps.map((step) => [step.id, step])) as Record<Step['id'], Step>
+  const step = (id: Step['id']) => <StepBox step={steps.find((s) => s.id === id)!} />
   const down = (
     <span aria-hidden="true" className="block text-center text-field leading-5">
       ↓
@@ -62,15 +65,15 @@ function FlowChart({ steps }: { steps: Step[] }) {
   const blank = <span />
   // Two lanes running down: chat on the left; evaluation on the right, from the agent's row.
   const rows: [React.ReactNode, React.ReactNode][] = [
-    [<StepBox step={byId.kb} />, blank],
+    [step('kb'), blank],
     [down, blank],
-    [<StepBox step={byId.documents} />, blank],
+    [step('documents'), blank],
     [down, blank],
-    [<StepBox step={byId.agent} />, <StepBox step={byId.import} />],
+    [step('agent'), step('import')],
     [down, down],
-    [<StepBox step={byId.chat} />, <StepBox step={byId.run} note="with an agent" />],
+    [step('chat'), <StepBox step={steps.find((s) => s.id === 'run')!} note="with an agent" />],
     [blank, down],
-    [blank, <StepBox step={byId.score} />],
+    [blank, step('score')],
   ]
   return (
     <section aria-labelledby="where-to-start" className={cx(CARD, 'w-82 shrink-0')}>
@@ -100,14 +103,14 @@ function StepBox({ step, note }: { step: Step; note?: string }) {
       aria-current={step.next ? 'step' : undefined}
       className={cx(
         'group relative block rounded-ui border bg-surface px-2.5 py-2 text-sm text-ink no-underline',
-        'transition-colors hover:border-think hover:bg-think/5 motion-reduce:transition-none',
-        'focus-visible:border-think focus-visible:bg-think/5 focus-visible:outline-2 focus-visible:outline-think',
-        step.next ? 'border-2 border-think ring-3 ring-think/15' : 'border-line',
+        'transition-colors hover:border-ink hover:bg-ground motion-reduce:transition-none',
+        'focus-visible:border-ink focus-visible:bg-ground focus-visible:outline-2 focus-visible:outline-ink',
+        step.next ? 'border-2 border-ink ring-3 ring-ink/10' : 'border-line',
       )}
     >
       <span
         aria-hidden="true"
-        className="absolute top-1.5 right-2 text-xs text-think-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+        className="absolute top-1.5 right-2 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
       >
         Open {step.opens}
       </span>
@@ -117,10 +120,10 @@ function StepBox({ step, note }: { step: Step; note?: string }) {
       <span
         className={cx(
           'block text-xs',
-          step.next ? 'font-medium text-think-ink' : step.done ? 'text-ink' : 'text-muted',
+          step.next ? 'font-medium text-ink' : step.done ? 'text-ink' : 'text-muted',
         )}
       >
-        {step.done && <CheckOutlined aria-hidden="true" className="mr-1 text-think" />}
+        {step.done && <CheckOutlined aria-hidden="true" className="mr-1 text-ink" />}
         {step.next ? 'Do this next' : step.state}
       </span>
       {note && <span className="block text-xs text-muted">{note}</span>}
@@ -153,7 +156,7 @@ function Agents({ agents }: { agents: Overview['agents'] }) {
   return (
     <section aria-labelledby="overview-agents" className={CARD}>
       <h2 id="overview-agents" className={HEAD}>
-        {agents.total === 1 ? '1 agent' : `${agents.total} agents`}
+        {countLabel(agents.total, 'agent', 'agents')}
         <Link to="/agent" className={cx(LINK, 'text-sm font-normal')}>
           Manage
         </Link>
@@ -227,14 +230,11 @@ function Chats({ chats, hasAgents }: { chats: Overview['chats']; hasAgents: bool
       </h2>
       <Link
         to={`/chat/${latest.id}`}
-        className="mt-2 block rounded-ui border border-line bg-ground px-3 py-2 text-ink no-underline hover:border-think"
+        className="mt-2 block rounded-ui border border-line bg-ground px-3 py-2 text-ink no-underline hover:border-ink"
       >
         <b className="block font-semibold">{title(latest)}</b>
         <span className="text-xs text-muted">
-          {agent(latest)},{' '}
-          <time dateTime={latest.updatedAt} title={formatApiTimestamp(latest.updatedAt)}>
-            {formatListTime(latest.updatedAt)}
-          </time>
+          {agent(latest)}, <When at={latest.updatedAt} />
         </span>
       </Link>
       {rest.length > 0 && (
@@ -245,10 +245,7 @@ function Chats({ chats, hasAgents }: { chats: Overview['chats']; hasAgents: bool
                 {title(chat)}
               </Link>{' '}
               <span className="text-xs text-muted">
-                {agent(chat)},{' '}
-                <time dateTime={chat.updatedAt} title={formatApiTimestamp(chat.updatedAt)}>
-                  {formatListTime(chat.updatedAt)}
-                </time>
+                {agent(chat)}, <When at={chat.updatedAt} />
               </span>
             </li>
           ))}
@@ -281,7 +278,7 @@ function KnowledgeBases({ kbs }: { kbs: Overview['knowledgeBases'] }) {
         onClick={() => setBars(bars === column ? undefined : column)}
         className={cx(
           'cursor-pointer border-0 bg-transparent p-0 underline underline-offset-2',
-          bars === column ? 'font-semibold text-ink' : 'text-think-ink',
+          bars === column ? 'font-semibold text-ink' : 'text-ink',
         )}
       >
         {text}
@@ -295,7 +292,7 @@ function KnowledgeBases({ kbs }: { kbs: Overview['knowledgeBases'] }) {
           <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-xs bg-hairline">
             <span
               data-testid="kb-bar"
-              className="block h-full bg-think"
+              className="block h-full bg-muted"
               style={{ width: `${(value / largest(column)) * 100}%` }}
             />
           </span>
@@ -362,17 +359,11 @@ function Evaluation({ evaluation }: { evaluation: Overview['evaluation'] }) {
       </Empty>
     )
   }
-  const status = (value: string) => value.charAt(0) + value.slice(1).toLowerCase()
-  const when = (at: string) => (
-    <time dateTime={at} title={formatApiTimestamp(at)}>
-      {formatListTime(at)}
-    </time>
-  )
   return (
     <section aria-labelledby="overview-evaluation" className={CARD}>
       <h2 id="overview-evaluation" className={HEAD}>
         Latest evaluation
-        <Link to="/evaluation/compare" className={cx(LINK, 'text-sm font-normal')}>
+        <Link to={`/evaluation/${run.datasetId}`} className={cx(LINK, 'text-sm font-normal')}>
           Compare scorings
         </Link>
       </h2>
@@ -392,9 +383,11 @@ function Evaluation({ evaluation }: { evaluation: Overview['evaluation'] }) {
               <span className="text-muted">, {run.datasetName}</span>
             </td>
             <td className="py-1 pr-3">
-              {status(run.status)}, {run.casesDone} of {run.casesTotal}
+              {RUN_STATUSES[run.status]}, {run.casesDone} of {run.casesTotal}
             </td>
-            <td className="py-1 text-right text-xs text-muted">{when(run.startedAt)}</td>
+            <td className="py-1 text-right text-xs text-muted">
+              <When at={run.startedAt} />
+            </td>
           </tr>
           <tr className="border-b border-hairline">
             <th scope="row" className="py-1 pr-3 text-left font-semibold">
@@ -410,11 +403,21 @@ function Evaluation({ evaluation }: { evaluation: Overview['evaluation'] }) {
                     , faithfulness {formatMetric(scoring.faithfulness ?? undefined)}, relevancy{' '}
                     {formatMetric(scoring.relevancy ?? undefined)}
                   </span>
+                  {scoring.runId !== run.id && (
+                    <span className="text-muted">
+                      , of{' '}
+                      <Link to={`/evaluation/run/${scoring.runId}`} className={LINK}>
+                        an earlier run
+                      </Link>
+                    </span>
+                  )}
                 </td>
                 <td className="py-1 pr-3">
-                  {status(scoring.status)}, {scoring.casesDone} of {scoring.casesTotal}
+                  {SCORING_STATUSES[scoring.status]}, {scoring.casesDone} of {scoring.casesTotal}
                 </td>
-                <td className="py-1 text-right text-xs text-muted">{when(scoring.startedAt)}</td>
+                <td className="py-1 text-right text-xs text-muted">
+                  <When at={scoring.startedAt} />
+                </td>
               </>
             ) : (
               <td colSpan={3} className="py-1 text-muted">
