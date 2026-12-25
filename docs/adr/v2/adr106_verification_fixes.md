@@ -16,13 +16,17 @@ one case, the chat's timer started again after a reload, and the chat's agent pi
 
 ## Amendment, 2026-12-25
 
-The owner asked for the intro and the Carry on card to be the same height, without empty space in either. This
-replaces look 4A (the card ending after its chats); the rest of decision 5 stands.
+The owner asked for the intro and the Carry on card to be the same height, without the gap under the intro's
+button. This replaces look 4A (the card ending after its chats); the rest of decision 5 stands.
 
 - The top row stretches both cards to one height, which the intro sets.
 - The intro gains a box for each RAG mode, with its name and the description the backend gives, and its button
   moves to the bottom of the card.
-- Carry on shows three chats at once, sharing the card's height, and the rest scroll inside the card.
+- Carry on shows three chats at once, sharing the card's height, and the rest scroll inside the card. With one or
+  two chats each row keeps a third of the card, so rows always look alike; with none, the card's note sits in its
+  middle (owner).
+- While the modes load, three empty boxes hold their place; a load that fails leaves them out. A cut title or agent
+  name shows in full on hover.
 
 ## Options considered
 

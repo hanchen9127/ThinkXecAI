@@ -63,7 +63,7 @@ export default function OverviewView() {
 
 /** What the app is for, and one button for the next step; none once every step is done. */
 function Intro({ next }: { next: Step | undefined }) {
-  const { ragModes } = useRagModes()
+  const { ragModes, loading } = useRagModes()
   return (
     // The intro sets the band's height; its button sits at the bottom (ADR 106, amended 2026-12-25).
     <section aria-labelledby="overview-intro" className={cx(CARD, 'col-span-2 flex flex-col')}>
@@ -78,6 +78,19 @@ function Intro({ next }: { next: Step | undefined }) {
         tool call, and benchmark Naive, Hybrid, and Agentic approaches using a consistent evaluation
         framework.
       </p>
+      {/* While the modes load, three empty boxes hold their place, so the band does not jump; a load that fails
+          leaves them out. */}
+      {loading && ragModes.length === 0 && (
+        <div
+          aria-hidden="true"
+          data-testid="mode-placeholders"
+          className="mt-4 grid grid-cols-3 gap-2.5"
+        >
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="h-24 rounded-ui border border-line bg-ground" />
+          ))}
+        </div>
+      )}
       {ragModes.length > 0 && (
         <ul aria-label="RAG modes" className="m-0 mt-4 grid list-none grid-cols-3 gap-2.5 p-0">
           {ragModes.map((mode) => (
@@ -246,9 +259,14 @@ function useModeLabel(): (mode: string) => string {
   return (mode) => find(mode)?.label ?? mode
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
+function Empty({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <p className="m-0 rounded-ui border border-dashed border-line bg-surface px-3 py-2.5 text-base text-muted">
+    <p
+      className={cx(
+        'm-0 rounded-ui border border-dashed border-line bg-surface px-3 py-2.5 text-base text-muted',
+        className,
+      )}
+    >
       {children}
     </p>
   )
@@ -318,14 +336,16 @@ function Agents({ agents }: { agents: Overview['agents'] }) {
 function Chats({ chats, hasAgents }: { chats: Overview['chats']; hasAgents: boolean }) {
   if (chats.recent.length === 0) {
     return (
-      <Empty>
+      // Stretched to the intro's height, the note sits in the middle of the card (ADR 106, amended 2026-12-25).
+      <Empty className="flex items-center justify-center text-center">
         {hasAgents ? (
-          <>
+          // One span, so the flex note keeps the space between the sentence and the link.
+          <span>
             No chats yet.{' '}
             <Link to="/chat/new" className="font-medium text-ink">
               Start a chat
             </Link>
-          </>
+          </span>
         ) : (
           'No chats yet. A chat needs an agent first.'
         )}
@@ -335,7 +355,7 @@ function Chats({ chats, hasAgents }: { chats: Overview['chats']; hasAgents: bool
   const title = (chat: (typeof chats.recent)[number]) => chat.title ?? 'New chat'
   const agent = (chat: (typeof chats.recent)[number]) => chat.agentName ?? 'Deleted agent'
   return (
-    <section aria-labelledby="overview-chats" className={cx(CARD, 'flex min-h-0 flex-col')}>
+    <section aria-labelledby="overview-chats" className={cx(CARD, 'flex flex-col')}>
       <h2 id="overview-chats" className={HEAD}>
         Carry on
         <Link to="/chat/new" className={cx(LINK, 'text-base font-normal')}>
@@ -343,7 +363,9 @@ function Chats({ chats, hasAgents }: { chats: Overview['chats']; hasAgents: bool
         </Link>
       </h2>
       {/* Three chats show at once, sharing the card's height, which the intro sets; the rest scroll inside the
-          card (ADR 106, amended 2026-12-25). The latest is shaded. */}
+          card (ADR 106, amended 2026-12-25). The latest is shaded. With basis-0 the list adds nothing to the row's
+          height, so five chats never make the card taller than the intro; min-h-48 keeps three rows readable if
+          the intro is short. */}
       <ul
         aria-label="Latest chats"
         className="m-0 mt-2 flex min-h-48 flex-1 basis-0 list-none flex-col overflow-y-auto p-0"
@@ -357,8 +379,10 @@ function Chats({ chats, hasAgents }: { chats: Overview['chats']; hasAgents: bool
                 index === 0 && 'bg-ground',
               )}
             >
-              <b className="truncate font-semibold">{title(chat)}</b>
-              <span className="truncate text-sm text-muted">
+              <b className="truncate font-semibold" title={title(chat)}>
+                {title(chat)}
+              </b>
+              <span className="truncate text-sm text-muted" title={agent(chat)}>
                 {agent(chat)}, <When at={chat.updatedAt} />
               </span>
             </Link>
