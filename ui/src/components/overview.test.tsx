@@ -153,6 +153,7 @@ describe('Carry on with five chats', () => {
   })
 })
 
+// Scenario: No chats
 describe('Carry on with no chats', () => {
   it('centres its note as one line, keeping the space before the link', async () => {
     open({ ...busyOverview, chats: { total: 0, recent: [] } } satisfies Overview)
@@ -197,6 +198,7 @@ describe('the intro', () => {
     expect(within(intro()).getByRole('link').parentElement).toHaveClass('mt-auto')
   })
 
+  // Scenario: The modes are loading
   it("holds the modes' place with three empty boxes while they load", async () => {
     const modes = deferred<typeof RAG_MODES>()
     open(emptyOverview, () => modes.promise)
