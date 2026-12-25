@@ -628,6 +628,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rag-modes": {
         parameters: {
             query?: never;
@@ -696,6 +712,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgentItemVO: {
+            id: string;
+            name: string;
+            ragMode: string;
+        };
         AgentVO: {
             allowedKbs: string[];
             allowedToolPacks: string[];
@@ -764,6 +785,14 @@ export interface components {
         AgenticReportVO: {
             byQuestionType: components["schemas"]["AgenticQuestionTypeVO"][];
             overall: components["schemas"]["AgenticFiguresVO"];
+        };
+        AgentsVO: {
+            byMode: {
+                [key: string]: number;
+            };
+            items: components["schemas"]["AgentItemVO"][];
+            /** Format: int32 */
+            total: number;
         };
         ApiResponseAgentVO: {
             /** Format: int32 */
@@ -975,6 +1004,12 @@ export interface components {
             data: components["schemas"]["ToolVO"][];
             message: string;
         };
+        ApiResponseOverviewVO: {
+            /** Format: int32 */
+            code: number;
+            data: components["schemas"]["OverviewVO"];
+            message: string;
+        };
         ApiResponseReEmbedVO: {
             /** Format: int32 */
             code: number;
@@ -1044,6 +1079,14 @@ export interface components {
             /** @enum {string} */
             split: "DEV" | "TEST";
         };
+        ChatItemVO: {
+            agentId: string | null;
+            agentName: string | null;
+            id: string;
+            title: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         ChatMessageMetadata: {
             askUser?: components["schemas"]["AskUserMetadata"];
             toolCalls?: components["schemas"]["ToolCallMetadata"][];
@@ -1089,6 +1132,11 @@ export interface components {
             title: string | null;
             /** Format: date-time */
             updatedAt: string;
+        };
+        ChatsVO: {
+            recent: components["schemas"]["ChatItemVO"][];
+            /** Format: int32 */
+            total: number;
         };
         ChunkRefVO: {
             chunkId: string;
@@ -1392,6 +1440,12 @@ export interface components {
             statement: string | null;
             toolResults: string[] | null;
         };
+        EvaluationVO: {
+            /** Format: int32 */
+            datasets: number;
+            latestRun: components["schemas"]["LatestRunVO"];
+            latestScoring: components["schemas"]["LatestScoringVO"];
+        };
         EvidenceVO: {
             chunk: components["schemas"]["ChunkRefVO"] | null;
             docId: string;
@@ -1457,6 +1511,14 @@ export interface components {
             kbId: string;
             kbName: string;
         };
+        KnowledgeBaseItemVO: {
+            /** Format: int32 */
+            documents: number;
+            id: string;
+            name: string;
+            /** Format: int32 */
+            sections: number;
+        };
         KnowledgeBaseVO: {
             /** Format: date-time */
             createdAt: string;
@@ -1465,6 +1527,48 @@ export interface components {
             name: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        KnowledgeBasesVO: {
+            /** Format: int32 */
+            documents: number;
+            items: components["schemas"]["KnowledgeBaseItemVO"][];
+            /** Format: int32 */
+            total: number;
+        };
+        LatestRunVO: {
+            agentName: string | null;
+            /** Format: int32 */
+            casesDone: number;
+            /** Format: int32 */
+            casesTotal: number;
+            datasetId: string;
+            datasetName: string;
+            id: string;
+            /** @enum {string} */
+            kind: "RETRIEVAL" | "AGENT";
+            ragMode: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            /** @enum {string} */
+            status: "RUNNING" | "COMPLETED" | "FAILED" | "STOPPED";
+        };
+        LatestScoringVO: {
+            /** Format: int32 */
+            casesDone: number;
+            /** Format: int32 */
+            casesTotal: number;
+            /** Format: double */
+            faithfulness: number | null;
+            id: string;
+            /** Format: double */
+            passRate: number | null;
+            /** Format: double */
+            relevancy: number | null;
+            runId: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** @enum {string} */
+            status: "RUNNING" | "COMPLETED" | "FAILED" | "STOPPED";
         };
         MeansVO: {
             /** Format: int32 */
@@ -1487,6 +1591,12 @@ export interface components {
             cases: number;
             /** @enum {string} */
             outcome: "ANSWERED" | "TERMINATED" | "ASKED_USER" | "MAX_STEPS" | "MODEL_CALLS" | "FAILED";
+        };
+        OverviewVO: {
+            agents: components["schemas"]["AgentsVO"];
+            chats: components["schemas"]["ChatsVO"];
+            evaluation: components["schemas"]["EvaluationVO"];
+            knowledgeBases: components["schemas"]["KnowledgeBasesVO"];
         };
         ProvenanceVO: {
             /** Format: int32 */
@@ -2867,6 +2977,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseReEmbedVO"];
+                };
+            };
+        };
+    };
+    overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseOverviewVO"];
                 };
             };
         };

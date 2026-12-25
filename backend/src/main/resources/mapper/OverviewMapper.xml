@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.thinkxecai.mapper.OverviewMapper">
+
+    <!-- The id breaks ties, so two rows made in the same instant keep one order. -->
+    <select id="listAgents" resultType="com.thinkxecai.model.entity.OverviewAgentEntity">
+        SELECT id, name, rag_mode
+        FROM agent
+        ORDER BY created_at DESC, id
+    </select>
+
+    <select id="countChats" resultType="int">
+        SELECT count(*) FROM chat_session WHERE eval_run_id IS NULL
+    </select>
+
+    <select id="listRecentChats" resultType="com.thinkxecai.model.entity.OverviewChatEntity">
+        SELECT s.id, s.title, a.id AS agent_id, a.name AS agent_name, s.updated_at
+        FROM chat_session s
+        LEFT JOIN agent a ON a.id = s.agent_id
+        WHERE s.eval_run_id IS NULL
+        ORDER BY s.updated_at DESC, s.id
+        LIMIT #{limit}
+    </select>
+
+    <select id="listKnowledgeBases" resultType="com.thinkxecai.model.entity.OverviewKbEntity">
+        SELECT kb.id, kb.name,
+               (SELECT count(*) FROM document d WHERE d.kb_id = kb.id)::int AS documents,
+               (SELECT count(*) FROM chunk_bge_m3 c WHERE c.kb_id = kb.id)::int AS sections
+        FROM knowledge_base kb
+        ORDER BY kb.name, kb.id
+    </select>
+
+    <select id="countDatasets" resultType="int">
+        SELECT count(*) FROM eval_dataset
+    </select>
+
+    <select id="selectLatestRun" resultType="com.thinkxecai.model.entity.OverviewRunEntity">
+        SELECT r.id, r.dataset_id, d.name AS dataset_name, r.kind, r.agent::text AS agent, r.status,
+               r.cases_done, r.cases_total, r.started_at
+        FROM eval_run r
+        JOIN eval_dataset d ON d.id = r.dataset_id
+        ORDER BY r.started_at DESC, r.id
+        LIMIT 1
+    </select>
+
+    <select id="selectLatestScoring" resultType="com.thinkxecai.model.entity.EvalScoringEntity">
+        SELECT id, run_id, status, reason, cases_total, cases_done, started_at, finished_at
+        FROM eval_scoring
+        ORDER BY started_at DESC, id
+        LIMIT 1
+    </select>
+
+</mapper>
