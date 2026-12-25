@@ -26,7 +26,7 @@ tool use by rule, and lists each answer for a judge outside the application, wit
 three scorings are compared side by side, and the three modes' answers on the test split are recorded: Hybrid's pass
 more often than Naive's, and Agentic's pass more often than the others on multi-turn cases and less often on
 single-turn ones. The
-decisions are ADR 068–103 in
+decisions are ADR 068–105 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -358,6 +358,15 @@ decisions are ADR 068–103 in
   completed yet or a server error.
 - Every evaluation screen shows its means and shares to two decimals, so a table scans at a glance.
 
+### Overview
+
+- `GET /api/overview` summarises the app in one read (ADR 105): the agents with a count by mode, the five chats
+  changed last, each knowledge base with its documents and sections, the number of datasets, and the newest run and
+  scoring, the scoring with its overall pass rate, faithfulness and relevancy once it has completed.
+- The app opens on an overview page at `/`, the first link of the rail: a flow chart of where to start, whose
+  first step not done is marked next, beside the agents by mode, the latest chats, the knowledge bases and the
+  latest evaluation. A new chat stays at `/chat/new`.
+
 ### Chat
 
 - A question shows what its retrieval returned on its band: "With 3 sections from Store policies and
@@ -490,7 +499,7 @@ decisions are ADR 068–103 in
 
 ### Quality
 
-- 1804 backend tests and 563 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1815 backend tests and 585 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

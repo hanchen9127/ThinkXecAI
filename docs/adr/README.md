@@ -112,5 +112,7 @@ Short records of the important decisions in ThinkXecAI: the problem, the options
 | [101](v2/adr101_mode_comparison.md) | The three modes are compared side by side on the cases all of them scored, and DeepEval on a local model cross-checks the judges; no hand labels | 2026-12-23 |
 | [102](v2/adr102_reliable_sending.md) | A chat run is stored with its message, a required request id makes sending safe, a restart marks runs interrupted and Try again reruns them | 2026-12-24 |
 | [103](v2/adr103_sse_resume_and_streaming.md) | Saved messages are numbered per session, a reconnect reads what it missed, and chat answers stream as they are written | 2026-12-24 |
+| [104](v2/adr104_defer_answer_feedback.md) | Hand-written cases and answer feedback move to a later version | 2026-12-25 |
+| [105](v2/adr105_overview_page.md) | The app opens on an overview page, read from one summary request, with a flow chart of where to start | 2026-12-25 |
 
 New ADRs follow the format in these files: Status, Context, Options considered, Decision, Trade-offs. A changed decision gets a new ADR that supersedes the old one.

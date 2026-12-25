@@ -5,7 +5,7 @@ import { cx } from '../utils/cx'
 import type { Section } from './sections'
 
 /**
- * The rail plus the list panel of the open section. The panel scrolls on its own (ADR 063); on a
+ * The rail plus the list panel of the open section, if it has one (the overview has none, ADR 105). The panel scrolls on its own (ADR 063); on a
  * narrow screen it fills the screen on a list route and is hidden on an item.
  */
 export default function Sidebar({
@@ -15,21 +15,23 @@ export default function Sidebar({
 }: {
   active: Section | null
   hiddenWhenNarrow: boolean
-  children: ReactNode
+  children?: ReactNode
 }) {
   return (
     <>
       <SideMenu active={active} />
-      <aside
-        className={cx(
-          'box-border min-h-0 flex-1 flex-col gap-5 overflow-y-auto bg-surface px-6 pt-5.5 pb-7',
-          'wide:flex wide:flex-none wide:basis-panel wide:border-r wide:border-line',
-          hiddenWhenNarrow ? 'hidden' : 'flex',
-        )}
-      >
-        <Wordmark className="hidden wide:block" />
-        {children}
-      </aside>
+      {children !== undefined && (
+        <aside
+          className={cx(
+            'box-border min-h-0 flex-1 flex-col gap-5 overflow-y-auto bg-surface px-6 pt-5.5 pb-7',
+            'wide:flex wide:flex-none wide:basis-panel wide:border-r wide:border-line',
+            hiddenWhenNarrow ? 'hidden' : 'flex',
+          )}
+        >
+          <Wordmark className="hidden wide:block" />
+          {children}
+        </aside>
+      )}
     </>
   )
 }

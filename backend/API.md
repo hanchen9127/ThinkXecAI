@@ -622,6 +622,27 @@ GET    /eval/comparisons?scorings={scoringId},{scoringId}[,{scoringId}]
 | `404`  | An unknown scoring                                                                                      |
 | `409`  | A scoring that is not completed                                                                         |
 
+## Overview
+
+```
+GET    /overview
+```
+
+- **What it gives.** Everything the overview page shows, read in one transaction (ADR 105):
+  `{ agents, chats, knowledgeBases, evaluation }`.
+- **`agents`** is `{ total, byMode, items }`: `byMode` has a count for every registered RAG mode, 0 included, and
+  `items` is every agent as `{ id, name, ragMode }`, newest first.
+- **`chats`** is `{ total, recent }`: the five chats changed last, newest first, as
+  `{ id, title, agentId, agentName, updatedAt }`. An evaluation run's sessions are not chats. A chat whose agent was
+  deleted has a null `agentId` and `agentName`.
+- **`knowledgeBases`** is `{ total, documents, items }`: `documents` is the sum, and `items` is every knowledge base
+  as `{ id, name, documents, sections }`, by name.
+- **`evaluation`** is `{ datasets, latestRun, latestScoring }`. `latestRun` is the run of any dataset started last:
+  `{ id, datasetId, datasetName, kind, agentName, ragMode, status, casesDone, casesTotal, startedAt }`, with the agent
+  as it was run, and a null `agentName` and `ragMode` for a retrieval run. `latestScoring` is the scoring started
+  last: `{ id, runId, status, casesDone, casesTotal, startedAt, passRate, faithfulness, relevancy }`, its figures the
+  report's overall ones, null until it has completed. Either is null when there is none.
+
 ## Outside `/api`
 
 - `GET /health` and `GET /sse-test` return plain text `ok`.

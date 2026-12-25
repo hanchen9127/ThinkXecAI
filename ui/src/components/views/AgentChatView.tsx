@@ -36,7 +36,7 @@ import RetrievedSections from '../chat/RetrievedSections'
 import LoadError from '../LoadError'
 
 /**
- * A new chat at `/`, `/chat/new`, and on a wide screen `/chat` (on a narrow one `/chat` is the list,
+ * A new chat at `/chat/new`, and on a wide screen `/chat` (on a narrow one `/chat` is the list,
  * ADR 063); `?agent=<id>` chooses its agent. An existing chat at `/chat/:chatSessionId`.
  */
 export default function AgentChatView() {

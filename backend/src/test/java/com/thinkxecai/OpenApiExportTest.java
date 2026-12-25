@@ -52,6 +52,7 @@ class OpenApiExportTest {
             Map.entry("/api/documents/upload", List.of("post")),
             Map.entry("/api/tools", List.of("get")),
             Map.entry("/api/tool-packs", List.of("get")),
+            Map.entry("/api/overview", List.of("get")),
             Map.entry("/api/rag-modes", List.of("get")),
             Map.entry("/api/retrieval-log/session/{sessionId}", List.of("get")),
             Map.entry("/api/case-conditions/session/{sessionId}", List.of("get")),

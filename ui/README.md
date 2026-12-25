@@ -5,7 +5,15 @@ README for running the whole system.
 
 ## Using the app
 
-The icon rail on the left switches between four lists:
+The app opens on the **Overview** (ADR 105), the first link of the icon rail. A flow chart of where to
+start runs down its left: Knowledge base, Documents, Agent, Chat, and beside it Import benchmark, Run,
+Score. Each box says what exists and opens its page; the first step not done is outlined as the next
+one, and none once all are done. Beside it are the agents, a bar by mode and a tag per agent in its
+mode's colour; the latest chat to carry on, with four more; each knowledge base with its documents and
+sections, shown as bars when their heading is pressed; and the latest run and scoring, figures to two
+decimals. An empty part says what it needs and links to where to make it.
+
+The rest of the rail switches between four lists:
 
 - **Agents** — New agent opens a dialog with sections (basics, model, tools, knowledge, chat
   options). Knowledge starts with the RAG mode, one card per mode the backend has, the default
