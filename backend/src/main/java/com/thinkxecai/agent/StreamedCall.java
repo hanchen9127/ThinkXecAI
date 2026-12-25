@@ -2,8 +2,10 @@ package com.thinkxecai.agent;
 
 import com.thinkxecai.agent.model.ModelStream;
 import com.thinkxecai.agent.model.StreamedReply;
+import com.thinkxecai.agent.model.ToolCallMarkup;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -33,16 +35,26 @@ class StreamedCall {
     private final UUID sessionId;
     private final LongSupplier nanos;
     private final boolean endsWithFinish;
+    private final ToolCallMarkup markup;
 
-    /** @param endsWithFinish the model's whole stream carries a finish reason: one without was cut short */
+    /**
+     * @param endsWithFinish the model's whole stream carries a finish reason: one without was cut short
+     * @param markup         markers of tool calls written as text: the text so far is published only up to one
+     */
     StreamedCall(ChatClient streamClient, ModelStream modelStream, GeneratedMessagePublisher publisher, UUID sessionId,
-                 LongSupplier nanos, boolean endsWithFinish) {
+                 LongSupplier nanos, boolean endsWithFinish, ToolCallMarkup markup) {
         this.streamClient = streamClient;
         this.modelStream = modelStream;
         this.publisher = publisher;
         this.sessionId = sessionId;
         this.nanos = nanos;
         this.endsWithFinish = endsWithFinish;
+        this.markup = markup;
+    }
+
+    /** @return whether a reply without tool calls wrote its calls as text instead (ADR 106) */
+    boolean writesToolCallsAsText(AssistantMessage reply) {
+        return !reply.hasToolCalls() && markup.foundIn(reply.getText());
     }
 
     /** @return the joined reply, or null when the stream carried none */
@@ -88,7 +100,7 @@ class StreamedCall {
         }
 
         private void publishIfChanged(long now) {
-            String soFar = text.toString();
+            String soFar = markup.cut(text.toString());
             if (soFar.isEmpty() || soFar.equals(published)) {
                 return;
             }

@@ -378,3 +378,9 @@ Uploaded files are stored under `data/documents/` relative to the backend's work
   thinking. Gemini streams through a client of its own that does not retry by itself; its whole stream is cut
   after 15 minutes (`thinkxecai.chat.gemini-stream-timeout`, which must be positive), far above any answer, as
   its client reads a stream on a thread that only that limit frees if Gemini stops sending.
+- **Tool calls written as text.** A model sometimes writes its tool calls into its reply as text instead of making
+  them (ADR 106). `thinkxecai.chat.tool-call-markers` lists the text that marks them, DeepSeek's today: a chat
+  reply with no tool calls that holds one is not saved but asked once more, and a second such reply ends the run
+  with the "model did not respond" notice. While a reply streams, its text is shown only up to a marker. An
+  evaluation run keeps what the model wrote. Another model's markup is one more entry in the list; an empty list
+  checks nothing.

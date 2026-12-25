@@ -54,6 +54,9 @@ import static org.mockito.Mockito.when;
  */
 class AgentRunnerTest extends ServiceTestSupport {
 
+    /** DeepSeek's marker of tool calls written as text, as application.yaml sets it. */
+    private static final String MARKER = "<｜｜DSML｜｜";
+
     private static final String MODEL = "deepseek-flash";
     private static final ObjectMapper JSON = new ObjectMapper();
     /** A run nobody stops. */
@@ -464,6 +467,34 @@ class AgentRunnerTest extends ServiceTestSupport {
         assertThat(prompt(1).getInstructions()).noneMatch(message ->
                 message instanceof AssistantMessage assistant && assistant.hasToolCalls());
         assertThat(lastContent()).isEqualTo("Hi");
+    }
+
+    // Scenario: Markup, then an answer (ADR 106)
+    @Test
+    void aReplyThatWritesToolCallsAsTextIsAskedAgainAndOnlyTheAnswerIsSaved() {
+        UUID question = userPosts("Which refunds failed?");
+        model.thenReply("Let me look. " + MARKER + " invoke name=\"readDocument\"").thenReply("Two refunds failed.");
+
+        runner.run(agent, session, question, NOT_STOPPED);
+
+        assertThat(roles()).containsExactly("user", "assistant");
+        assertThat(lastContent()).isEqualTo("Two refunds failed.");
+        assertThat(model.prompts).hasSize(2);
+        assertThat(chatRun(question)).isEqualTo(ended("ANSWERED", 1));
+    }
+
+    // Scenario: Markup twice
+    @Test
+    void aReplyThatWritesToolCallsAsTextTwiceEndsWithTheModelNotice() {
+        UUID question = userPosts("Which refunds failed?");
+        model.thenReply(MARKER + " invoke").thenReply("Still " + MARKER);
+
+        runner.run(agent, session, question, NOT_STOPPED);
+
+        assertThat(roles()).containsExactly("user", "assistant");
+        assertThat(lastContent()).isEqualTo(AgentNotices.MODEL_FAILED);
+        assertThat(model.prompts).hasSize(2);
+        assertThat(chatRun(question)).isEqualTo(ended("FAILED", 0));
     }
 
     @Test
