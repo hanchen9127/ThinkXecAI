@@ -1,4 +1,3 @@
-import { CheckOutlined } from '@ant-design/icons'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { getOverview, type Overview } from '../../api/api'
@@ -12,8 +11,8 @@ import LoadError from '../LoadError'
 import { MODE_BAR, MODE_TAG, QUIET_TAG } from '../overview/modeColours'
 import { overviewSteps, type Step } from '../overview/steps'
 
-const CARD = 'rounded-ui border border-line bg-surface px-5 py-4'
-const HEAD = 'm-0 flex items-baseline justify-between gap-3 text-base font-semibold'
+const CARD = 'rounded-ui border border-line bg-surface px-5.5 py-5'
+const HEAD = 'm-0 flex items-baseline justify-between gap-3 text-lg font-semibold'
 const LINK = 'text-ink underline-offset-2 hover:underline'
 
 /** A list time, with the full time on hover. */
@@ -26,116 +25,205 @@ function When({ at }: { at: string }) {
 }
 
 /**
- * `/` (ADR 105): where to start, as a flow chart beside four summaries (agents, chats, knowledge bases,
- * the latest evaluation), all read from one `GET /api/overview`.
+ * `/` (ADR 105, amended): an intro naming the next step beside the latest chats, four number tiles, then the steps
+ * as a numbered list beside the agents, knowledge bases and latest evaluation, all from one `GET /api/overview`.
  */
 export default function OverviewView() {
   const overview = useRemoteData(getOverview)
+  const data = overview.data
+  const steps = data && overviewSteps(data)
   return (
-    <div className="flex flex-col gap-5 px-8 py-9">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4.5 px-10 py-8">
       <h1 className="m-0 text-xl font-semibold">Overview</h1>
       {overview.error !== undefined && (
         <LoadError what="the overview" error={overview.error} onRetry={overview.reload} />
       )}
-      {overview.loading && !overview.data && (
-        <p className="m-0 text-muted">Loading the overview…</p>
-      )}
-      {overview.data && (
-        <div className="flex items-start gap-4">
-          <FlowChart steps={overviewSteps(overview.data)} />
-          <div className="flex min-w-0 flex-col gap-4">
-            <Agents agents={overview.data.agents} />
-            <Chats chats={overview.data.chats} hasAgents={overview.data.agents.total > 0} />
-            <KnowledgeBases kbs={overview.data.knowledgeBases} />
-            <Evaluation evaluation={overview.data.evaluation} />
+      {overview.loading && !data && <p className="m-0 text-muted">Loading the overview…</p>}
+      {data && steps && (
+        <>
+          <div className="grid grid-cols-3 gap-4.5">
+            <Intro next={steps.find((step) => step.next)} />
+            <Chats chats={data.chats} hasAgents={data.agents.total > 0} />
           </div>
-        </div>
+          <Tiles overview={data} />
+          <div className="grid grid-cols-2 items-start gap-4.5">
+            <WhereToStart steps={steps} />
+            <div className="flex min-w-0 flex-col gap-4.5">
+              <Agents agents={data.agents} />
+              <KnowledgeBases kbs={data.knowledgeBases} />
+              <Evaluation evaluation={data.evaluation} />
+            </div>
+          </div>
+        </>
       )}
     </div>
   )
 }
 
-function FlowChart({ steps }: { steps: Step[] }) {
-  const step = (id: Step['id'], note?: string) => (
-    <StepBox step={steps.find((s) => s.id === id)!} note={note} />
-  )
-  const down = (
-    <span aria-hidden="true" className="block text-center text-field leading-5">
-      ↓
-    </span>
-  )
-  const blank = <span />
-  // Two lanes running down: chat on the left; evaluation on the right, from the agent's row.
-  const rows: [React.ReactNode, React.ReactNode][] = [
-    [step('kb'), blank],
-    [down, blank],
-    [step('documents'), blank],
-    [down, blank],
-    [step('agent'), step('import')],
-    [down, down],
-    [step('chat'), step('run', 'with an agent')],
-    [blank, down],
-    [blank, step('score')],
-  ]
+/** What the app is for, and one button for the next step; none once every step is done. */
+function Intro({ next }: { next: Step | undefined }) {
   return (
-    <section aria-labelledby="where-to-start" className={cx(CARD, 'w-82 shrink-0')}>
-      <h2 id="where-to-start" className={cx(HEAD, 'mb-3')}>
-        Where to start
+    <section aria-labelledby="overview-intro" className={cx(CARD, 'col-span-2')}>
+      <p className="m-0 mb-1 text-base font-semibold text-muted">ThinkXecAI</p>
+      <h2 id="overview-intro" className="m-0 mb-2.5 max-w-2xl text-3xl leading-tight font-semibold">
+        Agents that answer from your documents, show every step, and can be measured.
       </h2>
-      <div className="grid grid-cols-2 gap-x-2.5">
-        <p className="m-0 pb-1 text-xs text-muted">Chat</p>
-        <p className="m-0 pb-1 text-xs text-muted">Evaluate</p>
-        {rows.flatMap(([left, right], i) => [
-          <div key={`${i}l`}>{left}</div>,
-          <div key={`${i}r`}>{right}</div>,
-        ])}
-      </div>
-      <p className="m-0 mt-3 text-xs text-muted">
-        A run asks an agent the benchmark's questions, so evaluating starts once an agent exists.
+      <p className="m-0 max-w-3xl text-base leading-relaxed text-muted">
+        Each agent reasons in a Think-Execute loop over its knowledge bases, in one of three RAG
+        modes: Naive, Hybrid or Agentic. Every search and tool call is kept with where it came from,
+        so the modes can be scored on a benchmark and compared on quality and cost.
       </p>
+      {next && (
+        <Link
+          to={next.to}
+          className="mt-4 inline-block rounded-ui bg-ink px-4 py-2 text-base font-semibold text-white no-underline hover:bg-ink/90"
+        >
+          {next.action}
+        </Link>
+      )}
     </section>
   )
 }
 
-function StepBox({ step, note }: { step: Step; note?: string }) {
+function Tile({
+  label,
+  count,
+  note,
+  to,
+}: {
+  label: string
+  count: number
+  note: string
+  to: string
+}) {
+  return (
+    <Link
+      to={to}
+      aria-label={`${label}: ${count}, ${note}`}
+      className="block rounded-ui border border-line bg-surface px-4.5 py-3.5 text-ink no-underline hover:border-ink"
+    >
+      <span className="block text-sm text-muted">{label}</span>
+      <b className="block text-3xl font-semibold">{count}</b>
+      <span className="block text-sm text-muted">{note}</span>
+    </Link>
+  )
+}
+
+function Tiles({ overview }: { overview: Overview }) {
+  const { find } = useRagModes()
+  const { agents, chats, knowledgeBases, evaluation } = overview
+  const modes = Object.entries(agents.byMode)
+    .filter(([, count]) => count > 0)
+    .map(([mode, count]) => `${find(mode)?.label ?? mode} ${count}`)
+    .join(', ')
+  const sections = knowledgeBases.items.reduce((sum, kb) => sum + kb.sections, 0)
+  const latestChat = chats.recent[0]
+  const run = evaluation.latestRun
+  return (
+    <div className="grid grid-cols-4 gap-3.5">
+      <Tile
+        label="Agents"
+        count={agents.total}
+        note={agents.total > 0 ? modes : 'None yet'}
+        to="/agent"
+      />
+      <Tile
+        label="Chats"
+        count={chats.total}
+        note={latestChat ? `Latest ${formatListTime(latestChat.updatedAt)}` : 'None yet'}
+        to="/chat"
+      />
+      <Tile
+        label="Knowledge bases"
+        count={knowledgeBases.total}
+        note={
+          knowledgeBases.total > 0
+            ? `${countLabel(knowledgeBases.documents, 'document', 'documents')}, ${countLabel(sections, 'section', 'sections')}`
+            : 'None yet'
+        }
+        to="/knowledge-base"
+      />
+      <Tile
+        label="Evaluation sets"
+        count={evaluation.datasets}
+        note={
+          run
+            ? `Latest run ${formatListTime(run.startedAt)}`
+            : evaluation.datasets > 0
+              ? 'No runs yet'
+              : 'Benchmark not imported'
+        }
+        to="/evaluation"
+      />
+    </div>
+  )
+}
+
+const LANES: Record<Step['lane'], string> = {
+  chat: 'Chat',
+  evaluate: 'Evaluate, once an agent exists',
+}
+
+function WhereToStart({ steps }: { steps: Step[] }) {
+  return (
+    <section aria-labelledby="where-to-start" className={CARD}>
+      <h2 id="where-to-start" className={cx(HEAD, 'mb-1')}>
+        Where to start
+      </h2>
+      {(['chat', 'evaluate'] as const).map((lane) => (
+        <div key={lane}>
+          <p className="m-0 mt-3 mb-1 text-sm text-muted">{LANES[lane]}</p>
+          <ol className="m-0 list-none p-0">
+            {steps
+              .filter((step) => step.lane === lane)
+              .map((step) => (
+                <li key={step.id}>
+                  <StepRow step={step} number={steps.indexOf(step) + 1} />
+                </li>
+              ))}
+          </ol>
+        </div>
+      ))}
+    </section>
+  )
+}
+
+function StepRow({ step, number }: { step: Step; number: number }) {
   return (
     <Link
       to={step.to}
-      aria-label={`${step.title}: ${step.next ? 'do this next' : step.done ? `done, ${step.state}` : step.state}. Opens ${step.opens}.`}
+      aria-label={`${number}. ${step.title}: ${step.next ? 'do this next' : step.done ? `done, ${step.state}` : step.state}. Opens ${step.opens}.`}
       aria-current={step.next ? 'step' : undefined}
       className={cx(
-        'group relative block rounded-ui border bg-surface px-2.5 py-2 text-sm text-ink no-underline',
+        '-mx-2.5 flex items-center gap-2.5 rounded-ui border border-transparent px-2.5 py-2.5 text-ink no-underline',
         'transition-colors hover:border-ink hover:bg-ground motion-reduce:transition-none',
         'focus-visible:border-ink focus-visible:bg-ground focus-visible:outline-2 focus-visible:outline-ink',
-        step.next ? 'border-2 border-ink ring-3 ring-ink/10' : 'border-line',
       )}
     >
-      <span
-        aria-hidden="true"
-        className="absolute top-1.5 right-2 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
-      >
-        Open {step.opens}
+      <span className="w-7 shrink-0 text-base text-field">{number}</span>
+      <span className="min-w-0 flex-1">
+        <b className="block text-base font-semibold">{step.title}</b>
+        <span className="block text-sm text-muted">{step.description}</span>
       </span>
-      <b className="block font-semibold group-hover:underline group-focus-visible:underline">
-        {step.title}
-      </b>
       <span
         className={cx(
-          'block text-xs',
-          step.next ? 'font-medium text-ink' : step.done ? 'text-ink' : 'text-muted',
+          'shrink-0 text-sm whitespace-nowrap',
+          step.next
+            ? 'rounded-full border-2 border-ink px-2.5 py-0.5 font-semibold'
+            : step.done
+              ? 'text-ink'
+              : 'text-muted',
         )}
       >
-        {step.done && <CheckOutlined aria-hidden="true" className="mr-1 text-ink" />}
-        {step.next ? 'Do this next' : step.state}
+        {step.next ? 'Do this next' : step.done ? `✓ ${step.state}` : step.state}
       </span>
-      {note && <span className="block text-xs text-muted">{note}</span>}
     </Link>
   )
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
-    <p className="m-0 rounded-ui border border-dashed border-line bg-surface px-3 py-2.5 text-sm text-muted">
+    <p className="m-0 rounded-ui border border-dashed border-line bg-surface px-3 py-2.5 text-base text-muted">
       {children}
     </p>
   )
@@ -159,7 +247,7 @@ function Agents({ agents }: { agents: Overview['agents'] }) {
     <section aria-labelledby="overview-agents" className={CARD}>
       <h2 id="overview-agents" className={HEAD}>
         {countLabel(agents.total, 'agent', 'agents')}
-        <Link to="/agent" className={cx(LINK, 'text-sm font-normal')}>
+        <Link to="/agent" className={cx(LINK, 'text-base font-normal')}>
           Manage
         </Link>
       </h2>
@@ -176,7 +264,7 @@ function Agents({ agents }: { agents: Overview['agents'] }) {
           />
         ))}
       </div>
-      <p className="m-0 mt-1 mb-2.5 flex flex-wrap gap-x-4 text-xs text-muted">
+      <p className="m-0 mt-1 mb-2.5 flex flex-wrap gap-x-4 text-sm text-muted">
         {modes.map(([mode, count]) => (
           <span key={mode}>
             {label(mode)} {count}
@@ -189,7 +277,7 @@ function Agents({ agents }: { agents: Overview['agents'] }) {
             <Link
               to={`/agent/${agent.id}`}
               className={cx(
-                'inline-flex items-baseline gap-1.5 rounded-full border px-2.5 py-0.5 text-sm no-underline hover:underline',
+                'inline-flex items-baseline gap-1.5 rounded-full border px-2.5 py-0.5 text-base no-underline hover:underline',
                 MODE_TAG[agent.ragMode] ?? QUIET_TAG,
               )}
             >
@@ -226,7 +314,7 @@ function Chats({ chats, hasAgents }: { chats: Overview['chats']; hasAgents: bool
     <section aria-labelledby="overview-chats" className={CARD}>
       <h2 id="overview-chats" className={HEAD}>
         Carry on
-        <Link to="/chat/new" className={cx(LINK, 'text-sm font-normal')}>
+        <Link to="/chat/new" className={cx(LINK, 'text-base font-normal')}>
           New chat
         </Link>
       </h2>
@@ -235,18 +323,18 @@ function Chats({ chats, hasAgents }: { chats: Overview['chats']; hasAgents: bool
         className="mt-2 block rounded-ui border border-line bg-ground px-3 py-2 text-ink no-underline hover:border-ink"
       >
         <b className="block font-semibold">{title(latest)}</b>
-        <span className="text-xs text-muted">
+        <span className="text-sm text-muted">
           {agent(latest)}, <When at={latest.updatedAt} />
         </span>
       </Link>
       {rest.length > 0 && (
-        <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0 text-sm">
+        <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0 text-base">
           {rest.map((chat) => (
             <li key={chat.id}>
               <Link to={`/chat/${chat.id}`} className={LINK}>
                 {title(chat)}
               </Link>{' '}
-              <span className="text-xs text-muted">
+              <span className="text-sm text-muted">
                 {agent(chat)}, <When at={chat.updatedAt} />
               </span>
             </li>
@@ -312,11 +400,11 @@ function KnowledgeBases({ kbs }: { kbs: Overview['knowledgeBases'] }) {
     <section aria-labelledby="overview-kbs" className={CARD}>
       <h2 id="overview-kbs" className={HEAD}>
         Knowledge bases
-        <Link to="/knowledge-base" className={cx(LINK, 'text-sm font-normal')}>
+        <Link to="/knowledge-base" className={cx(LINK, 'text-base font-normal')}>
           Manage
         </Link>
       </h2>
-      <table className="mt-2 w-full border-collapse text-sm">
+      <table className="mt-2 w-full border-collapse text-base">
         <thead className="border-b border-line text-left text-muted">
           <tr>
             <th className="py-1 pr-2 font-medium">Name</th>
@@ -339,7 +427,7 @@ function KnowledgeBases({ kbs }: { kbs: Overview['knowledgeBases'] }) {
         </tbody>
       </table>
       {bars === undefined && (
-        <p className="m-0 mt-1.5 text-xs text-muted">
+        <p className="m-0 mt-1.5 text-sm text-muted">
           Press Documents or Sections to compare them as bars.
         </p>
       )}
@@ -365,11 +453,11 @@ function Evaluation({ evaluation }: { evaluation: Overview['evaluation'] }) {
     <section aria-labelledby="overview-evaluation" className={CARD}>
       <h2 id="overview-evaluation" className={HEAD}>
         Latest evaluation
-        <Link to={`/evaluation/${run.datasetId}`} className={cx(LINK, 'text-sm font-normal')}>
+        <Link to={`/evaluation/${run.datasetId}`} className={cx(LINK, 'text-base font-normal')}>
           Compare scorings
         </Link>
       </h2>
-      <table className="mt-2 w-full border-collapse text-sm">
+      <table className="mt-2 w-full border-collapse text-base">
         <tbody>
           <tr className="border-b border-hairline">
             <th scope="row" className="py-1 pr-3 text-left font-semibold">
@@ -387,7 +475,7 @@ function Evaluation({ evaluation }: { evaluation: Overview['evaluation'] }) {
             <td className="py-1 pr-3">
               {RUN_STATUSES[run.status]}, {run.casesDone} of {run.casesTotal}
             </td>
-            <td className="py-1 text-right text-xs text-muted">
+            <td className="py-1 text-right text-sm text-muted">
               <When at={run.startedAt} />
             </td>
           </tr>
@@ -417,7 +505,7 @@ function Evaluation({ evaluation }: { evaluation: Overview['evaluation'] }) {
                 <td className="py-1 pr-3">
                   {SCORING_STATUSES[scoring.status]}, {scoring.casesDone} of {scoring.casesTotal}
                 </td>
-                <td className="py-1 text-right text-xs text-muted">
+                <td className="py-1 text-right text-sm text-muted">
                   <When at={scoring.startedAt} />
                 </td>
               </>

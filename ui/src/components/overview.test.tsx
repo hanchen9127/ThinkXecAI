@@ -63,12 +63,17 @@ describe('the flow chart', () => {
     await screen.findByRole('region', { name: 'Where to start' })
 
     const next = within(flow()).getByRole('link', { current: 'step' })
-    expect(next).toHaveAccessibleName('Knowledge base: do this next. Opens Knowledge bases.')
+    expect(next).toHaveAccessibleName('1. Knowledge base: do this next. Opens Knowledge bases.')
     expect(next).toHaveAttribute('href', '/knowledge-base')
     expect(within(flow()).getAllByRole('link')).toHaveLength(7)
-    expect(within(flow()).getByRole('link', { name: /^Run:/ })).toHaveTextContent('with an agent')
-    expect(within(flow()).getByRole('link', { name: /^Agent:/ })).toHaveAttribute('href', '/agent')
-    expect(within(flow()).getByRole('link', { name: /^Chat:/ })).toHaveAttribute(
+    expect(within(flow()).getByRole('link', { name: /^6\. Run:/ })).toHaveTextContent(
+      'Ask an agent every question',
+    )
+    expect(within(flow()).getByRole('link', { name: /^3\. Agent:/ })).toHaveAttribute(
+      'href',
+      '/agent',
+    )
+    expect(within(flow()).getByRole('link', { name: /^4\. Chat:/ })).toHaveAttribute(
       'href',
       '/chat/new',
     )
@@ -79,8 +84,10 @@ describe('the flow chart', () => {
     await screen.findByRole('region', { name: 'Where to start' })
 
     expect(within(flow()).queryByRole('link', { current: 'step' })).toBeNull()
-    expect(within(flow()).getByRole('link', { name: /^Chat: done, 7 chats\./ })).toBeInTheDocument()
-    expect(within(flow()).getByRole('link', { name: /^Score:/ })).toHaveAttribute(
+    expect(
+      within(flow()).getByRole('link', { name: /^4\. Chat: done, 7 chats\./ }),
+    ).toBeInTheDocument()
+    expect(within(flow()).getByRole('link', { name: /^7\. Score:/ })).toHaveAttribute(
       'href',
       '/evaluation/scoring/s1',
     )
@@ -90,8 +97,84 @@ describe('the flow chart', () => {
     open(emptyOverview)
     await screen.findByRole('region', { name: 'Where to start' })
 
-    await userEvent.click(within(flow()).getByRole('link', { name: /^Agent:/ }))
+    await userEvent.click(within(flow()).getByRole('link', { name: /^3\. Agent:/ }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Agents' })).toBeInTheDocument()
+  })
+})
+
+describe('the intro', () => {
+  const intro = () =>
+    screen.getByRole('region', { name: /^Agents that answer from your documents/ })
+
+  it('says what the app is for, with a button for the first step in a new app', async () => {
+    open(emptyOverview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(intro()).toHaveTextContent('three RAG modes')
+    expect(within(intro()).getByRole('link')).toHaveAccessibleName('Make a knowledge base')
+    expect(within(intro()).getByRole('link')).toHaveAttribute('href', '/knowledge-base')
+  })
+
+  it('names the next step later on, such as scoring the latest run', async () => {
+    open({
+      ...busyOverview,
+      evaluation: { ...busyOverview.evaluation, latestScoring: null },
+    } satisfies Overview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(within(intro()).getByRole('link', { name: 'Score the latest run' })).toHaveAttribute(
+      'href',
+      '/evaluation/run/r1',
+    )
+  })
+
+  it('has no button once every step is done', async () => {
+    open(busyOverview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(within(intro()).queryByRole('link')).toBeNull()
+  })
+})
+
+describe('the number tiles', () => {
+  const tile = (label: string) => screen.getByRole('link', { name: new RegExp(`^${label}: `) })
+
+  it('counts each section, with a note, and opens it', async () => {
+    open(busyOverview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(tile('Agents')).toHaveAccessibleName('Agents: 3, Naive 1, Hybrid 1, Agentic 1')
+    expect(tile('Agents')).toHaveAttribute('href', '/agent')
+    expect(tile('Chats')).toHaveAccessibleName(/^Chats: 7, Latest /)
+    expect(tile('Chats')).toHaveAttribute('href', '/chat')
+    expect(tile('Knowledge bases')).toHaveAccessibleName(
+      'Knowledge bases: 2, 12 documents, 500 sections',
+    )
+    expect(tile('Knowledge bases')).toHaveAttribute('href', '/knowledge-base')
+    expect(tile('Evaluation sets')).toHaveAccessibleName(/^Evaluation sets: 1, Latest run /)
+    expect(tile('Evaluation sets')).toHaveAttribute('href', '/evaluation')
+  })
+
+  it('says what is missing in a new app, and when a set has no runs', async () => {
+    open(emptyOverview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(tile('Agents')).toHaveAccessibleName('Agents: 0, None yet')
+    expect(tile('Evaluation sets')).toHaveAccessibleName(
+      'Evaluation sets: 0, Benchmark not imported',
+    )
+  })
+
+  it('leaves out modes with no agents', async () => {
+    open({
+      ...emptyOverview,
+      agents: { total: 2, byMode: { NAIVE: 0, HYBRID: 2, AGENTIC: 0 }, items: [] },
+      evaluation: { datasets: 1, latestRun: null, latestScoring: null },
+    } satisfies Overview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    expect(tile('Agents')).toHaveAccessibleName('Agents: 2, Hybrid 2')
+    expect(tile('Evaluation sets')).toHaveAccessibleName('Evaluation sets: 1, No runs yet')
   })
 })
 
@@ -103,10 +186,11 @@ describe('the parts', () => {
     expect(screen.getByText(/No agents yet\./)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Make an agent' })).toHaveAttribute('href', '/agent')
     expect(screen.getByText('No chats yet. A chat needs an agent first.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Make a knowledge base' })).toHaveAttribute(
-      'href',
-      '/knowledge-base',
-    )
+    expect(
+      screen
+        .getAllByRole('link', { name: 'Make a knowledge base' })
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/knowledge-base', '/knowledge-base'])
     expect(screen.getByRole('link', { name: 'Import the benchmark' })).toHaveAttribute(
       'href',
       '/evaluation',

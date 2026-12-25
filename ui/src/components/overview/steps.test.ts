@@ -19,6 +19,21 @@ describe('overviewSteps', () => {
     ])
   })
 
+  it("names each step's action for the intro, and says what each does", () => {
+    const steps = overviewSteps(emptyOverview, NOW)
+    expect(steps.map((step) => step.action)).toEqual([
+      'Make a knowledge base',
+      'Upload documents',
+      'Make an agent',
+      'Start a chat',
+      'Import the benchmark',
+      'Start a run',
+      'Score the latest run',
+    ])
+    expect(steps.every((step) => step.description.endsWith('.'))).toBe(true)
+    expect(new Set(steps.map((step) => step.description)).size).toBe(7)
+  })
+
   it('marks the knowledge base next in a new app, with nothing done', () => {
     const steps = overviewSteps(emptyOverview, NOW)
     expect(steps.filter((step) => step.next).map((step) => step.id)).toEqual(['kb'])
