@@ -18,17 +18,18 @@ export interface Step {
   /** The first step not done, in the order below; none once every step is done. */
   next: boolean
   to: string
-  /** The section the step opens, as its hover names it. */
+  /** The section the step opens, as its accessible name says. */
   opens: string
 }
 
 /**
- * The overview's steps, worked out from the summary alone (ADR 105, design D3): Knowledge base, Documents,
+ * The overview's steps, worked out from the summary alone (ADR 105, design D4): Knowledge base, Documents,
  * Agent, Chat; then Import benchmark, Run, Score.
  */
 export function overviewSteps(overview: Overview, now: Date = new Date()): Step[] {
   const { agents, chats, knowledgeBases, evaluation } = overview
   const latest = (at: string | undefined) => (at ? `Latest ${formatListTime(at, now)}` : undefined)
+  const score = scoreTarget(evaluation.latestRun)
   const steps: Omit<Step, 'next'>[] = [
     {
       id: 'kb',
@@ -104,17 +105,30 @@ export function overviewSteps(overview: Overview, now: Date = new Date()): Step[
       lane: 'evaluate',
       title: 'Score',
       description: 'Judge the answers: pass rate, faithfulness and relevancy.',
-      action: 'Score the latest run',
+      action: score.action,
       state: latest(evaluation.latestScoring?.startedAt) ?? 'No scorings',
       done: evaluation.latestScoring != null,
       to: evaluation.latestScoring
         ? `/evaluation/scoring/${evaluation.latestScoring.id}`
-        : evaluation.latestRun
-          ? `/evaluation/run/${evaluation.latestRun.id}`
-          : '/evaluation',
+        : score.to,
       opens: 'Evaluation',
     },
   ]
   const next = steps.findIndex((step) => !step.done)
   return steps.map((step, i) => ({ ...step, next: i === next }))
+}
+
+/**
+ * Where the Score step points before any scoring exists. Only a completed agent run can be scored, so a
+ * running one is opened to wait for it, and anything else (a retrieval run, a failed or stopped run, none)
+ * sends the user to start an agent run.
+ */
+function scoreTarget(run: Overview['evaluation']['latestRun']): { action: string; to: string } {
+  if (run?.kind === 'AGENT' && run.status === 'COMPLETED') {
+    return { action: 'Score the latest run', to: `/evaluation/run/${run.id}` }
+  }
+  if (run?.status === 'RUNNING') {
+    return { action: 'Open the latest run', to: `/evaluation/run/${run.id}` }
+  }
+  return { action: 'Start an agent run', to: '/evaluation' }
 }

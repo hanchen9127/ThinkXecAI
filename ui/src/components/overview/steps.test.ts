@@ -28,7 +28,7 @@ describe('overviewSteps', () => {
       'Start a chat',
       'Import the benchmark',
       'Start a run',
-      'Score the latest run',
+      'Start an agent run',
     ])
     expect(steps.every((step) => step.description.endsWith('.'))).toBe(true)
     expect(new Set(steps.map((step) => step.description)).size).toBe(7)

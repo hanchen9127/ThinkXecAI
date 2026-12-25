@@ -104,19 +104,19 @@ function Tile({
       aria-label={`${label}: ${count}, ${note}`}
       className="block rounded-ui border border-line bg-surface px-4.5 py-3.5 text-ink no-underline hover:border-ink"
     >
-      <span className="block text-sm text-muted">{label}</span>
+      <span className="block text-base text-muted">{label}</span>
       <b className="block text-3xl font-semibold">{count}</b>
-      <span className="block text-sm text-muted">{note}</span>
+      <span className="block text-base text-muted">{note}</span>
     </Link>
   )
 }
 
 function Tiles({ overview }: { overview: Overview }) {
-  const { find } = useRagModes()
+  const modeLabel = useModeLabel()
   const { agents, chats, knowledgeBases, evaluation } = overview
   const modes = Object.entries(agents.byMode)
     .filter(([, count]) => count > 0)
-    .map(([mode, count]) => `${find(mode)?.label ?? mode} ${count}`)
+    .map(([mode, count]) => `${modeLabel(mode)} ${count}`)
     .join(', ')
   const sections = knowledgeBases.items.reduce((sum, kb) => sum + kb.sections, 0)
   const latestChat = chats.recent[0]
@@ -174,8 +174,10 @@ function WhereToStart({ steps }: { steps: Step[] }) {
       </h2>
       {(['chat', 'evaluate'] as const).map((lane) => (
         <div key={lane}>
-          <p className="m-0 mt-3 mb-1 text-sm text-muted">{LANES[lane]}</p>
-          <ol className="m-0 list-none p-0">
+          <p id={`lane-${lane}`} className="m-0 mt-3 mb-1 text-base text-muted">
+            {LANES[lane]}
+          </p>
+          <ol aria-labelledby={`lane-${lane}`} className="m-0 list-none p-0">
             {steps
               .filter((step) => step.lane === lane)
               .map((step) => (
@@ -202,10 +204,10 @@ function StepRow({ step, number }: { step: Step; number: number }) {
         'focus-visible:border-ink focus-visible:bg-ground focus-visible:outline-2 focus-visible:outline-ink',
       )}
     >
-      <span className="w-7 shrink-0 text-base text-field">{number}</span>
+      <span className="w-7 shrink-0 text-base text-muted">{number}</span>
       <span className="min-w-0 flex-1">
         <b className="block text-base font-semibold">{step.title}</b>
-        <span className="block text-sm text-muted">{step.description}</span>
+        <span className="block text-base text-muted">{step.description}</span>
       </span>
       <span
         className={cx(
@@ -223,6 +225,12 @@ function StepRow({ step, number }: { step: Step; number: number }) {
   )
 }
 
+/** A RAG mode's name as the app shows it, or its id when the modes are not loaded. */
+function useModeLabel(): (mode: string) => string {
+  const { find } = useRagModes()
+  return (mode) => find(mode)?.label ?? mode
+}
+
 function Empty({ children }: { children: React.ReactNode }) {
   return (
     <p className="m-0 rounded-ui border border-dashed border-line bg-surface px-3 py-2.5 text-base text-muted">
@@ -232,8 +240,7 @@ function Empty({ children }: { children: React.ReactNode }) {
 }
 
 function Agents({ agents }: { agents: Overview['agents'] }) {
-  const { find } = useRagModes()
-  const label = (mode: string) => find(mode)?.label ?? mode
+  const label = useModeLabel()
   if (agents.total === 0) {
     return (
       <Empty>
@@ -438,7 +445,7 @@ function KnowledgeBases({ kbs }: { kbs: Overview['knowledgeBases'] }) {
 }
 
 function Evaluation({ evaluation }: { evaluation: Overview['evaluation'] }) {
-  const { find } = useRagModes()
+  const modeLabel = useModeLabel()
   const run = evaluation.latestRun
   const scoring = evaluation.latestScoring
   if (!run) {
@@ -469,9 +476,7 @@ function Evaluation({ evaluation }: { evaluation: Overview['evaluation'] }) {
               <Link to={`/evaluation/run/${run.id}`} className={LINK}>
                 {run.agentName ?? 'Retrieval run'}
               </Link>
-              {run.ragMode && (
-                <span className="text-muted"> {find(run.ragMode)?.label ?? run.ragMode}</span>
-              )}
+              {run.ragMode && <span className="text-muted"> {modeLabel(run.ragMode)}</span>}
               <span className="text-muted">, {run.datasetName}</span>
             </td>
             <td className="py-1 pr-3">
