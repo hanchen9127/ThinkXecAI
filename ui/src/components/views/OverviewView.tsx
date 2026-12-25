@@ -41,7 +41,7 @@ export default function OverviewView() {
       {overview.loading && !data && <p className="m-0 text-muted">Loading the overview…</p>}
       {data && steps && (
         <>
-          <div className="grid grid-cols-3 gap-4.5">
+          <div className="grid grid-cols-3 items-start gap-4.5">
             <Intro next={steps.find((step) => step.next)} />
             <Chats chats={data.chats} hasAgents={data.agents.total > 0} />
           </div>
@@ -251,7 +251,8 @@ function Agents({ agents }: { agents: Overview['agents'] }) {
       </Empty>
     )
   }
-  const modes = Object.entries(agents.byMode)
+  // Modes with no agents are left out, as on the Agents tile.
+  const modes = Object.entries(agents.byMode).filter(([, count]) => count > 0)
   return (
     <section aria-labelledby="overview-agents" className={CARD}>
       <h2 id="overview-agents" className={HEAD}>
@@ -479,11 +480,13 @@ function Evaluation({ evaluation }: { evaluation: Overview['evaluation'] }) {
               {run.ragMode && <span className="text-muted"> {modeLabel(run.ragMode)}</span>}
               <span className="text-muted">, {run.datasetName}</span>
             </td>
-            <td className="py-1 pr-3">
-              {RUN_STATUSES[run.status]}, {run.casesDone} of {run.casesTotal}
-            </td>
-            <td className="py-1 text-right text-sm text-muted">
-              <When at={run.startedAt} />
+            <td className="py-1">
+              <span className="block whitespace-nowrap">
+                {RUN_STATUSES[run.status]}, {run.casesDone} of {run.casesTotal}
+              </span>
+              <span className="block text-sm text-muted">
+                <When at={run.startedAt} />
+              </span>
             </td>
           </tr>
           <tr className="border-b border-hairline">
@@ -509,15 +512,17 @@ function Evaluation({ evaluation }: { evaluation: Overview['evaluation'] }) {
                     </span>
                   )}
                 </td>
-                <td className="py-1 pr-3">
-                  {SCORING_STATUSES[scoring.status]}, {scoring.casesDone} of {scoring.casesTotal}
-                </td>
-                <td className="py-1 text-right text-sm text-muted">
-                  <When at={scoring.startedAt} />
+                <td className="py-1">
+                  <span className="block whitespace-nowrap">
+                    {SCORING_STATUSES[scoring.status]}, {scoring.casesDone} of {scoring.casesTotal}
+                  </span>
+                  <span className="block text-sm text-muted">
+                    <When at={scoring.startedAt} />
+                  </span>
                 </td>
               </>
             ) : (
-              <td colSpan={3} className="py-1 text-muted">
+              <td colSpan={2} className="py-1 text-muted">
                 Not scored
               </td>
             )}

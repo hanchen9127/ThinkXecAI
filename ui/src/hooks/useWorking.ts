@@ -63,6 +63,14 @@ export function newestMessage(messages: ChatMessage[]): ChatMessage | undefined 
   return newest
 }
 
+/**
+ * When the run being worked on started: the newest user message's time, the question it answers. The working
+ * row's timer counts from it, so a reload during a run does not start it again (ADR 106).
+ */
+export function runStart(messages: ChatMessage[]): string | undefined {
+  return newestMessage(messages.filter((message) => message.role === 'user'))?.createdAt
+}
+
 function time(message: ChatMessage) {
   return parseApiTimestamp(message.createdAt).getTime()
 }

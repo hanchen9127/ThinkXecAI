@@ -15,7 +15,7 @@ import { useRequestIds } from '../../hooks/useRequestIds'
 import { useRetrievalLog } from '../../hooks/useRetrievalLog'
 import { useCaseConditions } from '../../hooks/useCaseConditions'
 import CaseConditionsLine from '../chat/CaseConditionsLine'
-import { newestMessage, useWorking } from '../../hooks/useWorking'
+import { newestMessage, runStart, useWorking } from '../../hooks/useWorking'
 import { COLUMN, ITEM_HEADER } from '../../layout/column'
 import BackToList from '../BackToList'
 import { cx } from '../../utils/cx'
@@ -34,6 +34,8 @@ import {
 } from '../chat/messages'
 import RetrievedSections from '../chat/RetrievedSections'
 import LoadError from '../LoadError'
+import { agentsByMode } from '../../utils/agentsByMode'
+import { useRagModes } from '../../hooks/useRagModes'
 
 /**
  * A new chat at `/chat/new`, and on a wide screen `/chat` (on a narrow one `/chat` is the list,
@@ -52,6 +54,7 @@ export default function AgentChatView() {
  */
 function NewChat() {
   const { agents, loading, error: agentsError, reload: reloadAgents } = useAgents()
+  const { ragModes } = useRagModes()
   // Without an agent, "Create an agent" opens the form here: a first run needs no detour (Phase 14).
   const { openCreate, dialogs } = useAgentDialogs()
   const chatSessions = useChatSessions()
@@ -160,7 +163,11 @@ function NewChat() {
                   popupMatchSelectWidth={false}
                   value={agent.id}
                   onChange={(id) => setChosen(id)}
-                  options={agents.map((a) => ({ value: a.id, label: a.name }))}
+                  options={agentsByMode(agents, ragModes).map((group) => ({
+                    label: group.label,
+                    title: group.label,
+                    options: group.agents.map((a) => ({ value: a.id, label: a.name })),
+                  }))}
                 />
               </span>
             }
@@ -196,7 +203,7 @@ function Chat({ sessionId }: { sessionId: string }) {
   // The newest message when a stop found no run (a backend restart ended it): nothing will follow.
   const [abandoned, setAbandoned] = useState<string>()
   const awaiting = useWorking(messages) && abandoned !== newest?.id
-  const since = newest?.createdAt
+  const since = useMemo(() => runStart(messages), [messages])
   const [stopping, setStopping] = useState(false)
   // The run Try again was used on: a second click must not send its question twice.
   const retried = useRef<string>(undefined)

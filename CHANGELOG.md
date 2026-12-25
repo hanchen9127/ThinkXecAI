@@ -26,7 +26,7 @@ tool use by rule, and lists each answer for a judge outside the application, wit
 three scorings are compared side by side, and the three modes' answers on the test split are recorded: Hybrid's pass
 more often than Naive's, and Agentic's pass more often than the others on multi-turn cases and less often on
 single-turn ones. The
-decisions are ADR 068–105 in
+decisions are ADR 068–106 in
 [docs/adr/](docs/adr/README.md).
 
 ### Database
@@ -347,6 +347,8 @@ decisions are ADR 068–105 in
   sources do not fit the context; an answer whose faithfulness failed is tried again. Its tests use a fake judge and
   call no model.
 - A completed agent run's page lists its scorings, latest first, with their progress and pass rate, and starts one.
+  The scorings come before the case list, the header's facts wrap between words, and the note on cases not measured
+  reads "its evidence" for one case (ADR 106).
   A scoring's page says what still waits for a judge, then shows its figures by question type and by difficulty in
   three views (Answers, Quality, Tool use), with how often word overlap agreed in the Answers view, and its cases; an
   opened case shows its scores, each statement with its verdict, reason and judge, and the answer's claims.
@@ -366,7 +368,9 @@ decisions are ADR 068–105 in
 - The app opens on an overview page at `/`, the first link of the rail: an intro saying what the app is for with
   a button for the next step, beside the latest chats; four tiles counting agents, chats, knowledge bases and
   evaluation sets; then the steps of where to start as a numbered list, beside the agents by mode, the knowledge
-  bases and the latest evaluation. A new chat stays at `/chat/new`.
+  bases and the latest evaluation. A new chat stays at `/chat/new`. The agents part names only the modes that have
+  agents, the latest evaluation shows each status with its date below it, and the Carry on card is only as tall as
+  its chats (ADR 106).
 
 ### Chat
 
@@ -389,9 +393,15 @@ decisions are ADR 068–105 in
   The chat loads the conditions with its messages and again when an Agentic run's first message arrives.
 - A question to the user is the run's reply: an indigo rule labelled "Question for you", with the missing fields
   as tokens. The `ask_user` call that asked is not a step; a failed one is.
+- The working row's timer counts from the run's start, its question, so a reload does not restart it, and the new
+  chat's agent picker groups the agents by mode, like the run form's (ADR 106).
 
 ### Agent runs
 
+- A chat reply that writes its tool calls as text instead of making them (DeepSeek's markup, for example) is no
+  longer saved as the answer (ADR 106): it is asked once more, and a second such reply ends the run with the
+  "model did not respond" notice. A streamed reply shows its text only up to the markup. The markers are a
+  setting, `thinkxecai.chat.tool-call-markers`. Evaluation runs keep what the model wrote.
 - **A breaking API change:** `POST /api/chat-messages` requires a `requestId`, a UUID the client makes for each
   message (ADR 102). Sent again with the same content, the same id returns the message saved the first time and
   starts no second run; with other content it is refused with `409`. A request without it gets `400`.
@@ -500,7 +510,7 @@ decisions are ADR 068–105 in
 
 ### Quality
 
-- 1815 backend tests and 597 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1826 backend tests and 602 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

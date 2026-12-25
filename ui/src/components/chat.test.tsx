@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { type ApiCall, deferred, fakeApi } from '../test/fakeApi'
+import { RAG_MODES } from '../test/ragModes'
 import { renderApp } from '../test/renderApp'
 import { TOOLS } from '../test/tools'
 
@@ -162,6 +163,26 @@ describe('a new chat', () => {
     const selected = document.querySelector('.ant-select-item-option-selected')
     expect(selected).toHaveTextContent('Store analyst')
     expect(selected?.querySelector('.anticon-check')).not.toBeNull()
+  })
+
+  it("groups the agents by mode, in the backend's order, leaving out empty modes (ADR 106)", async () => {
+    fakeApi({
+      'GET /agents': [
+        { ...storeAnalyst, ragMode: 'AGENTIC' },
+        { ...supportDesk, ragMode: 'NAIVE' },
+      ],
+      'GET /rag-modes': RAG_MODES,
+      'GET /knowledge-bases': [],
+      'GET /chat-sessions': [],
+    })
+    renderApp('/chat/new')
+
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Agent' }))
+    await screen.findByRole('option', { name: 'Support desk' })
+    const groups = Array.from(document.querySelectorAll('.ant-select-item-group')).map(
+      (g) => g.textContent,
+    )
+    expect(groups).toEqual(['Naive', 'Agentic'])
   })
 
   it('starts with the agent named in the address, and can change it', async () => {

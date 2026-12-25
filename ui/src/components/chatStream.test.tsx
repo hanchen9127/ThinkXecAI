@@ -643,11 +643,11 @@ describe('the working indicator', () => {
     renderApp('/chat/s1')
 
     // Every step shows while it works (its Think and its Execute), then the waiting row's timer,
-    // counted from the newest message a minute ago.
+    // counted from the run's start, the question a minute and a half ago (ADR 106).
     const run = await screen.findByRole('article', { name: 'Store analyst' })
     const status = await within(run).findByRole('status')
     expect(status).toHaveTextContent('Store analyst is working, 2 steps so far')
-    expect(within(status).getByText(/^1:0\d$/)).toBeInTheDocument()
+    expect(within(status).getByText(/^1:3\d$/)).toBeInTheDocument()
     expect(within(run).getByText('No result yet')).toBeInTheDocument()
   })
 

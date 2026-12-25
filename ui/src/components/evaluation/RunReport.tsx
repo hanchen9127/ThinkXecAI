@@ -41,8 +41,9 @@ export default function RunReport({ report, agentic }: { report: KReport; agenti
       )}
       {notMeasured > 0 && (
         <p className="m-0 text-xs text-muted">
-          {notMeasured === 1 ? '1 case was' : `${notMeasured} cases were`} not measured: none of
-          their evidence aligned.
+          {notMeasured === 1
+            ? '1 case was not measured: none of its evidence aligned.'
+            : `${notMeasured} cases were not measured: none of their evidence aligned.`}
         </p>
       )}
     </div>
