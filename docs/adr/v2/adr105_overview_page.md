@@ -49,6 +49,13 @@ Hybrid in Think blue, Agentic in Execute orange, other modes quiet, each tag als
 file, the only exception the look test allows outside the trace. Everything else on the page, such as the next step's
 outline and the hovers, uses ink and line colours.
 
+**Amended 2026-12-25 (owner, on the running app).** The first layout sat in a narrow column with small type, and its
+hover added an "Open …" label. The owner chose, from four layouts, one after a sample dashboard: an intro saying what
+ThinkXecAI is for, with one button for the next step, beside the latest chats; a row of four number tiles (agents,
+chats, knowledge bases, evaluation); then the steps as a numbered list with a line each, beside the agents, knowledge
+bases and latest evaluation. The page fills the width with larger type, and hovering a step only darkens its border.
+The two-lane flow chart is replaced by the numbered list, which keeps its two groups and its next step.
+
 ## Trade-offs
 
 - The summary is one more read to keep in step with the sections it summarises; a new section means a new part of it.
