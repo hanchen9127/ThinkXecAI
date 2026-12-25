@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { completedRun, fixtureDataset } from './test/evaluation'
 import { fakeApi } from './test/fakeApi'
+import { emptyOverview } from './test/overview'
 import { renderApp } from './test/renderApp'
 
 function renderAt(path: string) {
@@ -16,6 +17,7 @@ beforeEach(() => {
     'GET /chat-sessions': [],
     'GET /eval/datasets': [],
     'GET /benchmark/import': [],
+    'GET /overview': emptyOverview,
   })
 })
 
@@ -48,7 +50,6 @@ describe('moving between pages', () => {
 
 describe('routes', () => {
   it.each([
-    ['/', 'New chat', 'Chats'],
     ['/agent', 'Agents', 'Agents'],
     ['/chat', 'New chat', 'Chats'],
     ['/chat/5b0c', 'Chat not found', 'Chats'],
@@ -75,8 +76,16 @@ describe('routes', () => {
     expect(screen.getByRole('link', { name: 'Start a chat' })).toHaveAttribute('href', '/chat/new')
   })
 
-  it('always shows the full product name: in the list panel, and in the top bar of a narrow screen', () => {
+  it('opens the overview at the root, marked in the side menu, with no list panel', async () => {
     renderAt('/')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
+    expect(currentSection()).toEqual(['Overview'])
+    expect(document.querySelector('aside')).toBeNull()
+  })
+
+  it('always shows the full product name: in the list panel, and in the top bar of a narrow screen', () => {
+    renderAt('/chat')
 
     expect(screen.getAllByText('ThinkXecAI')).toHaveLength(2)
   })
@@ -127,7 +136,6 @@ describe('the shell (ADR 063)', () => {
   )
 
   it.each([
-    '/',
     '/chat/new',
     '/chat/s1',
     '/agent/a1',
@@ -180,8 +188,9 @@ describe('the shell (ADR 063)', () => {
 
 describe('side menu', () => {
   it('links each section to its route', () => {
-    renderAt('/')
+    renderAt('/chat')
 
+    expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/')
     expect(screen.getByRole('link', { name: 'Agents' })).toHaveAttribute('href', '/agent')
     expect(screen.getByRole('link', { name: 'Chats' })).toHaveAttribute('href', '/chat')
     expect(screen.getByRole('link', { name: 'Knowledge bases' })).toHaveAttribute(
@@ -199,7 +208,7 @@ describe('side menu', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.getAttribute('aria-label')),
-    ).toEqual(['Agents', 'Chats', 'Knowledge bases', 'Evaluation'])
+    ).toEqual(['Overview', 'Agents', 'Chats', 'Knowledge bases', 'Evaluation'])
     expect(currentSection()).toEqual(['Chats'])
   })
 

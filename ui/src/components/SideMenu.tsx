@@ -1,4 +1,5 @@
 import {
+  AppstoreOutlined,
   BookOutlined,
   DeploymentUnitOutlined,
   ExperimentOutlined,
@@ -10,6 +11,13 @@ import type { Section } from '../layout/sections'
 import { cx } from '../utils/cx'
 
 const ITEMS: { section: Section; label: string; short: string; to: string; icon: ReactNode }[] = [
+  {
+    section: 'overview',
+    label: 'Overview',
+    short: 'Overview',
+    to: '/',
+    icon: <AppstoreOutlined />,
+  },
   {
     section: 'agents',
     label: 'Agents',

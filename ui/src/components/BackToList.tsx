@@ -9,7 +9,7 @@ import { cx } from '../utils/cx'
  */
 export default function BackToList({ className }: { className?: string }) {
   const section = sectionOf(useLocation().pathname)
-  if (!section) return null
+  if (!section || section === 'overview') return null
   const list = LISTS[section]
   return (
     <Link

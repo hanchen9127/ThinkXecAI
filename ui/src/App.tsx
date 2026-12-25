@@ -34,6 +34,7 @@ const EvalScoringView = lazy(() => import('./components/views/EvalScoringView'))
 const EvaluationHomeView = lazy(() => import('./components/views/EvaluationHomeView'))
 const KnowledgeBaseView = lazy(() => import('./components/views/KnowledgeBaseView'))
 const NotFoundView = lazy(() => import('./components/views/NotFoundView'))
+const OverviewView = lazy(() => import('./components/views/OverviewView'))
 
 const TABS = {
   agents: <AgentTabContent />,
@@ -54,7 +55,7 @@ export function AppRoutes() {
       <Layout>
         <SkipLink />
         <Sidebar active={section} hiddenWhenNarrow={!listScreen}>
-          {section && TABS[section]}
+          {section === 'overview' ? undefined : section && TABS[section]}
         </Sidebar>
         <Content page={page} hiddenWhenNarrow={listScreen}>
           <Suspense fallback={<p className={cx(COLUMN, 'm-0 py-9 text-muted')}>Loading…</p>}>
@@ -64,7 +65,7 @@ export function AppRoutes() {
               data-entering={page > 0 || undefined}
             >
               <Routes>
-                <Route path="/" element={<AgentChatView />} />
+                <Route path="/" element={<OverviewView />} />
                 <Route path="/agent" element={<AgentHomeView />} />
                 <Route path="/agent/:agentId" element={<AgentProfileView />} />
                 <Route path="/chat" element={<AgentChatView />} />

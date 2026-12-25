@@ -5,7 +5,7 @@ describe('sectionOf', () => {
   it.each([
     ['/agent', 'agents'],
     ['/agent/a1', 'agents'],
-    ['/', 'chats'],
+    ['/', 'overview'],
     ['/chat', 'chats'],
     ['/chat/5b0c', 'chats'],
     ['/chat/new', 'chats'],

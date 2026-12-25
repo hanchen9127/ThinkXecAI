@@ -1,6 +1,6 @@
 package com.thinkxecai.model.vo;
 
-import org.springframework.lang.Nullable;
+import jakarta.annotation.Nullable;
 
 import java.time.LocalDateTime;
 import java.util.List;

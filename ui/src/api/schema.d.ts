@@ -1443,8 +1443,8 @@ export interface components {
         EvaluationVO: {
             /** Format: int32 */
             datasets: number;
-            latestRun: components["schemas"]["LatestRunVO"];
-            latestScoring: components["schemas"]["LatestScoringVO"];
+            latestRun: components["schemas"]["LatestRunVO"] | null;
+            latestScoring: components["schemas"]["LatestScoringVO"] | null;
         };
         EvidenceVO: {
             chunk: components["schemas"]["ChunkRefVO"] | null;

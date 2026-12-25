@@ -1,7 +1,10 @@
-export type Section = 'agents' | 'chats' | 'knowledgeBases' | 'evaluation'
+export type Section = 'overview' | 'agents' | 'chats' | 'knowledgeBases' | 'evaluation'
+
+/** The sections with a list beside their pages; the overview has none (ADR 105). */
+export type ListSection = Exclude<Section, 'overview'>
 
 /** Each section's list route and its name in "Back to …". */
-export const LISTS: Record<Section, { to: string; name: string }> = {
+export const LISTS: Record<ListSection, { to: string; name: string }> = {
   agents: { to: '/agent', name: 'agents' },
   chats: { to: '/chat', name: 'chats' },
   knowledgeBases: { to: '/knowledge-base', name: 'knowledge bases' },
@@ -16,7 +19,8 @@ function trimmed(pathname: string) {
 export function sectionOf(pathname: string): Section | null {
   const path = trimmed(pathname)
   if (path === '/agent' || /^\/agent\/[^/]+$/.test(path)) return 'agents'
-  if (path === '/' || path === '/chat' || /^\/chat\/[^/]+$/.test(path)) return 'chats'
+  if (path === '/') return 'overview'
+  if (path === '/chat' || /^\/chat\/[^/]+$/.test(path)) return 'chats'
   if (path === '/knowledge-base' || /^\/knowledge-base\/[^/]+$/.test(path)) return 'knowledgeBases'
   if (path === '/evaluation' || /^\/evaluation\/(run\/|scoring\/)?[^/]+$/.test(path))
     return 'evaluation'
@@ -25,7 +29,7 @@ export function sectionOf(pathname: string): Section | null {
 
 /**
  * Whether a narrow screen shows the section's list here rather than a page (ADR 063): a section's
- * own route does, everything else is an item. A new chat is `/chat/new` (or `/`), so `/chat` can be
+ * own route does, everything else is an item. A new chat is `/chat/new`, so `/chat` can be
  * the list on a narrow screen while it still opens a new chat beside the list on a wide one.
  */
 export function isListRoute(pathname: string): boolean {
