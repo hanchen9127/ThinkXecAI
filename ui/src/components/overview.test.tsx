@@ -7,10 +7,10 @@ import { busyOverview, emptyOverview } from '../test/overview'
 import { RAG_MODES } from '../test/ragModes'
 import { renderApp } from '../test/renderApp'
 
-function open(overview: Route) {
+function open(overview: Route, ragModes: Route = RAG_MODES) {
   const api = fakeApi({
     'GET /overview': overview,
-    'GET /rag-modes': RAG_MODES,
+    'GET /rag-modes': ragModes,
     'GET /agents': [],
     'GET /knowledge-bases': [],
     'GET /chat-sessions': [],
@@ -119,6 +119,55 @@ describe('where to start', () => {
   })
 })
 
+// Scenario: Five chats (ADR 106, amended 2026-12-25)
+describe('Carry on with five chats', () => {
+  const chat = (n: number) => ({
+    id: `c${n}`,
+    title: `Chat number ${n} with a title long enough to be cut`,
+    agentId: 'a3',
+    agentName: 'Planner',
+    updatedAt: `2026-12-2${n}T09:00:00Z`,
+  })
+
+  it('lists all five in order, a third of the card each, the latest shaded, full titles on hover', async () => {
+    open({
+      ...busyOverview,
+      chats: { total: 5, recent: [5, 4, 3, 2, 1].map(chat) },
+    } satisfies Overview)
+    const chats = await screen.findByRole('region', { name: /^Carry on/ })
+
+    const list = within(chats).getByRole('list', { name: 'Latest chats' })
+    const items = within(list).getAllByRole('listitem')
+    expect(items.map((item) => item.querySelector('a')?.getAttribute('href'))).toEqual([
+      '/chat/c5',
+      '/chat/c4',
+      '/chat/c3',
+      '/chat/c2',
+      '/chat/c1',
+    ])
+    for (const item of items) expect(item).toHaveClass('h-1/3', 'shrink-0')
+    expect(items[0].querySelector('a')).toHaveClass('bg-ground')
+    expect(items[1].querySelector('a')).not.toHaveClass('bg-ground')
+    expect(within(items[0]).getByText(chat(5).title)).toHaveAttribute('title', chat(5).title)
+    expect(within(items[0]).getByTitle('Planner')).toBeInTheDocument()
+  })
+})
+
+// Scenario: No chats
+describe('Carry on with no chats', () => {
+  it('centres its note as one line, keeping the space before the link', async () => {
+    open({ ...busyOverview, chats: { total: 0, recent: [] } } satisfies Overview)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    const link = screen
+      .getAllByRole('link', { name: 'Start a chat' })
+      .find((each) => each.closest('p') !== null)!
+    expect(link.parentElement?.tagName).toBe('SPAN')
+    expect(link.parentElement).toHaveTextContent(/^No chats yet\. Start a chat$/)
+    expect(link.closest('p')).toHaveClass('flex', 'items-center', 'justify-center')
+  })
+})
+
 describe('the intro', () => {
   const intro = () =>
     screen.getByRole('region', { name: 'Build AI agents you can trust, inspect, and evaluate.' })
@@ -131,6 +180,48 @@ describe('the intro', () => {
     expect(intro()).toHaveTextContent('benchmark Naive, Hybrid, and Agentic approaches')
     expect(within(intro()).getByRole('link')).toHaveAccessibleName('Make a knowledge base')
     expect(within(intro()).getByRole('link')).toHaveAttribute('href', '/knowledge-base')
+  })
+
+  // Scenario: The intro names the modes (ADR 106, amended 2026-12-25)
+  it('shows a box for each mode, in the backend order, with the button at the bottom', async () => {
+    open(emptyOverview)
+    await screen.findByRole('region', { name: 'Where to start' })
+    const modes = await within(intro()).findByRole('list', { name: 'RAG modes' })
+
+    const boxes = within(modes).getAllByRole('listitem')
+    expect(boxes.map((box) => box.querySelector('b')?.textContent)).toEqual(
+      RAG_MODES.map((mode) => mode.label),
+    )
+    expect(boxes[2]).toHaveTextContent(RAG_MODES[2].description)
+    // The button sits at the bottom of a column the band's height, level with the last chat.
+    expect(intro()).toHaveClass('flex', 'flex-col')
+    expect(within(intro()).getByRole('link').parentElement).toHaveClass('mt-auto')
+  })
+
+  // Scenario: The modes are loading
+  it("holds the modes' place with three empty boxes while they load", async () => {
+    const modes = deferred<typeof RAG_MODES>()
+    open(emptyOverview, () => modes.promise)
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    const placeholders = within(intro()).getByTestId('mode-placeholders')
+    expect(placeholders).toHaveAttribute('aria-hidden', 'true')
+    expect(placeholders.children).toHaveLength(3)
+
+    modes.resolve(RAG_MODES)
+    expect(await within(intro()).findByRole('list', { name: 'RAG modes' })).toBeInTheDocument()
+    expect(within(intro()).queryByTestId('mode-placeholders')).toBeNull()
+  })
+
+  it('leaves the modes out when they cannot be read', async () => {
+    open(emptyOverview, () => {
+      throw { code: 500, message: 'Internal server error' }
+    })
+    await screen.findByRole('region', { name: 'Where to start' })
+
+    await expect.poll(() => within(intro()).queryByTestId('mode-placeholders')).toBeNull()
+    expect(within(intro()).queryByRole('list', { name: 'RAG modes' })).toBeNull()
+    expect(within(intro()).getByRole('link')).toHaveAccessibleName('Make a knowledge base')
   })
 
   it('names the next step later on, such as scoring the latest run', async () => {
@@ -257,7 +348,12 @@ describe('the parts', () => {
 
     expect(screen.getByText(/No agents yet\./)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Make an agent' })).toHaveAttribute('href', '/agent')
-    expect(screen.getByText('No chats yet. A chat needs an agent first.')).toBeInTheDocument()
+    // Stretched to the intro's height, the note sits in the middle of the card.
+    expect(screen.getByText('No chats yet. A chat needs an agent first.')).toHaveClass(
+      'flex',
+      'items-center',
+      'justify-center',
+    )
     expect(
       screen
         .getAllByRole('link', { name: 'Make a knowledge base' })
@@ -316,8 +412,14 @@ describe('the parts', () => {
   it('leads the chats with the latest, naming a deleted agent and an untitled chat', async () => {
     open(busyOverview)
     const chats = await screen.findByRole('region', { name: /^Carry on/ })
-    // Beside the taller intro, the card ends after its chats rather than stretching to the row (ADR 106).
-    expect(chats.parentElement).toHaveClass('grid', 'items-start')
+    // The card is as tall as the intro beside it: the row stretches both (ADR 106, amended 2026-12-25).
+    expect(chats.parentElement).toHaveClass('grid')
+    expect(chats.parentElement?.className).not.toMatch(/items-/)
+    // Three chats share the card's height at once, and the rest scroll inside it.
+    const list = within(chats).getByRole('list', { name: 'Latest chats' })
+    // basis-0: the list adds nothing to the row's height, so the intro sets it.
+    expect(list).toHaveClass('flex-1', 'basis-0', 'min-h-48', 'overflow-y-auto')
+    expect(within(list).getAllByRole('listitem')[0]).toHaveClass('h-1/3', 'shrink-0')
 
     const links = within(chats).getAllByRole('link')
     expect(links[0]).toHaveAttribute('href', '/chat/new')
