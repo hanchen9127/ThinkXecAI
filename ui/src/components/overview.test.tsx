@@ -66,6 +66,7 @@ describe('the flow chart', () => {
     expect(next).toHaveAccessibleName('Knowledge base: do this next. Opens Knowledge bases.')
     expect(next).toHaveAttribute('href', '/knowledge-base')
     expect(within(flow()).getAllByRole('link')).toHaveLength(7)
+    expect(within(flow()).getByRole('link', { name: /^Run:/ })).toHaveTextContent('with an agent')
     expect(within(flow()).getByRole('link', { name: /^Agent:/ })).toHaveAttribute('href', '/agent')
     expect(within(flow()).getByRole('link', { name: /^Chat:/ })).toHaveAttribute(
       'href',
@@ -148,11 +149,9 @@ describe('the parts', () => {
     } satisfies Overview)
     const bar = await screen.findByRole('img', { name: 'Agents by mode' })
 
-    expect(Array.from(bar.children, (part) => (part as HTMLElement).style.width)).toEqual([
-      '25%',
-      '0%',
-      '75%',
-    ])
+    expect(
+      Array.from(bar.querySelectorAll<HTMLElement>(':scope > span'), (part) => part.style.width),
+    ).toEqual(['25%', '0%', '75%'])
   })
 
   it('leads the chats with the latest, naming a deleted agent and an untitled chat', async () => {

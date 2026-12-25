@@ -56,7 +56,9 @@ export default function OverviewView() {
 }
 
 function FlowChart({ steps }: { steps: Step[] }) {
-  const step = (id: Step['id']) => <StepBox step={steps.find((s) => s.id === id)!} />
+  const step = (id: Step['id'], note?: string) => (
+    <StepBox step={steps.find((s) => s.id === id)!} note={note} />
+  )
   const down = (
     <span aria-hidden="true" className="block text-center text-field leading-5">
       ↓
@@ -71,7 +73,7 @@ function FlowChart({ steps }: { steps: Step[] }) {
     [down, blank],
     [step('agent'), step('import')],
     [down, down],
-    [step('chat'), <StepBox step={steps.find((s) => s.id === 'run')!} note="with an agent" />],
+    [step('chat'), step('run', 'with an agent')],
     [blank, down],
     [blank, step('score')],
   ]
