@@ -114,5 +114,6 @@ Short records of the important decisions in ThinkXecAI: the problem, the options
 | [103](v2/adr103_sse_resume_and_streaming.md) | Saved messages are numbered per session, a reconnect reads what it missed, and chat answers stream as they are written | 2026-12-24 |
 | [104](v2/adr104_defer_answer_feedback.md) | Hand-written cases and answer feedback move to a later version | 2026-12-25 |
 | [105](v2/adr105_overview_page.md) | The app opens on an overview page, read from one summary request, with a flow chart of where to start | 2026-12-25 |
+| [106](v2/adr106_verification_fixes.md) | A chat reply that writes tool calls as text is asked again, and the verification's look fixes | 2026-12-25 |
 
 New ADRs follow the format in these files: Status, Context, Options considered, Decision, Trade-offs. A changed decision gets a new ADR that supersedes the old one.

@@ -10,6 +10,7 @@ import { cx } from '../../utils/cx'
 import { errorMessage } from '../../utils/text'
 import LoadError from '../LoadError'
 import { toggleValue } from './evaluation'
+import { agentsByMode } from '../../utils/agentsByMode'
 
 const K_VALUES = Array.from({ length: 20 }, (_, i) => i + 1)
 const FIRST_K = [3, 5, 10]
@@ -261,13 +262,7 @@ function AgentChoice({
   const { names, pending } = useKnowledgeBaseNames()
   const { ragModes } = useRagModes()
   const label = (mode: string) => ragModes.find((m) => m.name === mode)?.label ?? mode
-  const order = [
-    ...ragModes.map((m) => m.name),
-    ...agents.map((a) => a.ragMode).filter((mode) => !ragModes.some((m) => m.name === mode)),
-  ]
-  const groups = [...new Set(order)]
-    .map((mode) => ({ mode, agents: agents.filter((a) => a.ragMode === mode) }))
-    .filter((group) => group.agents.length > 0)
+  const groups = agentsByMode(agents, ragModes)
   return (
     <div className="flex items-baseline gap-3">
       <label htmlFor="run-agent" className="w-24 shrink-0 text-muted">
@@ -282,7 +277,7 @@ function AgentChoice({
           className="max-w-80 rounded-ui border border-field bg-surface px-2 py-1.5 text-sm text-ink"
         >
           {groups.map((group) => (
-            <optgroup key={group.mode} label={label(group.mode)}>
+            <optgroup key={group.mode} label={group.label}>
               {group.agents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}

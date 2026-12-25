@@ -7,6 +7,7 @@ import com.thinkxecai.agent.memory.MemorySanitizer;
 import com.thinkxecai.agent.memory.RunTurn;
 import com.thinkxecai.agent.model.ChatClientRegistry;
 import com.thinkxecai.agent.model.ModelStream;
+import com.thinkxecai.agent.model.ToolCallMarkup;
 import com.thinkxecai.agent.tool.RunClock;
 import com.thinkxecai.conditions.ConditionExtractor;
 import com.thinkxecai.conditions.ConditionFields;
@@ -91,6 +92,7 @@ public class AgentRuntimeFactory {
     private final ConditionExtractor conditionExtractor;
     private final CaseConditionService caseConditions;
     private final ModelStream modelStream;
+    private final ToolCallMarkup toolCallMarkup;
 
     public AgentRuntimeFactory(AgentMapper agentMapper, KnowledgeBaseMapper knowledgeBaseMapper,
                                ChatMessageMapper chatMessageMapper, AgentConverter agentConverter,
@@ -100,7 +102,8 @@ public class AgentRuntimeFactory {
                                RagModeRegistry ragModes, RetrievalStrategyRegistry strategies,
                                RunClockFactory runClocks, RetrievalLogService retrievalLog,
                                DataToolPackRegistry dataToolPacks, ConditionExtractor conditionExtractor,
-                               CaseConditionService caseConditions, ModelStream modelStream) {
+                               CaseConditionService caseConditions, ModelStream modelStream,
+                               ToolCallMarkup toolCallMarkup) {
         this.agentMapper = agentMapper;
         this.knowledgeBaseMapper = knowledgeBaseMapper;
         this.chatMessageMapper = chatMessageMapper;
@@ -119,6 +122,7 @@ public class AgentRuntimeFactory {
         this.conditionExtractor = conditionExtractor;
         this.caseConditions = caseConditions;
         this.modelStream = modelStream;
+        this.toolCallMarkup = toolCallMarkup;
         // Tools come only from the run's options. Spring AI's default would look a name the model made up
         // in the application context and fail the run when it is missing; here the model is told instead.
         this.toolCallingManager = ToolCallingManager.builder()
@@ -162,7 +166,7 @@ public class AgentRuntimeFactory {
             chatClient = chatClientRegistry.get(agent.getModel());
             streamed = wholeSession ? null : new StreamedCall(chatClientRegistry.getForStreaming(agent.getModel()),
                     modelStream, publisher, sessionId, System::nanoTime,
-                    chatClientRegistry.streamEndsWithFinish(agent.getModel()));
+                    chatClientRegistry.streamEndsWithFinish(agent.getModel()), toolCallMarkup);
         } catch (IllegalArgumentException e) {
             throw new AgentRunFailure(AgentNotices.MODEL_UNAVAILABLE, e.getMessage(), e);
         }

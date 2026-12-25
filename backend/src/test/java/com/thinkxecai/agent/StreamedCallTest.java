@@ -1,6 +1,7 @@
 package com.thinkxecai.agent;
 
 import com.thinkxecai.agent.model.ModelStream;
+import com.thinkxecai.agent.model.ToolCallMarkup;
 import com.thinkxecai.model.vo.ChatMessageVO;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
@@ -32,6 +33,8 @@ import static org.mockito.Mockito.mock;
 class StreamedCallTest {
 
     private static final UUID SESSION = UUID.randomUUID();
+    private static final String MARKER = "<｜｜DSML｜｜";
+    private static final ToolCallMarkup MARKUP = new ToolCallMarkup(List.of(MARKER));
     /** The times, in nanoseconds, the call reads: one per piece, then one at the end; the last repeats. */
     private final Deque<Long> times = new ArrayDeque<>();
 
@@ -78,7 +81,7 @@ class StreamedCallTest {
             }
         }).build();
         ModelStream stream = new ModelStream(Duration.ofSeconds(5), new SpringAiRetryProperties());
-        return new StreamedCall(client, stream, to, SESSION, this::now, endsWithFinish)
+        return new StreamedCall(client, stream, to, SESSION, this::now, endsWithFinish, MARKUP)
                 .call(new Prompt(List.of(new UserMessage("Which phones are out of stock?"))));
     }
 
@@ -99,6 +102,42 @@ class StreamedCallTest {
 
         assertThat(published).containsExactly("The ", "The refund was ", "The refund was sent.");
         assertThat(reply.getResult().getOutput().getText()).isEqualTo("The refund was sent.");
+    }
+
+    // Scenario: Streamed markup is not shown
+    @Test
+    void textIsPublishedOnlyUpToAToolCallMarker() {
+        ChatResponse reply = call(publisher, timed(0, "Let me check. ", 200, MARKER + " calls", 400, " more"));
+
+        assertThat(published).containsExactly("Let me check. ");
+        assertThat(reply.getResult().getOutput().getText()).isEqualTo("Let me check. " + MARKER + " calls more");
+    }
+
+    // Scenario: A marker split across pieces (ADR 106)
+    @Test
+    void aMarkerSplitAcrossPiecesNeverShowsItsStart() {
+        call(publisher, timed(0, "Checking <｜", 200, "｜DSML｜｜ invoke"));
+
+        assertThat(published).containsExactly("Checking ");
+    }
+
+    @Test
+    void anEndThatOnlyLooksLikeAMarkerShowsOnceTheTextGoesOn() {
+        call(publisher, timed(0, "If a <", 200, " b, refund."));
+
+        assertThat(published).containsExactly("If a ", "If a < b, refund.");
+    }
+
+    @Test
+    void aReplyWithoutCallsWritesThemAsTextOnlyWhenItHoldsAMarker() {
+        StreamedCall streamed = new StreamedCall(null, null, publisher, SESSION, this::now, false, MARKUP);
+
+        assertThat(streamed.writesToolCallsAsText(AssistantMessage.builder().content("x " + MARKER).build())).isTrue();
+        assertThat(streamed.writesToolCallsAsText(AssistantMessage.builder().content("A plain answer.").build()))
+                .isFalse();
+        assertThat(streamed.writesToolCallsAsText(AssistantMessage.builder().content(MARKER)
+                .toolCalls(List.of(new AssistantMessage.ToolCall("a", "function", "getDate", "{}"))).build()))
+                .isFalse();
     }
 
     @Test

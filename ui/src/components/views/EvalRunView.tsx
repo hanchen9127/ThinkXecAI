@@ -86,7 +86,6 @@ function RunPage({ first }: { first: EvalRun }) {
         </section>
       )}
       {(run.status === 'COMPLETED' || run.status === 'STOPPED') && <RunResults run={run} />}
-      {run.status === 'COMPLETED' && run.kind === 'AGENT' && <RunScorings runId={run.id} />}
     </div>
   )
 }
@@ -203,9 +202,11 @@ function AgentFacts({ agent }: { agent: NonNullable<EvalRun['agent']> }) {
     ],
   ]
   return (
-    <dl className="m-0 grid grid-cols-6 gap-3 border-t border-line pt-3">
+    // Each fact as wide as it needs, wrapping to the next line between facts (ADR 106); only a fact wider than the
+    // card, one long word, breaks inside it.
+    <dl className="m-0 flex flex-wrap gap-x-8 gap-y-3 border-t border-line pt-3">
       {facts.map(([label, value]) => (
-        <div key={label} className="flex flex-col-reverse justify-end">
+        <div key={label} className="flex min-w-0 max-w-full flex-col-reverse justify-end">
           <dt className="text-xs text-muted">{label}</dt>
           <dd className="m-0 text-base font-semibold break-words">{value}</dd>
         </div>
@@ -214,7 +215,10 @@ function AgentFacts({ agent }: { agent: NonNullable<EvalRun['agent']> }) {
   )
 }
 
-/** An agent run's own figures, the switch (element 11 A), the report by question type, and each case's results. */
+/**
+ * An agent run's own figures, the switch (element 11 A), the report by question type, a completed agent run's
+ * scorings, and each case's results.
+ */
 function RunResults({ run }: { run: EvalRun }) {
   const load = useCallback(() => getEvalRunReport(run.id), [run.id])
   const report = useRemoteData(load)
@@ -280,6 +284,8 @@ function RunResults({ run }: { run: EvalRun }) {
         )}
       </section>
 
+      {/* Scorings come before the case list, which can run to hundreds of rows (ADR 106). */}
+      {run.status === 'COMPLETED' && run.kind === 'AGENT' && <RunScorings runId={run.id} />}
       <CaseResults runId={run.id} strategy={strategy} k={k} />
     </>
   )

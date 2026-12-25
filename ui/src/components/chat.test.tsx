@@ -1,23 +1,12 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { agent } from '../test/agents'
 import { type ApiCall, deferred, fakeApi } from '../test/fakeApi'
+import { RAG_MODES } from '../test/ragModes'
 import { renderApp } from '../test/renderApp'
 import { TOOLS } from '../test/tools'
 
-const agent = (id: string, name: string) => ({
-  id,
-  name,
-  description: null,
-  model: 'deepseek-flash',
-  allowedTools: [],
-  allowedToolPacks: [],
-  allowedKbs: [],
-  chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
-  systemPrompt: null,
-  createdAt: '2026-11-01T03:00:00',
-  updatedAt: '2026-11-01T03:00:00',
-})
 const storeAnalyst = agent('a1', 'Store analyst')
 const supportDesk = agent('a2', 'Support desk')
 
@@ -162,6 +151,26 @@ describe('a new chat', () => {
     const selected = document.querySelector('.ant-select-item-option-selected')
     expect(selected).toHaveTextContent('Store analyst')
     expect(selected?.querySelector('.anticon-check')).not.toBeNull()
+  })
+
+  it("groups the agents by mode, in the backend's order, leaving out empty modes (ADR 106)", async () => {
+    fakeApi({
+      'GET /agents': [
+        agent('a1', 'Store analyst', 'AGENTIC'),
+        agent('a2', 'Support desk', 'NAIVE'),
+      ],
+      'GET /rag-modes': RAG_MODES,
+      'GET /knowledge-bases': [],
+      'GET /chat-sessions': [],
+    })
+    renderApp('/chat/new')
+
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Agent' }))
+    await screen.findByRole('option', { name: 'Support desk' })
+    const groups = Array.from(document.querySelectorAll('.ant-select-item-group')).map(
+      (g) => g.textContent,
+    )
+    expect(groups).toEqual(['Naive', 'Agentic'])
   })
 
   it('starts with the agent named in the address, and can change it', async () => {

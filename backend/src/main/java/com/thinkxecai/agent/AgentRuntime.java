@@ -87,6 +87,8 @@ public class AgentRuntime {
     private final StreamedCall streamed;
     /** The step under way, saved with each of its messages. */
     private int step;
+    /** Whether the last Think was made without tools, which a reply asked again can change (ADR 106). */
+    private boolean lastCallWithdrawn;
 
     AgentRuntime(UUID agentId, UUID sessionId, ChatClient chatClient, ChatMemory memory,
                  ToolCallingChatOptions options, ToolCallingChatOptions answerOnlyOptions,
@@ -144,8 +146,9 @@ public class AgentRuntime {
                     return stopped(step);
                 }
                 moveTo(AgentState.THINKING, step);
-                boolean withdrawn = budget != null && budget.toolsWithdrawn();
-                AssistantMessage reply = think(withdrawn);
+                AssistantMessage reply = think(budget != null && budget.toolsWithdrawn());
+                // A chat reply asked again may have become the call made without tools (ADR 106).
+                boolean withdrawn = lastCallWithdrawn;
                 if (!reply.hasToolCalls()) {
                     moveTo(AgentState.FINISHED, step);
                     return Outcome.ANSWERED;
@@ -229,9 +232,47 @@ public class AgentRuntime {
      * asks for tools is saved as it came, but remembered without its calls, which no result will answer.
      */
     private AssistantMessage think(boolean withdrawn) {
-        Prompt prompt = withdrawn
+        Prompt prompt = prompt(withdrawn);
+        ChatResponse response = ask(prompt);
+        // A chat reply that wrote its tool calls as text is asked once more, then fails the run (ADR 106). The second
+        // ask is a model call like any other: none past the limit, and the last one is made without tools.
+        if (streamed != null && streamed.writesToolCallsAsText(response.getResult().getOutput())) {
+            if (budget != null && budget.modelCallsUsedUp()) {
+                throw new AgentRunFailure(AgentNotices.MODEL_FAILED,
+                        "Model wrote tool calls as text with no model calls left", null);
+            }
+            log.warn("Agent {} in session {}: the reply wrote tool calls as text; asking again", agentId, sessionId);
+            if (!withdrawn && budget != null && budget.toolsWithdrawn()) {
+                withdrawn = true;
+                prompt = prompt(true);
+            }
+            response = ask(prompt);
+            if (streamed.writesToolCallsAsText(response.getResult().getOutput())) {
+                throw new AgentRunFailure(AgentNotices.MODEL_FAILED, "Model wrote tool calls as text twice", null);
+            }
+        }
+        lastCallWithdrawn = withdrawn;
+        AssistantMessage output = response.getResult().getOutput();
+        AssistantMessage reply = ToolCallIds.fill(output);
+        // A reply without tool calls is the answer, so its save ends the run (ADR 102).
+        save(List.of(GeneratedMessages.assistant(reply, TokenUsage.from(response.getMetadata().getUsage()))),
+                reply.hasToolCalls() ? null : ChatRunOutcome.ANSWERED);
+        if (!withdrawn || !reply.hasToolCalls()) {
+            memory.add(conversationId(), reply);
+        } else if (reply.getText() != null && !reply.getText().isBlank()) {
+            memory.add(conversationId(), AssistantMessage.builder().content(reply.getText()).build());
+        }
+        return reply;
+    }
+
+    private Prompt prompt(boolean withdrawn) {
+        return withdrawn
                 ? new Prompt(withAnswerNow(conversation()), answerOnlyOptions)
                 : new Prompt(conversation(), answerOnly ? answerOnlyOptions : options);
+    }
+
+    /** One model call, counted against the budget; a failed call, no reply or an empty reply fails the run. */
+    private ChatResponse ask(Prompt prompt) {
         if (budget != null) {
             budget.modelCallMade();
         }
@@ -249,16 +290,7 @@ public class AgentRuntime {
         if (!output.hasToolCalls() && (output.getText() == null || output.getText().isBlank())) {
             throw new AgentRunFailure(AgentNotices.MODEL_FAILED, "Model returned an empty reply", null);
         }
-        AssistantMessage reply = ToolCallIds.fill(output);
-        // A reply without tool calls is the answer, so its save ends the run (ADR 102).
-        save(List.of(GeneratedMessages.assistant(reply, TokenUsage.from(response.getMetadata().getUsage()))),
-                reply.hasToolCalls() ? null : ChatRunOutcome.ANSWERED);
-        if (!withdrawn || !reply.hasToolCalls()) {
-            memory.add(conversationId(), reply);
-        } else if (reply.getText() != null && !reply.getText().isBlank()) {
-            memory.add(conversationId(), AssistantMessage.builder().content(reply.getText()).build());
-        }
-        return reply;
+        return response;
     }
 
     /** The messages with the system message's text ending in {@link RunBudget#ANSWER_NOW}; memory is unchanged. */

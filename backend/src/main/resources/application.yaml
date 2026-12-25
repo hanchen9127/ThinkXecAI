@@ -178,6 +178,13 @@ thinkxecai:
     # blocked thread, which only its whole-call timeout frees: this cap, far above any answer, must be positive.
     gemini-stream-timeout: 15m
     gemini-base-url: https://generativelanguage.googleapis.com
+    # Text that marks tool calls a model wrote into its reply instead of making them (ADR 106). A chat reply with
+    # no tool calls holding one is asked again once, then fails the run; a streamed reply is shown only up to one.
+    # DeepSeek's today, in both widths of its bars (two full-width bars, as a stored answer showed, and one); add
+    # another model's here. Evaluation runs keep what the model wrote.
+    tool-call-markers:
+      - "<｜｜DSML｜｜"
+      - "<｜DSML｜"
     # Qwen through Alibaba Cloud Model Studio's OpenAI-compatible endpoint, international site (its keys are
     # refused by the mainland and US endpoints); Spring AI appends /v1/chat/completions. Not spring.ai.openai.*:
     # an OpenAI key or URL in the environment (SPRING_AI_OPENAI_*) would replace these (ADR 050).

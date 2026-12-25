@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage } from '../api/api'
-import { WORKING_TIMEOUT_MS, awaitsAgent, useWorking } from './useWorking'
+import { WORKING_TIMEOUT_MS, awaitsAgent, runStart, useWorking } from './useWorking'
 
 const NOW = new Date('2026-11-02T03:00:00Z')
 
@@ -74,6 +74,22 @@ describe('awaitsAgent', () => {
     const older = message('m1', 'assistant', 5000, terminate)
     const silent = { ...message('m2', 'assistant', 1000, terminate), content: '' }
     expect(awaits(older, silent, message('m3', 'tool', 0, terminated))).toBe(true)
+  })
+})
+
+describe('runStart', () => {
+  it("is the newest question's time, not the newest step's, so a reload keeps the count (ADR 106)", () => {
+    const earlier = message('u0', 'user', 120_000)
+    const question = message('u1', 'user', 30_000)
+    const steps = [
+      message('a1', 'assistant', 20_000, withTools),
+      message('t1', 'tool', 10_000, result),
+    ]
+
+    expect(runStart([earlier, message('a0', 'assistant', 100_000), question, ...steps])).toBe(
+      question.createdAt,
+    )
+    expect(runStart([message('a0', 'assistant', 5_000)])).toBeUndefined()
   })
 })
 

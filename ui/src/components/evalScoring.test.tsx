@@ -190,6 +190,15 @@ async function openScoring() {
 }
 
 describe("a completed agent run's scorings", () => {
+  it('come before the case list, which can be long (ADR 106)', async () => {
+    backend({ 'GET /eval/runs/r1/scorings': [scoring()] })
+    await openRun()
+
+    const scorings = screen.getByRole('region', { name: 'Scorings' })
+    const cases = await screen.findByRole('heading', { name: /^Cases at k/ })
+    expect(scorings.compareDocumentPosition(cases) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('lists them latest first, each linking to its page with its pass rate', async () => {
     backend({
       'GET /eval/runs/r1/scorings': [

@@ -153,6 +153,18 @@ class AgenticEvaluationTest extends ServiceTestSupport {
                 .containsEntry("ks", "3,5,10");
     }
 
+    // Scenario: Evaluation runs save replies as before (ADR 106)
+    @Test
+    void anEvaluationKeepsAReplyThatWritesToolCallsAsText() {
+        insertCase("Q-1", null, evidence(List.of(first)));
+        model.thenReply("<｜｜DSML｜｜ invoke");
+
+        execute(NO_STOP);
+
+        assertThat(runRow()).containsEntry("status", "COMPLETED").containsEntry("cases_done", 1);
+        assertThat(model.prompts).hasSize(1);
+    }
+
     // Scenarios: Each case in a session of its own; The run clock is the case's moment (ADR 100)
     @Test
     void eachCaseIsAskedOnceInASessionOfItsOwnAtTheCasesMoment() {

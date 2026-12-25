@@ -298,7 +298,7 @@ describe('the parts', () => {
     expect(plain).toHaveClass('text-ink')
   })
 
-  it('splits the mode bar by the share of agents in each mode', async () => {
+  it('splits the mode bar by the share of agents in each mode, leaving out modes with none', async () => {
     open({
       ...busyOverview,
       agents: { ...busyOverview.agents, total: 4, byMode: { NAIVE: 1, HYBRID: 0, AGENTIC: 3 } },
@@ -307,12 +307,17 @@ describe('the parts', () => {
 
     expect(
       Array.from(bar.querySelectorAll<HTMLElement>(':scope > span'), (part) => part.style.width),
-    ).toEqual(['25%', '0%', '75%'])
+    ).toEqual(['25%', '75%'])
+    const legend = bar.nextElementSibling as HTMLElement
+    expect(legend).toHaveTextContent('Naive 1Agentic 3')
+    expect(legend).not.toHaveTextContent('Hybrid')
   })
 
   it('leads the chats with the latest, naming a deleted agent and an untitled chat', async () => {
     open(busyOverview)
     const chats = await screen.findByRole('region', { name: /^Carry on/ })
+    // Beside the taller intro, the card ends after its chats rather than stretching to the row (ADR 106).
+    expect(chats.parentElement).toHaveClass('grid', 'items-start')
 
     const links = within(chats).getAllByRole('link')
     expect(links[0]).toHaveAttribute('href', '/chat/new')
@@ -391,6 +396,16 @@ describe('the parts', () => {
       'Planner Agentic, fixture-2026.1',
     )
     expect(within(evaluation).queryByRole('link', { name: 'an earlier run' })).toBeNull()
+    // The date sits on its own line under the status, in the same cell (ADR 106).
+    const status = within(evaluation).getAllByText('Completed, 60 of 60')[0]
+    expect(status.parentElement?.querySelector('time')).not.toBeNull()
+    // The run's and the scoring's status each stay on one line, whatever the column's width.
+    for (const each of within(evaluation).getAllByText(/^Completed, \d+ of \d+$/)) {
+      expect(each).toHaveClass('block', 'whitespace-nowrap')
+    }
+    expect(
+      within(evaluation).getByRole('row', { name: /^Run/ }).querySelectorAll('td'),
+    ).toHaveLength(2)
   })
 
   it('names the run a scoring belongs to when it is not the latest run', async () => {
