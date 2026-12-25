@@ -10,8 +10,8 @@ the browser over SSE. Each agent uses a RAG mode: Naive (search with the questio
 (keyword and vector search, fused and re-ranked; the default), or Agentic (the model searches, reads and looks up
 records with its own tools). Every retrieval is stored with what it returned, and every saved model reply with the
 tokens its provider reported, so the modes can be measured against a benchmark and compared on quality
-and cost. Version 1.0.0 is released; version 2, which adds the RAG modes and their evaluation, is in
-progress ([status](#project-status)).
+and cost. Version 2.0.0, which adds the RAG modes and their evaluation, was released on 2026-12-25
+([results](#results), [status](#project-status)).
 
 ## Features
 
@@ -38,7 +38,7 @@ progress ([status](#project-status)).
   default, ahead or level on recall in the measurement (ADR 082). Each knowledge base records which embedding made its vectors,
   a search refuses to compare vectors of two (ADR 078), and a knowledge base can be re-embedded in place,
   keeping its sections' ids (ADR 081).
-- **Evaluation** *(in progress)*. A benchmark kept outside the repository is imported from a local path:
+- **Evaluation.** A benchmark kept outside the repository is imported from a local path:
   its documents become knowledge bases and its questions evaluation cases, each pointing at the chunks
   that answer it, and its business and runtime records fill typed tables that the data tools read (ADR 092, 094). A retrieval-only run scores each strategy's ranking against those chunks (recall,
   precision, MRR, and nDCG at several k), overall and by question type, in a report computed only from its stored results.
@@ -73,6 +73,29 @@ progress ([status](#project-status)).
 
 Out of scope by design: authentication, multi-tenancy, WebSocket transport, token-by-token streaming,
 document formats other than Markdown, and a phone layout.
+
+## Results
+
+Measured on a benchmark's 240 test cases, kept outside the repository, with every agent answering on
+`deepseek-flash`. Only scores are published. The full reports, with their setups and 95% intervals, are in
+[docs/evaluation/](docs/evaluation/three-modes.md).
+
+| | Naive | Hybrid | Agentic |
+|---|---|---|---|
+| Answers that pass, all 240 cases | 0.53 | 0.60 | 0.59 |
+| Single-turn cases (96) | 0.82 | 0.89 | 0.66 |
+| Multi-turn cases (144), with a simulated user | 0.33 | 0.42 | 0.54 |
+| Faithfulness / relevancy | 0.89 / 0.79 | 0.92 / 0.85 | 0.94 / 0.88 |
+| Tokens a case | 3,650 | 3,697 | 147,375 |
+
+- **Hybrid against Naive:** its first 10 sections hold 0.532 of a question's evidence against 0.387, and its
+  answers pass 0.08 more often (0.03 to 0.13). Temporal questions gain most: 0.60 against 0.20.
+- **Agentic against Hybrid:** no difference over all cases, but 0.12 more on multi-turn cases (0.03 to 0.22),
+  and 0.23 less on single-turn ones, where it sometimes asks the user instead of answering. It passes most often
+  on multi-hop and multi-source questions, at about 40 times the tokens.
+- **The judges:** word overlap agreed with the final verdict on 0.77 to 0.82 of the required statements, and a
+  second judge decided where they disagreed. A cross-check with DeepEval on a local model agrees poorly, for
+  reasons found on DeepEval's side ([details](docs/evaluation/three-modes.md#the-cross-check)).
 
 ## Tech Stack
 
@@ -161,10 +184,10 @@ endpoint, and the SSE events, are in [backend/API.md](backend/API.md).
 
 ## Project Status
 
-Version 1.0.0 was released on 2026-11-09 ([CHANGELOG](CHANGELOG.md)). Version 2 follows **measure first,
-then improve**: run the existing search as the Naive baseline behind an extensible design, measure it,
-then add Hybrid and Agentic and measure each against it. ADR 001–067 cover version 1, and ADR 068 onward
-version 2.
+Version 1.0.0 was released on 2026-11-09 and version 2.0.0 on 2026-12-25 ([CHANGELOG](CHANGELOG.md)).
+Version 2 follows **measure first, then improve**: run the existing search as the Naive baseline behind an
+extensible design, measure it, then add Hybrid and Agentic and measure each against it. ADR 001–067 cover
+version 1, and ADR 068 onward version 2.
 
 - [x] Phase 15 — Foundation: Flyway migrations, RAG mode and retrieval strategy registries, a RAG mode per
   agent, a run clock, the retrieval log, front matter metadata, token usage and sampling options
@@ -183,7 +206,9 @@ version 2.
   passes more often than the other modes on multi-turn cases (0.54 against Hybrid's 0.42) and less often on
   single-turn ones (0.66 against 0.89), where it sometimes asks the user instead of answering
   ([results](docs/evaluation/three-modes.md); ADR 099–101)
-- [ ] Phase 20 — Feedback from real chats, a comparison of the three modes, release 2.0.0
+- [x] Phase 20 — Sending that is safe to repeat, runs saved step by step, a chat that resumes and shows answers
+  as they are written, an overview page, and release 2.0.0. Feedback on chat answers moved to a later version
+  (ADR 102–106)
 
 <details>
 <summary>Version 1.0.0 phases (all done, verified end to end against a real model)</summary>
