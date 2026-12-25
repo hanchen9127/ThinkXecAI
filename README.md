@@ -24,10 +24,11 @@ and cost. Version 2.0.0, which adds the RAG modes and their evaluation, was rele
   filterable metadata.
 - **Evaluation:** import a benchmark, run any agent against its cases, judge the answers and compare the modes side
   by side.
-- **Observability:** every retrieval, ranking and model reply's token count is stored and shown in the chat.
+- **Observability:** every retrieval is stored and shown in the chat with how each section was ranked, and every
+  model reply's tokens are stored.
 - **Guarded tools:** database and record lookups are read-only and limited, and email goes only to an allowlist.
-- **Reliable live chat:** messages are safe to resend, runs survive a restart, and answers stream as they are
-  written.
+- **Reliable live chat:** messages are safe to resend, a run cut off by a restart is marked interrupted, and
+  answers stream as they are written.
 - **Overview page:** the home page says what the app is for and where to start.
 - **Engineered to last:** database migrations, API types checked in CI and over 2,400 automated tests on every pull
   request.
@@ -46,14 +47,16 @@ Measured on a benchmark's 240 test cases, kept outside the repository, with ever
 | Answers that pass, all 240 cases | 0.53 | 0.60 | 0.59 |
 | Single-turn cases (96) | 0.82 | 0.89 | 0.66 |
 | Multi-turn cases (144), with a simulated user | 0.33 | 0.42 | 0.54 |
-| Faithfulness / relevancy | 0.89 / 0.79 | 0.92 / 0.85 | 0.94 / 0.88 |
+| Faithfulness / relevancy, an indication only* | 0.89 / 0.79 | 0.92 / 0.85 | 0.94 / 0.88 |
 | Tokens a case | 3,650 | 3,697 | 147,375 |
+
+\* Each mode is judged against the sources it retrieved, so the modes are not judged against the same sources.
 
 - **Hybrid against Naive:** its first 10 sections hold 0.532 of a question's evidence against 0.387, and its
   answers pass 0.08 more often (0.03 to 0.13). Temporal questions gain most: 0.60 against 0.20.
-- **Agentic against Hybrid:** no difference over all cases, but 0.12 more on multi-turn cases (0.03 to 0.22),
-  and 0.23 less on single-turn ones, where it sometimes asks the user instead of answering. It passes most often
-  on multi-hop and multi-source questions, at about 40 times the tokens.
+- **Agentic against Hybrid:** no clear difference over all cases (−0.02), but 0.12 more on multi-turn cases
+  (0.03 to 0.22), and 0.23 less on single-turn ones, where it sometimes asks the user instead of answering. It
+  passes more often than the other modes on multi-hop and multi-source questions, at about 40 times the tokens.
 - **The judges:** word overlap agreed with the final verdict on 0.77 to 0.82 of the required statements, and a
   second judge decided where they disagreed. A cross-check with DeepEval on a local model agrees poorly, for
   reasons found on DeepEval's side ([details](docs/evaluation/three-modes.md#the-cross-check)).
@@ -128,10 +131,10 @@ endpoint, and the SSE events, are in [backend/API.md](backend/API.md).
 
 | Resource | Paths |
 |---|---|
-| Agents, chats and messages | `/agents`, `/chat-sessions`, `/chat-messages` |
+| Agents, chats and messages | `/agents`, `/chat-sessions`, `/chat-messages`, `/case-conditions` |
 | Knowledge | `/knowledge-bases`, `/documents`, `/retrieval-log` |
 | Tools and modes | `/tools`, `/tool-packs`, `/rag-modes` |
-| Evaluation | `/benchmark/import`, `/eval/datasets`, `/eval/cases`, `/eval/runs`, `/eval/scorings`, `/eval/comparisons` |
+| Evaluation | `/benchmark/import`, `/eval/datasets`, `/eval/cases`, `/eval/strategies`, `/eval/runs`, `/eval/scorings`, `/eval/comparisons` |
 | Overview | `/overview` |
 | Live updates | `/sse/connect/{chatSessionId}` (outside `/api`) |
 

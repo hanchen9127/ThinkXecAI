@@ -45,8 +45,10 @@ A local model is slower and more easily caught in a loop than a hosted one, so t
 
 - **Temperature 0, no thinking,** at most 4,096 tokens a reply and a repeat penalty of 1.1, so each reply is only the
   JSON DeepEval asked for and a repeating list cannot crowd it out.
-- **Faithfulness lists at most 40 facts and reads at most 40,000 characters of sources;** an answer with more is left
-  out of faithfulness as "too long", while its relevancy and statements are still scored.
+- **Faithfulness lists at most 40 facts from the sources,** so on long sources it can be generous: a claim the listed
+  facts do not cover is not counted against the answer.
+- **Faithfulness reads at most 40,000 characters of sources;** an answer with longer sources is left out of
+  faithfulness as "too long", while its relevancy and statements are still scored.
 - **About 15 minutes a model call,** tried once more if it runs out, instead of DeepEval's 90 seconds.
 - **A statement that holds scores 10,** since G-Eval scores out of 10.
 

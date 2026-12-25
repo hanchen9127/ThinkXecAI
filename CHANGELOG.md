@@ -28,11 +28,11 @@ Only scores are published; no benchmark content is.
   144 multi-turn cases Agentic passes 0.54 against Hybrid's 0.42 and Naive's 0.33; on the 96 single-turn
   cases it passes 0.66 against Hybrid's 0.89, because in 28 of them it asked the user a question that
   nothing answers.
-- **By question type,** Hybrid's pass rate is highest on simple retrieval (0.96) and multi-document questions
-  (0.78), and Agentic's on multi-hop (0.56) and multi-source questions (0.59). Temporal questions gain most
+- **By question type,** Hybrid passes more often than the other modes on simple retrieval (0.96) and
+  multi-document questions (0.78), and Agentic on multi-hop (0.56) and multi-source questions (0.59). Temporal questions gain most
   from Hybrid over Naive: 0.60 against 0.20.
 - **Agentic's answers are the most faithful and relevant,** 0.94 and 0.88 on average, against Hybrid's 0.92
-  and 0.85 and Naive's 0.89 and 0.79, each judged against the sources that mode retrieved.
+  and 0.85 and Naive's 0.89 and 0.79, each judged against the sources that mode retrieved, so an indication only.
 - **Agentic costs about 40 times as much:** 147,375 tokens a case on average, against Hybrid's 3,697.
 - **The judges:** word overlap agreed with the final verdict on 0.77 of Naive's and Hybrid's required
   statements and 0.82 of Agentic's, and a second judge decided the 291 where they disagreed. A cross-check

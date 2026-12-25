@@ -7,7 +7,7 @@ README for running the whole system.
 
 The icon rail switches between five pages. They are laid out for a wide screen.
 
-- **Overview** (`/`, ADR 105, 106): what ThinkXecAI is for, a box per RAG mode, the latest chats, counts of
+- **Overview** (`/`): what ThinkXecAI is for, a box per RAG mode, the latest chats, counts of
   what exists, the steps of where to start with the next one marked, and summaries of the agents, knowledge
   bases and the latest evaluation.
 - **Agents:** create and edit agents, each with its model, RAG mode, tools and knowledge bases; Start chat
@@ -23,7 +23,8 @@ How the chat behaves:
 - Each message is sent with a request id, so a send that is repeated after a failure appears once.
 - Stop takes effect between steps; a failed tool call is marked with its reason on the trace.
 - Deleting a chat or a document waits 5 seconds for Undo.
-- A chat keeps receiving while its tab is closed, and loads what it missed after a reconnect.
+- A run goes on when its tab is closed; its messages are stored and shown when the chat is opened again, and a
+  reconnect loads only what was missed.
 - One chat is live in one tab at a time; opening it in another tab moves the stream there.
 
 ## Scripts
