@@ -3,11 +3,14 @@ import css from './index.css?raw'
 import { palette } from './theme'
 
 // ADR 058's rules, checked against the source so a later change cannot quietly undo them.
-const sources = import.meta.glob<string>(['./**/*.tsx', '!./**/*.test.tsx'], {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-})
+const sources = import.meta.glob<string>(
+  ['./**/*.{ts,tsx}', '!./**/*.test.{ts,tsx}', '!./**/*.d.ts', '!./test/**'],
+  {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  },
+)
 
 /** WCAG contrast ratio of two #RRGGBB colours. */
 function contrast(a: string, b: string) {
@@ -23,9 +26,10 @@ function contrast(a: string, b: string) {
 }
 
 describe('the look (ADR 058)', () => {
-  it('uses the Think and Execute colours only for steps, and for the mark before a tool', () => {
+  it("uses the Think and Execute colours only for steps, the mark before a tool, and the overview's modes", () => {
+    // The overview's mode tags and bar (ADR 105, amending ADR 058) take them from one file.
     const outside = Object.entries(sources)
-      .filter(([path]) => !/\/(?:chat\/AgentRun|Tag)\.tsx$/.test(path))
+      .filter(([path]) => !/\/(?:chat\/AgentRun|Tag)\.tsx$|\/overview\/modeColours\.ts$/.test(path))
       .filter(([, source]) =>
         /\b(?:text|bg|border|outline|stroke|fill)-(?:think|execute)/.test(source),
       )

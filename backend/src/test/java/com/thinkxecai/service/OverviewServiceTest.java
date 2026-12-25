@@ -3,9 +3,12 @@ package com.thinkxecai.service;
 import com.thinkxecai.model.vo.EvalRunVO;
 import com.thinkxecai.model.vo.EvalScoringVO;
 import com.thinkxecai.model.vo.OverviewVO;
+import com.thinkxecai.service.impl.OverviewServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
 import java.util.Map;
@@ -101,11 +104,21 @@ class OverviewServiceTest extends ServiceTestSupport {
         assertThat(chat.agentName()).isNull();
     }
 
+    @Test
+    void readsEveryPartFromOneSnapshot() throws NoSuchMethodException {
+        Transactional tx = OverviewServiceImpl.class.getMethod("read").getAnnotation(Transactional.class);
+
+        assertThat(tx.readOnly()).isTrue();
+        assertThat(tx.isolation()).as("READ COMMITTED would give each query its own snapshot")
+                .isEqualTo(Isolation.REPEATABLE_READ);
+    }
+
     // Scenario: A knowledge base with no documents
     @Test
     void eachKnowledgeBaseIsListedByNameWithItsDocumentsAndSections() {
-        UUID handbook = insertKnowledgeBase("Handbook");
-        UUID empty = insertKnowledgeBase("Archive");
+        // Ids in the opposite order to the names, so only an order by name lists Archive first.
+        UUID handbook = knowledgeBaseWithId("00000000-0000-0000-0000-000000000001", "Handbook");
+        UUID empty = knowledgeBaseWithId("00000000-0000-0000-0000-000000000002", "Archive");
         UUID first = insertDocument(handbook, "a.md");
         UUID second = insertDocument(handbook, "b.md");
         insertDocument(handbook, "c.md");
@@ -265,4 +278,8 @@ class OverviewServiceTest extends ServiceTestSupport {
                 passes, passes, passes);
     }
 
+    private UUID knowledgeBaseWithId(String id, String name) {
+        return jdbcTemplate.queryForObject("INSERT INTO knowledge_base (id, name) VALUES (?::uuid, ?) RETURNING id",
+                UUID.class, id, name);
+    }
 }

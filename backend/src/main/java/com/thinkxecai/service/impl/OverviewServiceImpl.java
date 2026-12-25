@@ -16,6 +16,7 @@ import com.thinkxecai.service.EvalScoringFacadeService;
 import com.thinkxecai.service.OverviewService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
@@ -34,7 +35,8 @@ public class OverviewServiceImpl implements OverviewService {
     private final EvalScoringFacadeService scorings;
 
     @Override
-    @Transactional(readOnly = true)
+    // One snapshot for every query, so the counts agree with the lists and a scoring cannot vanish mid-read.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OverviewVO read() {
         return new OverviewVO(agents(), chats(), knowledgeBases(), evaluation());
     }

@@ -23,7 +23,8 @@ and a knowledge base needs documents. An evaluation needs the benchmark imported
 **`/` opens an overview page.** It is the first link of the rail, named Overview. The chat keeps its own routes:
 `/chat` and `/chat/new` still open a new chat.
 
-**One request reads everything the page shows.** `GET /api/overview` returns, in one transaction:
+**One request reads everything the page shows.** `GET /api/overview` returns, in one transaction that reads one
+snapshot (repeatable read), so its counts agree with its lists:
 
 - the agents, with their mode, and a count by mode;
 - the five chats changed last, with their agent; evaluation sessions are not chats and are left out;
@@ -41,6 +42,12 @@ every agent as a name tag in its mode's colour, after one bar by mode; the newes
 with four more below; a table of knowledge bases whose Documents or Sections header shows that column as bars; and
 the latest run and scoring on one line each. Each part, when empty, says what is missing and links to where to make
 it.
+
+**Mode colours, amending ADR 058** (owner, 2026-12-25, from review). ADR 058 keeps the Think and Execute colours for
+the trace's two step kinds. The overview may also use them for RAG modes, on its agent tags and its bar by mode:
+Hybrid in Think blue, Agentic in Execute orange, other modes quiet, each tag also naming its mode. They come from one
+file, the only exception the look test allows outside the trace. Everything else on the page, such as the next step's
+outline and the hovers, uses ink and line colours.
 
 ## Trade-offs
 

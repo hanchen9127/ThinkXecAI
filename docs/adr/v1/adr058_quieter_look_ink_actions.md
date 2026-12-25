@@ -24,6 +24,9 @@ Stone ground `#F3F3F0` with white surfaces, ink `#1F2226`, muted `#5C6066`, line
 
 **Amended 2026-11-08 (owner, from the design critique of 2026-11-08; ADR 065).** A tool is no longer a mono name after an Execute-orange square: it is an outlined token with the tool's label, solid when the agent chose it and dashed when every agent has it. Mono is kept for model ids and for the name a model called, shown inside an opened tool call. Knowledge bases keep their document glyph.
 
+**Amended 2026-12-25 (owner; ADR 105).** The overview page may also colour RAG modes with Think blue (Hybrid) and
+Execute orange (Agentic), on its agent tags and its bar by mode, from one file; the tags name their mode as well.
+
 ## Trade-offs
 
 - It is a restyle of the existing Ant Design and Tailwind setup, not a new design system (a mission non-goal).
