@@ -53,7 +53,8 @@ outline and the hovers, uses ink and line colours.
 hover added an "Open …" label. The owner chose, from four layouts, one after a sample dashboard: an intro saying what
 ThinkXecAI is for, with one button for the next step, beside the latest chats; a row of four number tiles (agents,
 chats, knowledge bases, evaluation); then the steps as a numbered list with a line each, beside the agents, knowledge
-bases and latest evaluation. The page fills the width with larger type, and hovering a step only darkens its border and tints the row, with no label.
+bases and latest evaluation. The page fills the width with larger type, and hovering a step darkens its border and
+tints the row, with no label.
 The two-lane flow chart is replaced by the numbered list, which keeps its two groups and its next step.
 
 ## Trade-offs
