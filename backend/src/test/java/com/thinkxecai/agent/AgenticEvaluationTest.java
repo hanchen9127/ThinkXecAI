@@ -153,7 +153,6 @@ class AgenticEvaluationTest extends ServiceTestSupport {
                 .containsEntry("ks", "3,5,10");
     }
 
-    // Scenarios: Each case in a session of its own; The run clock is the case's moment (ADR 100)
     // Scenario: Evaluation runs save replies as before (ADR 106)
     @Test
     void anEvaluationKeepsAReplyThatWritesToolCallsAsText() {
@@ -166,6 +165,7 @@ class AgenticEvaluationTest extends ServiceTestSupport {
         assertThat(model.prompts).hasSize(1);
     }
 
+    // Scenarios: Each case in a session of its own; The run clock is the case's moment (ADR 100)
     @Test
     void eachCaseIsAskedOnceInASessionOfItsOwnAtTheCasesMoment() {
         insertCase("Q-1", "2026-01-15T10:00:00Z", evidence(List.of(first)));

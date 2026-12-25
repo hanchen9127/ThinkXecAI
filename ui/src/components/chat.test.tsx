@@ -1,24 +1,12 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { agent } from '../test/agents'
 import { type ApiCall, deferred, fakeApi } from '../test/fakeApi'
 import { RAG_MODES } from '../test/ragModes'
 import { renderApp } from '../test/renderApp'
 import { TOOLS } from '../test/tools'
 
-const agent = (id: string, name: string) => ({
-  id,
-  name,
-  description: null,
-  model: 'deepseek-flash',
-  allowedTools: [],
-  allowedToolPacks: [],
-  allowedKbs: [],
-  chatOptions: { temperature: 0.7, topP: 1, messageLength: 10 },
-  systemPrompt: null,
-  createdAt: '2026-11-01T03:00:00',
-  updatedAt: '2026-11-01T03:00:00',
-})
 const storeAnalyst = agent('a1', 'Store analyst')
 const supportDesk = agent('a2', 'Support desk')
 
@@ -168,8 +156,8 @@ describe('a new chat', () => {
   it("groups the agents by mode, in the backend's order, leaving out empty modes (ADR 106)", async () => {
     fakeApi({
       'GET /agents': [
-        { ...storeAnalyst, ragMode: 'AGENTIC' },
-        { ...supportDesk, ragMode: 'NAIVE' },
+        agent('a1', 'Store analyst', 'AGENTIC'),
+        agent('a2', 'Support desk', 'NAIVE'),
       ],
       'GET /rag-modes': RAG_MODES,
       'GET /knowledge-bases': [],

@@ -400,7 +400,8 @@ decisions are ADR 068–106 in
 
 - A chat reply that writes its tool calls as text instead of making them (DeepSeek's markup, for example) is no
   longer saved as the answer (ADR 106): it is asked once more, and a second such reply ends the run with the
-  "model did not respond" notice. A streamed reply shows its text only up to the markup. The markers are a
+  "model did not respond" notice. The second call counts against an Agentic run's model calls, so it never goes
+  past the limit. A streamed reply shows its text only up to the markup, never part of it. The markers are a
   setting, `thinkxecai.chat.tool-call-markers`. Evaluation runs keep what the model wrote.
 - **A breaking API change:** `POST /api/chat-messages` requires a `requestId`, a UUID the client makes for each
   message (ADR 102). Sent again with the same content, the same id returns the message saved the first time and
@@ -510,7 +511,7 @@ decisions are ADR 068–106 in
 
 ### Quality
 
-- 1826 backend tests and 602 frontend tests; the benchmark import and an evaluation run are tested on a
+- 1832 backend tests and 602 frontend tests; the benchmark import and an evaluation run are tested on a
   small release written for the project, in the benchmark's file layout, and each metric against
   hand-computed examples. A run against the real DeepSeek and Qwen APIs writes one
   retrieval row per answered question, and runs at both ends of the temperature and top-p ranges store

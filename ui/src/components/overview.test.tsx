@@ -316,6 +316,8 @@ describe('the parts', () => {
   it('leads the chats with the latest, naming a deleted agent and an untitled chat', async () => {
     open(busyOverview)
     const chats = await screen.findByRole('region', { name: /^Carry on/ })
+    // Beside the taller intro, the card ends after its chats rather than stretching to the row (ADR 106).
+    expect(chats.parentElement).toHaveClass('grid', 'items-start')
 
     const links = within(chats).getAllByRole('link')
     expect(links[0]).toHaveAttribute('href', '/chat/new')
@@ -397,6 +399,10 @@ describe('the parts', () => {
     // The date sits on its own line under the status, in the same cell (ADR 106).
     const status = within(evaluation).getAllByText('Completed, 60 of 60')[0]
     expect(status.parentElement?.querySelector('time')).not.toBeNull()
+    // The run's and the scoring's status each stay on one line, whatever the column's width.
+    for (const each of within(evaluation).getAllByText(/^Completed, \d+ of \d+$/)) {
+      expect(each).toHaveClass('block', 'whitespace-nowrap')
+    }
     expect(
       within(evaluation).getByRole('row', { name: /^Run/ }).querySelectorAll('td'),
     ).toHaveLength(2)

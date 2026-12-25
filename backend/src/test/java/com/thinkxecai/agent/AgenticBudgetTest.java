@@ -54,6 +54,49 @@ class AgenticBudgetTest extends ServiceTestSupport {
         session = insertChatSession(agent, "chat");
     }
 
+    private static final String MARKUP = "<｜｜DSML｜｜ invoke name=\"listDocuments\"";
+
+    // Scenario: Markup one call before the last (ADR 106)
+    @Test
+    void aReplyAskedAgainAsTheLastCallHasNoToolsAndTheAnswerNowLine() {
+        model.thenCall("", list("c1", "a")).thenReply(MARKUP).thenReply("Answer");
+
+        runner.run(agent, session, ask(), () -> false);
+
+        assertThat(model.prompts).hasSize(3);
+        assertThat(offeredTools(model.prompts.get(1))).contains(KnowledgeTools.DOCUMENTS);
+        assertThat(offeredTools(model.prompts.get(2))).isEmpty();
+        assertThat(systemText(model.prompts.get(2))).endsWith("\n\n" + RunBudget.ANSWER_NOW);
+        assertThat(lastContent()).isEqualTo("Answer");
+    }
+
+    @Test
+    void aReplyAskedAgainAsTheLastCallThatAsksForToolsRunsNone() {
+        model.thenCall("", list("c1", "a")).thenReply(MARKUP).thenCall("", list("c2", "b"));
+
+        UUID question = ask();
+        queueChatRun(session, question);
+        runner.run(agent, session, question, () -> false);
+
+        assertThat(model.prompts).hasSize(3);
+        assertThat(toolMessages()).hasSize(1);
+        assertThat(chatRun(question)).containsEntry("outcome", "MODEL_CALLS");
+    }
+
+    // Scenario: Markup on the last call (ADR 106)
+    @Test
+    void markupOnTheLastCallIsNotAskedAgainPastTheLimit() {
+        model.thenCall("", list("c1", "a")).thenCall("", list("c2", "b")).thenReply(MARKUP).thenReply("Answer");
+
+        UUID question = ask();
+        queueChatRun(session, question);
+        runner.run(agent, session, question, () -> false);
+
+        assertThat(model.prompts).hasSize(3);
+        assertThat(lastContent()).isEqualTo(AgentNotices.MODEL_FAILED);
+        assertThat(chatRun(question)).containsEntry("outcome", "FAILED");
+    }
+
     // Scenario: The last model call answers
     @Test
     void theLastModelCallHasNoToolsAndTheAnswerNowLine() {

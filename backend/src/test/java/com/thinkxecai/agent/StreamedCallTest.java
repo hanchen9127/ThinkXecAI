@@ -113,11 +113,19 @@ class StreamedCallTest {
         assertThat(reply.getResult().getOutput().getText()).isEqualTo("Let me check. " + MARKER + " calls more");
     }
 
+    // Scenario: A marker split across pieces (ADR 106)
     @Test
-    void aMarkerSplitAcrossPiecesIsCutOnceWhole() {
+    void aMarkerSplitAcrossPiecesNeverShowsItsStart() {
         call(publisher, timed(0, "Checking <｜", 200, "｜DSML｜｜ invoke"));
 
-        assertThat(published).containsExactly("Checking <｜", "Checking ");
+        assertThat(published).containsExactly("Checking ");
+    }
+
+    @Test
+    void anEndThatOnlyLooksLikeAMarkerShowsOnceTheTextGoesOn() {
+        call(publisher, timed(0, "If a <", 200, " b, refund."));
+
+        assertThat(published).containsExactly("If a ", "If a < b, refund.");
     }
 
     @Test

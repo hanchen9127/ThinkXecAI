@@ -202,12 +202,13 @@ function AgentFacts({ agent }: { agent: NonNullable<EvalRun['agent']> }) {
     ],
   ]
   return (
-    // Each fact as wide as it needs, wrapping to the next line between facts, never inside a word (ADR 106).
+    // Each fact as wide as it needs, wrapping to the next line between facts (ADR 106); only a fact wider than the
+    // card, one long word, breaks inside it.
     <dl className="m-0 flex flex-wrap gap-x-8 gap-y-3 border-t border-line pt-3">
       {facts.map(([label, value]) => (
-        <div key={label} className="flex flex-col-reverse justify-end">
+        <div key={label} className="flex min-w-0 max-w-full flex-col-reverse justify-end">
           <dt className="text-xs text-muted">{label}</dt>
-          <dd className="m-0 text-base font-semibold">{value}</dd>
+          <dd className="m-0 text-base font-semibold break-words">{value}</dd>
         </div>
       ))}
     </dl>

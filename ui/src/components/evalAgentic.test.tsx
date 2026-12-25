@@ -407,6 +407,10 @@ describe("an Agentic run's page", () => {
     expect(fact('Tool packs')).toHaveTextContent('orders')
     expect(fact('Model calls a turn')).toHaveTextContent('at most 12')
     expect(fact('Tool calls a turn')).toHaveTextContent('at most 20')
+    // The facts wrap between each other, not in fixed columns that break words (ADR 106).
+    expect(fact('Mode')?.closest('dl')).toHaveClass('flex', 'flex-wrap')
+    expect(fact('Mode')?.closest('dl')?.className).not.toMatch(/grid/)
+    expect(fact('Tool packs')).toHaveClass('break-words')
     expect(screen.getByText(/^Release/)).toHaveTextContent('at k 3, 5, 10; filters: none.')
   })
 

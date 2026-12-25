@@ -19,6 +19,7 @@ public class ToolCallMarkup {
 
     private final List<String> markers;
 
+    /** The setting's name; package-private so the tests can set it. */
     static final String MARKERS = "thinkxecai.chat.tool-call-markers";
 
     /** Reads the setting as a YAML list, which {@code @Value} cannot bind; none set means no check. */
@@ -27,6 +28,7 @@ public class ToolCallMarkup {
         this(Binder.get(environment).bind(MARKERS, Bindable.listOf(String.class)).orElse(List.of()));
     }
 
+    /** Public only for tests in other packages, which give the markers directly. */
     public ToolCallMarkup(List<String> markers) {
         this.markers = markers.stream().filter(marker -> marker != null && !marker.isBlank()).toList();
     }
@@ -40,6 +42,27 @@ public class ToolCallMarkup {
     public String cut(String text) {
         int at = firstAt(text);
         return at < 0 ? text : text.substring(0, at);
+    }
+
+    /**
+     * @return {@code text} up to its first marker, also holding back an end that could be the start of one, so text
+     *         still arriving never shows part of a marker (ADR 106)
+     */
+    public String shown(String text) {
+        String cut = cut(text);
+        if (cut == null) {
+            return null;
+        }
+        int keep = cut.length();
+        for (String marker : markers) {
+            for (int length = Math.min(marker.length() - 1, cut.length()); length > 0; length--) {
+                if (cut.endsWith(marker.substring(0, length))) {
+                    keep = Math.min(keep, cut.length() - length);
+                    break;
+                }
+            }
+        }
+        return cut.substring(0, keep);
     }
 
     private int firstAt(String text) {

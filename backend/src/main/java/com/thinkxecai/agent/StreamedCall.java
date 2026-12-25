@@ -91,16 +91,16 @@ class StreamedCall {
             }
             long now = nanos.getAsLong();
             if (!any || now - publishedAt >= INTERVAL.toNanos()) {
-                publishIfChanged(now);
+                publishIfChanged(now, markup.shown(text.toString()));
             }
         }
 
+        /** The whole text has arrived, so only a whole marker is cut from it. */
         void finish() {
-            publishIfChanged(nanos.getAsLong());
+            publishIfChanged(nanos.getAsLong(), markup.cut(text.toString()));
         }
 
-        private void publishIfChanged(long now) {
-            String soFar = markup.cut(text.toString());
+        private void publishIfChanged(long now, String soFar) {
             if (soFar.isEmpty() || soFar.equals(published)) {
                 return;
             }
