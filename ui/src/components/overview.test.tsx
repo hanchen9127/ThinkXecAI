@@ -104,13 +104,14 @@ describe('the flow chart', () => {
 
 describe('the intro', () => {
   const intro = () =>
-    screen.getByRole('region', { name: /^Agents that answer from your documents/ })
+    screen.getByRole('region', { name: 'Build AI agents you can trust, inspect, and evaluate.' })
 
   it('says what the app is for, with a button for the first step in a new app', async () => {
     open(emptyOverview)
     await screen.findByRole('region', { name: 'Where to start' })
 
-    expect(intro()).toHaveTextContent('three RAG modes')
+    expect(intro()).toHaveTextContent('Grounded in your knowledge.')
+    expect(intro()).toHaveTextContent('benchmark Naive, Hybrid, and Agentic approaches')
     expect(within(intro()).getByRole('link')).toHaveAccessibleName('Make a knowledge base')
     expect(within(intro()).getByRole('link')).toHaveAttribute('href', '/knowledge-base')
   })

@@ -79,7 +79,7 @@ describe('routes', () => {
   it('opens the overview at the root, marked in the side menu, with no list panel', async () => {
     renderAt('/')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'ThinkXecAI' })).toBeInTheDocument()
     expect(currentSection()).toEqual(['Overview'])
     expect(document.querySelector('aside')).toBeNull()
   })

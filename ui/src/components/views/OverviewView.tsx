@@ -34,7 +34,7 @@ export default function OverviewView() {
   const steps = data && overviewSteps(data)
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4.5 px-10 py-8">
-      <h1 className="m-0 text-xl font-semibold">Overview</h1>
+      <h1 className="m-0 text-xl font-semibold">ThinkXecAI</h1>
       {overview.error !== undefined && (
         <LoadError what="the overview" error={overview.error} onRetry={overview.reload} />
       )}
@@ -64,14 +64,16 @@ export default function OverviewView() {
 function Intro({ next }: { next: Step | undefined }) {
   return (
     <section aria-labelledby="overview-intro" className={cx(CARD, 'col-span-2')}>
-      <p className="m-0 mb-1 text-base font-semibold text-muted">ThinkXecAI</p>
-      <h2 id="overview-intro" className="m-0 mb-2.5 max-w-2xl text-3xl leading-tight font-semibold">
-        Agents that answer from your documents, show every step, and can be measured.
+      <h2 id="overview-intro" className="m-0 mb-1.5 max-w-3xl text-3xl leading-tight font-semibold">
+        Build AI agents you can trust, inspect, and evaluate.
       </h2>
+      <p className="m-0 mb-3 text-lg text-ink">
+        Grounded in your knowledge. Transparent in execution. Measurable in performance.
+      </p>
       <p className="m-0 max-w-3xl text-base leading-relaxed text-muted">
-        Each agent reasons in a Think-Execute loop over its knowledge bases, in one of three RAG
-        modes: Naive, Hybrid or Agentic. Every search and tool call is kept with where it came from,
-        so the modes can be scored on a benchmark and compared on quality and cost.
+        Explore how different RAG strategies power AI agents. Trace every retrieval, inspect every
+        tool call, and benchmark Naive, Hybrid, and Agentic approaches using a consistent evaluation
+        framework.
       </p>
       {next && (
         <Link
