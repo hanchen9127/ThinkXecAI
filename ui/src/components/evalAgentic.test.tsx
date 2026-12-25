@@ -411,6 +411,8 @@ describe("an Agentic run's page", () => {
     expect(fact('Mode')?.closest('dl')).toHaveClass('flex', 'flex-wrap')
     expect(fact('Mode')?.closest('dl')?.className).not.toMatch(/grid/)
     expect(fact('Tool packs')).toHaveClass('break-words')
+    // A flex item never shrinks below its longest word unless it may, so a long name breaks inside the card.
+    expect(fact('Tool packs')?.parentElement).toHaveClass('min-w-0', 'max-w-full')
     expect(screen.getByText(/^Release/)).toHaveTextContent('at k 3, 5, 10; filters: none.')
   })
 
