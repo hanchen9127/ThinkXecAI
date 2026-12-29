@@ -1,27 +1,17 @@
 package com.thinkxecai.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thinkxecai.common.JsonText;
 
-/** Reads the evaluation tables' JSONB columns, given as JSON text. */
+/** Reads the evaluation tables' JSONB columns, given as JSON text, with the plain mapper they were written with. */
 final class StoredJson {
-
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private StoredJson() {
     }
 
     /** Null for a null column. */
     static <T> T read(String json, TypeReference<T> type) {
-        if (json == null) {
-            return null;
-        }
-        try {
-            return JSON.readValue(json, type);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("A stored evaluation value could not be read", e);
-        }
+        return JsonText.readOrNull(JsonText.PLAIN, json, type, "A stored evaluation value could not be read");
     }
 
 }

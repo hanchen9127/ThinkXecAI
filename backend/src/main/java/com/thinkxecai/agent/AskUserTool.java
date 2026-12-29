@@ -1,8 +1,8 @@
 package com.thinkxecai.agent;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.agent.tool.ToolCallFailure;
+import com.thinkxecai.common.JsonText;
 import com.thinkxecai.datatool.DataToolArguments;
 import com.thinkxecai.datatool.DataToolParameter;
 import com.thinkxecai.model.ToolFailureKind;
@@ -49,15 +49,12 @@ public final class AskUserTool implements ToolCallback {
 
     public AskUserTool(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
-        try {
-            this.definition = DefaultToolDefinition.builder()
-                    .name(NAME)
-                    .description(DESCRIPTION)
-                    .inputSchema(objectMapper.writeValueAsString(DataToolArguments.schema(PARAMETERS, objectMapper)))
-                    .build();
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("ask_user schema could not be written", e);
-        }
+        this.definition = DefaultToolDefinition.builder()
+                .name(NAME)
+                .description(DESCRIPTION)
+                .inputSchema(JsonText.write(objectMapper, DataToolArguments.schema(PARAMETERS, objectMapper),
+                        "ask_user schema could not be written"))
+                .build();
     }
 
     /**

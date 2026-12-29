@@ -15,6 +15,19 @@ The upload, the agent runtime and the scoring facade, where that work lands, had
 Seven classes also wrote their own JSON helper beside `StoredJson` and `EvalJson`. The owner chose to clean these
 up first, as one change with no change in behavior, and left the shared "still running" check out (2026-12-29).
 
+## Amendment, 2026-12-29
+
+`StoredJson` and `EvalJson` stay, as one-line wrappers over `JsonText`; this replaces "`StoredJson` and `EvalJson`
+are removed" in decision 1. Between them they have 31 callers, all with the plain mapper and one message each:
+folding them in would repeat the mapper and the message at every call (owner).
+
+A second count, made while building, found more private copies than the first (seven): fifteen in all, ten writes
+and five reads, which move onto `JsonText` (owner). Eight others stay, because they throw `BizException` with
+Jackson's own message and the converters among them read a blank value as empty: `AgentConverter`,
+`ChatMessageConverter`, `DocumentConverter` and `DocumentFacadeServiceImpl.toJson`. Moving them as they are would
+change the exception and the log line (owner, 2026-12-29). Four that do more than write or read keep their code:
+`RunBudget` (canonical JSON), `ConditionExtractor` (pretty-printed), `ToolJson` and `PlatformDatabase`.
+
 ## Options considered
 
 1. **Refactor while building v3.** Each v3 change cleans the code it touches. The v3 diffs would mix new behavior

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.common.FailureReason;
+import com.thinkxecai.common.JsonText;
 import com.thinkxecai.converter.ChatMessageConverter;
 import com.thinkxecai.datatool.DataTool;
 import com.thinkxecai.mapper.ChatMessageMapper;
@@ -256,16 +257,8 @@ public class AnswerScorer {
         return texts;
     }
 
-    @Nullable
-    private String json(@Nullable Object value) {
-        if (value == null) {
-            return null;
-        }
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+    private String json(Object value) {
+        return JsonText.write(objectMapper, value, null);
     }
 
 }

@@ -1,8 +1,8 @@
 package com.thinkxecai.benchmark;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.thinkxecai.common.JsonText;
 import com.thinkxecai.model.CaseSplit;
 import com.thinkxecai.model.QuestionType;
 
@@ -29,7 +29,6 @@ public final class BenchmarkCaseParser {
     private static final String SINGLE_TURN = "single_turn_complete";
 
     private static final String DOCUMENT_EVIDENCE = "doc:";
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private BenchmarkCaseParser() {
     }
@@ -66,7 +65,7 @@ public final class BenchmarkCaseParser {
 
     /** The benchmark's {@code {assertion_id, text}} as {@code {assertionId, text}}. */
     private static ArrayNode assertions(JsonNode source) {
-        ArrayNode out = JSON.createArrayNode();
+        ArrayNode out = JsonText.PLAIN.createArrayNode();
         if (source.isMissingNode() || source.isNull()) {
             return out;
         }
@@ -145,7 +144,7 @@ public final class BenchmarkCaseParser {
     private static JsonNode array(JsonNode node, String field) {
         JsonNode value = node.get(field);
         if (value == null || value.isNull()) {
-            return JSON.createArrayNode();
+            return JsonText.PLAIN.createArrayNode();
         }
         if (!value.isArray()) {
             throw new IllegalArgumentException(field + " is not a list");
@@ -154,11 +153,7 @@ public final class BenchmarkCaseParser {
     }
 
     private static String json(JsonNode node) {
-        try {
-            return JSON.writeValueAsString(node);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        return JsonText.write(JsonText.PLAIN, node, null);
     }
 
     private static Set<String> names(Enum<?>[] values) {

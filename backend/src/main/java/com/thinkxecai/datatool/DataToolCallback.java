@@ -1,9 +1,9 @@
 package com.thinkxecai.datatool;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.agent.tool.RunClock;
 import com.thinkxecai.agent.tool.ToolCallFailure;
+import com.thinkxecai.common.JsonText;
 import com.thinkxecai.model.ToolFailureKind;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -48,12 +48,8 @@ public final class DataToolCallback implements ToolCallback {
         all.add(DataToolParameter.optional(AS_OF, DataToolParameter.Type.TIME,
                 "The time to see the records at, ISO 8601 with an offset; not after now. Default: now."));
         this.parameters = List.copyOf(all);
-        String schema;
-        try {
-            schema = objectMapper.writeValueAsString(DataToolArguments.schema(parameters, objectMapper));
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Schema of " + tool.name() + " cannot be written", e);
-        }
+        String schema = JsonText.write(objectMapper, DataToolArguments.schema(parameters, objectMapper),
+                "Schema of " + tool.name() + " cannot be written");
         this.definition = DefaultToolDefinition.builder()
                 .name(tool.name())
                 .description(tool.description())
@@ -114,11 +110,7 @@ public final class DataToolCallback implements ToolCallback {
     }
 
     private String write(Object value) {
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("The result of " + tool.name() + " cannot be written as JSON", e);
-        }
+        return JsonText.write(objectMapper, value, "The result of " + tool.name() + " cannot be written as JSON");
     }
 
 }

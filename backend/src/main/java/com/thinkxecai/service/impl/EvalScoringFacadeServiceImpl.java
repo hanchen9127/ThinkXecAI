@@ -1,8 +1,8 @@
 package com.thinkxecai.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thinkxecai.common.JsonText;
 import com.thinkxecai.datatool.DataTool;
 import com.thinkxecai.datatool.DataToolPackRegistry;
 import com.thinkxecai.evaluation.scoring.AnswerScorer;
@@ -505,22 +505,11 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
     /** {@code value} as JSON text; null stays null, so a column is left empty rather than holding JSON null. */
     @Nullable
     private String json(@Nullable Object value) {
-        if (value == null) {
-            return null;
-        }
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        return JsonText.writeOrNull(objectMapper, value, null);
     }
 
     private <T> T read(String json, TypeReference<T> type) {
-        try {
-            return objectMapper.readValue(json, type);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Stored JSON could not be read", e);
-        }
+        return JsonText.read(objectMapper, json, type, "Stored JSON could not be read");
     }
 
 }

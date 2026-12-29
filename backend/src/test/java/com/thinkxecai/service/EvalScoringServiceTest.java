@@ -378,6 +378,17 @@ class EvalScoringServiceTest extends ServiceTestSupport {
         assertThat(judged.faithfulness()).isEqualTo(new ShareVO(0, 2, 0.0));
     }
 
+    @Test
+    void anAnswerJudgedWithoutClaimsLeavesFaithfulnessAndRelevancyEmpty() {
+        UUID scoring = completedScoring();
+
+        service.settle(scoring, cases.get("Q-1"), judgement(List.of(true, true), List.of(false), claims(0, 0, 0)));
+
+        // Empty columns, as V20 says, not JSON null.
+        assertThat(score(scoring, "Q-1")).containsEntry("claims", "[]").containsEntry("faithfulness", null)
+                .containsEntry("relevancy", null);
+    }
+
     // Scenarios: A disagreement is settled; The list does not sway the second judge; The same judge twice;
     // Waiting cases are in no mean
     @Test

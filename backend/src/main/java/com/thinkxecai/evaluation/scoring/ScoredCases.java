@@ -1,9 +1,9 @@
 package com.thinkxecai.evaluation.scoring;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thinkxecai.common.JsonText;
 import com.thinkxecai.model.QuestionType;
 import com.thinkxecai.model.entity.EvalScoredCaseEntity;
 import com.thinkxecai.model.entity.EvalVerdictEntity;
@@ -23,6 +23,8 @@ import java.util.List;
 public class ScoredCases {
 
     private static final int DECIMALS = 4;
+
+    private static final String MESSAGE = "Stored JSON could not be read";
 
     private final ObjectMapper objectMapper;
 
@@ -127,19 +129,11 @@ public class ScoredCases {
     }
 
     private <T> T read(String json, TypeReference<T> type) {
-        try {
-            return objectMapper.readValue(json, type);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Stored JSON could not be read", e);
-        }
+        return JsonText.read(objectMapper, json, type, MESSAGE);
     }
 
     private <T> T read(String json, Class<T> type) {
-        try {
-            return objectMapper.readValue(json, type);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Stored JSON could not be read", e);
-        }
+        return JsonText.read(objectMapper, json, type, MESSAGE);
     }
 
 }

@@ -1,11 +1,10 @@
 package com.thinkxecai.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.benchmark.BenchmarkImporter;
 import com.thinkxecai.benchmark.RecordStore;
 import com.thinkxecai.benchmark.Release;
 import com.thinkxecai.benchmark.ReleaseReader;
+import com.thinkxecai.common.JsonText;
 import com.thinkxecai.exception.BizException;
 import com.thinkxecai.mapper.BenchmarkImportMapper;
 import com.thinkxecai.mapper.EvalDatasetMapper;
@@ -38,8 +37,6 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
 
     private static final String PATH_VARIABLE = "THINKXECAI_DATASET_PATH";
     private static final String INTERRUPTED = "Interrupted: the backend stopped while the import ran.";
-
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final String datasetPath;
     private final Executor executor;
@@ -160,10 +157,7 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
     }
 
     private static BenchmarkImportReportVO report(String json) {
-        try {
-            return JSON.readValue(json, BenchmarkImportReportVO.class);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("A stored import report could not be read", e);
-        }
+        return JsonText.read(JsonText.PLAIN, json, BenchmarkImportReportVO.class,
+                "A stored import report could not be read");
     }
 }
