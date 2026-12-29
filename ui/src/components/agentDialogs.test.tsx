@@ -265,6 +265,22 @@ describe('choosing data tool packs', () => {
     expect(sent(api, 'POST')[0].body).toMatchObject({ allowedToolPacks: ['payment_platform'] })
   })
 
+  it('takes a ticked pack back when it is unticked', async () => {
+    const api = backend()
+    const dialog = await openTools()
+
+    const pack = await within(dialog).findByRole('checkbox', { name: /^Payment platform/ })
+    await userEvent.click(pack)
+    await userEvent.click(pack)
+    expect(pack).not.toBeChecked()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Basics' }))
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Payments')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create agent' }))
+
+    await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
+    expect(sent(api, 'POST')[0].body).toMatchObject({ allowedToolPacks: [] })
+  })
+
   // Scenario: An unchanged pack list is not sent
   it('sends no packs in an edit that did not change them', async () => {
     const api = backend({

@@ -28,8 +28,14 @@ function contrast(a: string, b: string) {
 describe('the look (ADR 058)', () => {
   it("uses the Think and Execute colours only for steps, the mark before a tool, and the overview's modes", () => {
     // The overview's mode tags and bar (ADR 105, amending ADR 058) take them from one file.
+    // The chat run's steps and question sit in AgentRun and the two files its parts moved to.
     const outside = Object.entries(sources)
-      .filter(([path]) => !/\/(?:chat\/AgentRun|Tag)\.tsx$|\/overview\/modeColours\.ts$/.test(path))
+      .filter(
+        ([path]) =>
+          !/\/(?:chat\/(?:AgentRun|RunRail|RunNotices)|Tag)\.tsx$|\/overview\/modeColours\.ts$/.test(
+            path,
+          ),
+      )
       .filter(([, source]) =>
         /\b(?:text|bg|border|outline|stroke|fill)-(?:think|execute)/.test(source),
       )

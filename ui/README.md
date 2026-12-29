@@ -41,15 +41,15 @@ How the chat behaves:
 
 ## Layout of `src/`
 
-| Folder                                                                     | What is in it                                                                                                                                   |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `api/`                                                                     | The typed API client (below)                                                                                                                    |
-| `layout/`                                                                  | The icon rail, list panel, and content area; which section a path belongs to                                                                    |
-| `components/tabs/`                                                         | The list panel of each section: agents, chats, knowledge bases, evaluation datasets                                                             |
-| `components/views/`                                                        | One page per route, each loaded when first opened                                                                                               |
-| `components/chat/`, `agents/`, `knowledgeBases/`, `evaluation/`, `modals/` | Their parts; the pure rules (grouping messages, forms, file checks, labels and filters) sit in `.ts` files                                      |
-| `contexts/`, `hooks/`                                                      | The shared agent, knowledge-base, chat, tool, and dataset lists; loading data; polling; the SSE stream; delete with Undo; the working indicator |
-| `test/`                                                                    | The fake backend (`fakeApi`), the fake `EventSource`, and `renderApp` for whole-app tests                                                       |
+| Folder                                                                                  | What is in it                                                                                                                                   |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api/`                                                                                  | The typed API client (below)                                                                                                                    |
+| `layout/`                                                                               | The icon rail, list panel, and content area; which section a path belongs to                                                                    |
+| `components/tabs/`                                                                      | The list panel of each section: agents, chats, knowledge bases, evaluation datasets                                                             |
+| `components/views/`                                                                     | One page per route, each loaded when first opened                                                                                               |
+| `components/chat/`, `agents/`, `overview/`, `knowledgeBases/`, `evaluation/`, `modals/` | Their parts; the pure rules (grouping messages, forms, file checks, labels and filters) sit in `.ts` files                                      |
+| `contexts/`, `hooks/`                                                                   | The shared agent, knowledge-base, chat, tool, and dataset lists; loading data; polling; the SSE stream; delete with Undo; the working indicator |
+| `test/`                                                                                 | The fake backend (`fakeApi`), the fake `EventSource`, and `renderApp` for whole-app tests                                                       |
 
 Colours, radii, and sizes are named once in `index.css` (`@theme`) and `theme.ts` (Ant Design), kept
 equal by a test; components use those names, and lint refuses bracketed Tailwind values.

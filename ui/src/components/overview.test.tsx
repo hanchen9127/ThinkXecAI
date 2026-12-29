@@ -435,6 +435,13 @@ describe('the parts', () => {
     expect(chats.parentElement?.className).not.toMatch(/items-/)
     // Each part is a card on the page's ground.
     expect(chats).toHaveClass('rounded-ui', 'border', 'border-line', 'bg-surface')
+    // Its heading carries the card's link at the far end.
+    const heading = within(chats).getByRole('heading', { name: /^Carry on/ })
+    expect(heading).toHaveClass('flex', 'justify-between', 'font-semibold')
+    expect(within(heading).getByRole('link', { name: 'New chat' })).toHaveClass(
+      'text-ink',
+      'hover:underline',
+    )
     // Three chats share the card's height at once, and the rest scroll inside it.
     const list = within(chats).getByRole('list', { name: 'Latest chats' })
     // basis-0: the list adds nothing to the row's height, so the intro sets it.
@@ -487,6 +494,10 @@ describe('the parts', () => {
       },
     } satisfies Overview)
     const kbs = await screen.findByRole('region', { name: /knowledge base/i })
+    // A zero is a muted "none", not a 0.
+    const zeros = within(kbs).getAllByText('none')
+    expect(zeros).toHaveLength(4)
+    zeros.forEach((zero) => expect(zero).toHaveClass('text-muted'))
 
     await userEvent.click(within(kbs).getByRole('button', { name: 'Sections' }))
     expect(
