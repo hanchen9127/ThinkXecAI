@@ -81,10 +81,8 @@ public class AgentRuntimeFactory {
     private final ChatMessageConverter chatMessageConverter;
     private final ChatClientRegistry chatClientRegistry;
     private final ToolFacadeService toolFacadeService;
-    private final GeneratedMessageService generatedMessageService;
     private final GeneratedMessagePublisher publisher;
-    private final RetrievalLogService retrievalLog;
-    private final ToolCallingManager toolCallingManager;
+    private final RuntimeServices services;
     private final RetrievalStrategyRegistry strategies;
     private final RagModeRegistry ragModes;
     private final RunClockFactory runClocks;
@@ -112,12 +110,10 @@ public class AgentRuntimeFactory {
         this.chatMessageConverter = chatMessageConverter;
         this.chatClientRegistry = chatClientRegistry;
         this.toolFacadeService = toolFacadeService;
-        this.generatedMessageService = generatedMessageService;
         this.publisher = publisher;
         this.strategies = strategies;
         this.ragModes = ragModes;
         this.runClocks = runClocks;
-        this.retrievalLog = retrievalLog;
         this.dataToolPacks = dataToolPacks;
         this.conditionExtractor = conditionExtractor;
         this.caseConditions = caseConditions;
@@ -125,12 +121,13 @@ public class AgentRuntimeFactory {
         this.toolCallMarkup = toolCallMarkup;
         // Tools come only from the run's options. Spring AI's default would look a name the model made up
         // in the application context and fail the run when it is missing; here the model is told instead.
-        this.toolCallingManager = ToolCallingManager.builder()
+        ToolCallingManager toolCallingManager = ToolCallingManager.builder()
                 .toolCallbackResolver(AgentRuntimeFactory::unknownTool)
                 // Spring AI's default rethrows a failure without a runtime cause, such as arguments that are not
                 // JSON, and that ends the run; here every tool failure is told to the model instead (ADR 041).
                 .toolExecutionExceptionProcessor(AgentRuntimeFactory::toolFailed)
                 .build();
+        this.services = new RuntimeServices(generatedMessageService, publisher, retrievalLog, toolCallingManager);
     }
 
     /**
@@ -187,10 +184,9 @@ public class AgentRuntimeFactory {
         ChatMemory memory = memory(agent, sessionId, triggerId, wholeSession, systemMessage);
 
         return new AgentRuntime(agentId, sessionId, model.client(), memory, options, answerOnlyOptions,
-                toolCallingManager, tools.outcomes(), generatedMessageService, publisher, fixedRetrieval, retrievalLog,
-                ragMode.name(), tools.budget(), askUser,
-                // An evaluation's run has no chat run to keep up to date (ADR 102).
-                wholeSession ? null : triggerId, model.streamed());
+                tools.outcomes(), ragMode.name(), services, new RunSetup(fixedRetrieval, tools.budget(), askUser,
+                        // An evaluation's run has no chat run to keep up to date (ADR 102).
+                        wholeSession ? null : triggerId, model.streamed()));
     }
 
     /** The agent's model: its client, and the streamed calls of a chat run; null for an evaluation's run. */

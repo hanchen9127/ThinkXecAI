@@ -91,28 +91,25 @@ public class AgentRuntime {
     private boolean lastCallWithdrawn;
 
     AgentRuntime(UUID agentId, UUID sessionId, ChatClient chatClient, ChatMemory memory,
-                 ToolCallingChatOptions options, ToolCallingChatOptions answerOnlyOptions,
-                 ToolCallingManager toolCallingManager, ToolOutcomes outcomes,
-                 GeneratedMessageService generatedMessageService, GeneratedMessagePublisher publisher,
-                 FixedRetrieval fixedRetrieval, RetrievalLogService retrievalLog, String mode, RunBudget budget,
-                 AskUserTool askUser, UUID runMessageId, StreamedCall streamed) {
+                 ToolCallingChatOptions options, ToolCallingChatOptions answerOnlyOptions, ToolOutcomes outcomes,
+                 String mode, RuntimeServices services, RunSetup setup) {
         this.agentId = agentId;
         this.sessionId = sessionId;
         this.chatClient = chatClient;
         this.memory = memory;
         this.options = options;
         this.answerOnlyOptions = answerOnlyOptions;
-        this.toolCallingManager = toolCallingManager;
+        this.toolCallingManager = services.toolCallingManager();
         this.outcomes = outcomes;
-        this.generatedMessageService = generatedMessageService;
-        this.publisher = publisher;
-        this.fixedRetrieval = fixedRetrieval;
-        this.retrievalLog = retrievalLog;
+        this.generatedMessageService = services.generatedMessageService();
+        this.publisher = services.publisher();
+        this.fixedRetrieval = setup.fixedRetrieval();
+        this.retrievalLog = services.retrievalLog();
         this.mode = mode;
-        this.budget = budget;
-        this.askUser = askUser;
-        this.runMessageId = runMessageId;
-        this.streamed = streamed;
+        this.budget = setup.budget();
+        this.askUser = setup.askUser();
+        this.runMessageId = setup.runMessageId();
+        this.streamed = setup.streamed();
     }
 
     /** The run's model-call limit; only for a mode with limits. */
