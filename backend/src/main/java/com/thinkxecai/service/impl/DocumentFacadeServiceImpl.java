@@ -26,6 +26,7 @@ import com.thinkxecai.service.DocumentFacadeService;
 import com.thinkxecai.service.DocumentStorageService;
 import com.thinkxecai.service.MarkdownParserService;
 import com.thinkxecai.service.EmbeddingService;
+import jakarta.annotation.Nullable;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -99,6 +100,28 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
         if (knowledgeBaseMapper.selectById(kbId) == null) {
             throw new BizException(400, "kbId: unknown knowledge base " + kbId);
         }
+        ParsedUpload upload = parseUpload(fileName, content);
+        FrontMatter frontMatter = upload.frontMatter();
+        String docId = frontMatter == null ? null : frontMatter.docId();
+        // Read without a lock, to refuse before the embedding call; under a race the unique index decides (below).
+        if (docId != null && documentMapper.existsByDocId(kbId, docId)) {
+            throw docIdTaken(docId);
+        }
+        String sourceMetadata = frontMatter == null ? null : toJson(frontMatter);
+        // Read before the embedding call, so a knowledge base of another identity is refused without embedding.
+        EmbeddingIdentity identity = embeddingIdentitySource.current();
+        checkIdentity(kbId, identity);
+        List<float[]> embeddings = embed(identity, upload.sections());
+        return toVO(store(kbId, identity, upload, sourceMetadata, docId, embeddings, content));
+    }
+
+    /** An upload as checked and parsed: what the embedding call and the transaction need of the file. */
+    private record ParsedUpload(String name, String extension, List<MarkdownSection> sections,
+                                @Nullable FrontMatter frontMatter) {
+    }
+
+    /** The file's checks, in their order, and its sections; another file type is read here (ADR 107). */
+    private ParsedUpload parseUpload(String fileName, byte[] content) {
         String name = baseName(fileName);
         if (name.indexOf('\u0000') >= 0) {
             // A percent-encoded filename*= can carry one; the name is stored as text, which cannot hold it.
@@ -125,25 +148,26 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
             // All sections go to Ollama in one request and every section becomes a row (ADR 036).
             throw new BizException(400, "file: has more than " + MAX_SECTIONS + " sections (headings with text)");
         }
-        FrontMatter frontMatter = parsed.frontMatter();
-        String docId = frontMatter == null ? null : frontMatter.docId();
-        // Read without a lock, to refuse before the embedding call; under a race the unique index decides (below).
-        if (docId != null && documentMapper.existsByDocId(kbId, docId)) {
-            throw docIdTaken(docId);
-        }
-        String sourceMetadata = frontMatter == null ? null : toJson(frontMatter);
-        // Read before the embedding call, so a knowledge base of another identity is refused without embedding.
-        EmbeddingIdentity identity = embeddingIdentitySource.current();
-        checkIdentity(kbId, identity);
-        // Embedded from the identity's input, so the recorded identity always says what was embedded (ADR 081).
+        return new ParsedUpload(name, extension, sections, parsed.frontMatter());
+    }
+
+    /** Embedded from the identity's input, so the recorded identity always says what was embedded (ADR 081). */
+    private List<float[]> embed(EmbeddingIdentity identity, List<MarkdownSection> sections) {
         EmbeddingInput input = EmbeddingInput.fromConfigName(identity.input());
-        List<float[]> embeddings = embeddingService.embed(sections.stream()
+        return embeddingService.embed(sections.stream()
                 .map(section -> input.text(section.title(), section.headingPath(), section.content()))
                 .toList());
+    }
 
-        DocumentEntity stored;
+    /** The document, its file and its chunks, in one transaction that only writes (ADR 025). */
+    private DocumentEntity store(UUID kbId, EmbeddingIdentity identity, ParsedUpload upload,
+                                 @Nullable String sourceMetadata, @Nullable String docId, List<float[]> embeddings,
+                                 byte[] content) {
+        String name = upload.name();
+        String extension = upload.extension();
+        List<MarkdownSection> sections = upload.sections();
         try {
-            stored = transactionTemplate.execute(status -> {
+            return transactionTemplate.execute(status -> {
                 // Checked again with a lock: the knowledge base may have been deleted during the embedding call,
                 // and now it cannot be until this upload is saved (ADR 037). FOR UPDATE, not FOR SHARE: two
                 // uploads into an empty knowledge base wait for each other here, so only one identity is recorded.
@@ -182,7 +206,6 @@ public class DocumentFacadeServiceImpl implements DocumentFacadeService {
             // committed first. The rollback has removed this one's file.
             throw docIdTaken(docId);
         }
-        return toVO(stored);
     }
 
     @Override
