@@ -198,6 +198,40 @@ describe('creating an agent', () => {
     await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
     expect(sent(api, 'POST')[0].body).toMatchObject({ allowedTools: ['emailTool'] })
   })
+
+  it('takes a chosen tool back with its remove button', async () => {
+    const api = backend()
+    renderApp('/agent')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New agent' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New agent' })
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Mailer')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tools' }))
+    await userEvent.click(within(dialog).getByRole('combobox'))
+    await userEvent.click(await screen.findByText('Email.'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove Email' }))
+    expect(within(dialog).queryByRole('button', { name: 'Remove Email' })).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create agent' }))
+
+    await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
+    expect(sent(api, 'POST')[0].body).toMatchObject({ allowedTools: [] })
+  })
+
+  it('sends the model chosen', async () => {
+    const api = backend()
+    renderApp('/agent')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New agent' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New agent' })
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Trip planner')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Model' }))
+    await userEvent.click(within(dialog).getByRole('combobox'))
+    await userEvent.click(await screen.findByTitle('qwen3.8-flash'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create agent' }))
+
+    await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
+    expect(sent(api, 'POST')[0].body).toMatchObject({ model: 'qwen3.8-flash' })
+  })
 })
 
 describe('choosing data tool packs', () => {
@@ -218,17 +252,33 @@ describe('choosing data tool packs', () => {
     const dialog = await openTools()
 
     const pack = await within(dialog).findByRole('checkbox', { name: /^Payment platform/ })
-    expect(pack).not.toBeChecked()
+    expect(within(dialog).getByRole('checkbox', { name: /^Payment platform/ })).not.toBeChecked()
     expect(within(dialog).getByText('20 tools')).toBeInTheDocument()
     expect(within(dialog).getByText(TOOL_PACKS[0].description)).toBeInTheDocument()
     await userEvent.click(pack)
-    expect(pack).toBeChecked()
+    expect(within(dialog).getByRole('checkbox', { name: /^Payment platform/ })).toBeChecked()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Basics' }))
     await userEvent.type(within(dialog).getByLabelText('Name'), 'Payments')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create agent' }))
 
     await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
     expect(sent(api, 'POST')[0].body).toMatchObject({ allowedToolPacks: ['payment_platform'] })
+  })
+
+  it('takes a ticked pack back when it is unticked', async () => {
+    const api = backend()
+    const dialog = await openTools()
+
+    const pack = await within(dialog).findByRole('checkbox', { name: /^Payment platform/ })
+    await userEvent.click(pack)
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Payment platform/ }))
+    expect(within(dialog).getByRole('checkbox', { name: /^Payment platform/ })).not.toBeChecked()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Basics' }))
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Payments')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create agent' }))
+
+    await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
+    expect(sent(api, 'POST')[0].body).toMatchObject({ allowedToolPacks: [] })
   })
 
   // Scenario: An unchanged pack list is not sent

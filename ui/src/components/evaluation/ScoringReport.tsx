@@ -105,7 +105,7 @@ function count(label: string, value: (figures: Figures) => number): Column {
 function share(label: string, value: (figures: Figures) => number | null): Column {
   return {
     label,
-    text: ({ figures }) => formatMetric(value(figures) ?? undefined),
+    text: ({ figures }) => formatMetric(value(figures)),
     bar: ({ figures }) => value(figures),
   }
 }

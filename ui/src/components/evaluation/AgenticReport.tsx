@@ -136,7 +136,7 @@ const EVIDENCE_COLUMNS: Column[] = (
   { label: `${name}s measured`, text: ({ figures }: Row) => String(figures[part].measured) },
   ...(['recall', 'precision'] as const).map((metric) => ({
     label: `${name} ${metric}`,
-    text: ({ figures }: Row) => formatMetric(figures[part][metric] ?? undefined),
+    text: ({ figures }: Row) => formatMetric(figures[part][metric]),
     bar: ({ figures }: Row) => figures[part][metric],
   })),
 ])

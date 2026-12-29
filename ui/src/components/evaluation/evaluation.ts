@@ -132,6 +132,6 @@ export function formatCount(value: number | null, digits = 0): string {
 }
 
 /** A mean or a share to two decimals, so a table scans at a glance; a dash when nothing was measured. */
-export function formatMetric(value: number | undefined): string {
-  return value === undefined ? '–' : value.toFixed(2)
+export function formatMetric(value: number | null | undefined): string {
+  return value === null || value === undefined ? '–' : value.toFixed(2)
 }
