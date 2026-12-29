@@ -198,6 +198,40 @@ describe('creating an agent', () => {
     await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
     expect(sent(api, 'POST')[0].body).toMatchObject({ allowedTools: ['emailTool'] })
   })
+
+  it('takes a chosen tool back with its remove button', async () => {
+    const api = backend()
+    renderApp('/agent')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New agent' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New agent' })
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Mailer')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tools' }))
+    await userEvent.click(within(dialog).getByRole('combobox'))
+    await userEvent.click(await screen.findByText('Email.'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove Email' }))
+    expect(within(dialog).queryByRole('button', { name: 'Remove Email' })).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create agent' }))
+
+    await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
+    expect(sent(api, 'POST')[0].body).toMatchObject({ allowedTools: [] })
+  })
+
+  it('sends the model chosen', async () => {
+    const api = backend()
+    renderApp('/agent')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New agent' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New agent' })
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Trip planner')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Model' }))
+    await userEvent.click(within(dialog).getByRole('combobox'))
+    await userEvent.click(await screen.findByTitle('qwen3.8-flash'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create agent' }))
+
+    await waitFor(() => expect(sent(api, 'POST')).toHaveLength(1))
+    expect(sent(api, 'POST')[0].body).toMatchObject({ model: 'qwen3.8-flash' })
+  })
 })
 
 describe('choosing data tool packs', () => {
