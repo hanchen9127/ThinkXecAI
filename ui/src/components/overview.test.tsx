@@ -6,6 +6,7 @@ import { deferred, fakeApi, type Route } from '../test/fakeApi'
 import { busyOverview, emptyOverview } from '../test/overview'
 import { RAG_MODES } from '../test/ragModes'
 import { renderApp } from '../test/renderApp'
+import { formatApiTimestamp, formatListTime } from '../utils/time'
 
 function open(overview: Route, ragModes: Route = RAG_MODES) {
   const api = fakeApi({
@@ -409,12 +410,31 @@ describe('the parts', () => {
     expect(legend).not.toHaveTextContent('Hybrid')
   })
 
+  it('shows a list time, with the full time on hover', async () => {
+    const at = '2026-12-25T09:00:00'
+    open({
+      ...busyOverview,
+      chats: {
+        ...busyOverview.chats,
+        recent: [{ ...busyOverview.chats.recent[0], updatedAt: at }],
+      },
+    })
+    const chats = await screen.findByRole('region', { name: /^Carry on/ })
+    const time = chats.querySelector('time')
+
+    expect(time).toHaveTextContent(formatListTime(at))
+    expect(time).not.toHaveTextContent(at)
+    expect(time).toHaveAttribute('title', formatApiTimestamp(at))
+  })
+
   it('leads the chats with the latest, naming a deleted agent and an untitled chat', async () => {
     open(busyOverview)
     const chats = await screen.findByRole('region', { name: /^Carry on/ })
     // The card is as tall as the intro beside it: the row stretches both (ADR 106, amended 2026-12-25).
     expect(chats.parentElement).toHaveClass('grid')
     expect(chats.parentElement?.className).not.toMatch(/items-/)
+    // Each part is a card on the page's ground.
+    expect(chats).toHaveClass('rounded-ui', 'border', 'border-line', 'bg-surface')
     // Three chats share the card's height at once, and the rest scroll inside it.
     const list = within(chats).getByRole('list', { name: 'Latest chats' })
     // basis-0: the list adds nothing to the row's height, so the intro sets it.
