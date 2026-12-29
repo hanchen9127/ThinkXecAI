@@ -1,8 +1,7 @@
 package com.thinkxecai.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thinkxecai.common.JsonText;
 import com.thinkxecai.converter.AgentConverter;
 import com.thinkxecai.evaluation.EvalRunner;
 import com.thinkxecai.evaluation.conversation.UserKeywords;
@@ -57,7 +56,6 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
     private static final String INTERRUPTED = EvalScoringFacadeServiceImpl.RUN_INTERRUPTED;
     /** What an Agentic run's results are stored under, and the k values they are scored at (ADR 097). */
     private static final List<Integer> AGENT_K_VALUES = List.of(3, 5, 10);
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final Executor executor;
     private final BackgroundWork work;
@@ -334,11 +332,7 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
     }
 
     private static String json(Object value) {
-        try {
-            return JSON.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        return JsonText.writePlain(value, null);
     }
 
 }

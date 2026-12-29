@@ -81,10 +81,8 @@ public class AgentRuntimeFactory {
     private final ChatMessageConverter chatMessageConverter;
     private final ChatClientRegistry chatClientRegistry;
     private final ToolFacadeService toolFacadeService;
-    private final GeneratedMessageService generatedMessageService;
     private final GeneratedMessagePublisher publisher;
-    private final RetrievalLogService retrievalLog;
-    private final ToolCallingManager toolCallingManager;
+    private final RuntimeServices services;
     private final RetrievalStrategyRegistry strategies;
     private final RagModeRegistry ragModes;
     private final RunClockFactory runClocks;
@@ -112,12 +110,10 @@ public class AgentRuntimeFactory {
         this.chatMessageConverter = chatMessageConverter;
         this.chatClientRegistry = chatClientRegistry;
         this.toolFacadeService = toolFacadeService;
-        this.generatedMessageService = generatedMessageService;
         this.publisher = publisher;
         this.strategies = strategies;
         this.ragModes = ragModes;
         this.runClocks = runClocks;
-        this.retrievalLog = retrievalLog;
         this.dataToolPacks = dataToolPacks;
         this.conditionExtractor = conditionExtractor;
         this.caseConditions = caseConditions;
@@ -125,12 +121,13 @@ public class AgentRuntimeFactory {
         this.toolCallMarkup = toolCallMarkup;
         // Tools come only from the run's options. Spring AI's default would look a name the model made up
         // in the application context and fail the run when it is missing; here the model is told instead.
-        this.toolCallingManager = ToolCallingManager.builder()
+        ToolCallingManager toolCallingManager = ToolCallingManager.builder()
                 .toolCallbackResolver(AgentRuntimeFactory::unknownTool)
                 // Spring AI's default rethrows a failure without a runtime cause, such as arguments that are not
                 // JSON, and that ends the run; here every tool failure is told to the model instead (ADR 041).
                 .toolExecutionExceptionProcessor(AgentRuntimeFactory::toolFailed)
                 .build();
+        this.services = new RuntimeServices(generatedMessageService, publisher, retrievalLog, toolCallingManager);
     }
 
     /**
@@ -159,17 +156,7 @@ public class AgentRuntimeFactory {
             throw new AgentRunFailure(AgentNotices.AGENT_GONE, "Agent not found: " + agentId, null);
         }
         AgentDTO agent = agentConverter.toDTO(entity);
-        ChatClient chatClient;
-        // A chat run streams its model calls (ADR 103); an evaluation's run (the whole session) does not.
-        StreamedCall streamed;
-        try {
-            chatClient = chatClientRegistry.get(agent.getModel());
-            streamed = wholeSession ? null : new StreamedCall(chatClientRegistry.getForStreaming(agent.getModel()),
-                    modelStream, publisher, sessionId, System::nanoTime,
-                    chatClientRegistry.streamEndsWithFinish(agent.getModel()), toolCallMarkup);
-        } catch (IllegalArgumentException e) {
-            throw new AgentRunFailure(AgentNotices.MODEL_UNAVAILABLE, e.getMessage(), e);
-        }
+        Model model = model(agent, sessionId, wholeSession);
 
         // The agent's own mode, read for each run, so a change applies from its next run (ADR 071). Startup
         // refuses a stored name that is not registered, so get() finds it; if it did not, the run would end
@@ -177,12 +164,68 @@ public class AgentRuntimeFactory {
         RagMode ragMode = ragModes.get(agent.getRagMode());
         List<KnowledgeBaseDTO> knowledgeBases = knowledgeBases(agent.getAllowedKbs());
         RagContext ragContext = new RagContext(knowledgeBases.stream().map(KnowledgeBaseDTO::getId).toList());
-        List<ToolCallback> callbacks = new ArrayList<>(toolFacadeService.toolCallbacksFor(agent.getAllowedTools()));
-        callbacks.addAll(ragMode.retrievalTools(ragContext));
         // The agent's sampling options as the run starts, sent with every model call of the run (ADR 076).
         double temperature = agent.getChatOptions().getTemperature();
         double topP = agent.getChatOptions().getTopP();
         ToolCallingChatOptions answerOnlyOptions = answerOnlyOptions(temperature, topP);
+        RunTools tools = tools(agent, ragMode, ragContext, sessionId, triggerId, model.client(), answerOnlyOptions,
+                runClock);
+        ToolCallingChatOptions options = runOptions(tools, runClock, ragContext, temperature, topP);
+        FixedRetrieval fixedRetrieval = ragMode.plan(ragContext)
+                .map(plan -> new FixedRetrieval(ragMode.name(), strategies.get(plan.strategy()),
+                        ragContext.knowledgeBaseIds(), MetadataFilter.NONE, plan.k()))
+                .orElse(null);
+
+        SystemMessage systemMessage = RuntimeInstructions.systemMessage(agent.getSystemPrompt(), knowledgeBases,
+                ragMode.guidance(ragContext), runClock, tools.conditions() == null ? null
+                        : ConditionInstructions.block(tools.conditions(), tools.packTools().waitingFor()));
+        AskUserTool askUser = tools.callbacks().stream().filter(AskUserTool.class::isInstance)
+                .map(AskUserTool.class::cast).findFirst().orElse(null);
+        ChatMemory memory = memory(agent, sessionId, triggerId, wholeSession, systemMessage);
+
+        return new AgentRuntime(agentId, sessionId, model.client(), memory, options, answerOnlyOptions,
+                tools.outcomes(), ragMode.name(), services, new RunSetup(fixedRetrieval, tools.budget(), askUser,
+                        // An evaluation's run has no chat run to keep up to date (ADR 102).
+                        wholeSession ? null : triggerId, model.streamed()));
+    }
+
+    /** The agent's model: its client, and the streamed calls of a chat run; null for an evaluation's run. */
+    private record Model(ChatClient client, StreamedCall streamed) {
+    }
+
+    /**
+     * The run's tools: every callback it offers, the conditions it starts with (null for a mode without them), the
+     * pack tools offered and those waiting, the budget (null for a mode without limits), and the recording around
+     * the callbacks that the model calls.
+     */
+    private record RunTools(List<ToolCallback> callbacks, ConditionReading conditions,
+                            DataToolPackRegistry.Offer packTools, RunBudget budget, ToolOutcomes outcomes) {
+    }
+
+    /**
+     * The agent's model's client and, for a chat run, its streamed calls (ADR 103); an evaluation's run (the whole
+     * session) does not stream.
+     *
+     * @throws AgentRunFailure with {@code MODEL_UNAVAILABLE} if the model is not registered
+     */
+    private Model model(AgentDTO agent, UUID sessionId, boolean wholeSession) {
+        try {
+            ChatClient chatClient = chatClientRegistry.get(agent.getModel());
+            StreamedCall streamed = wholeSession ? null
+                    : new StreamedCall(chatClientRegistry.getForStreaming(agent.getModel()), modelStream, publisher,
+                            sessionId, System::nanoTime, chatClientRegistry.streamEndsWithFinish(agent.getModel()),
+                            toolCallMarkup);
+            return new Model(chatClient, streamed);
+        } catch (IllegalArgumentException e) {
+            throw new AgentRunFailure(AgentNotices.MODEL_UNAVAILABLE, e.getMessage(), e);
+        }
+    }
+
+    /** The agent's tools and its mode's, the conditions the run starts with, and the budget and recording. */
+    private RunTools tools(AgentDTO agent, RagMode ragMode, RagContext ragContext, UUID sessionId, UUID triggerId,
+                           ChatClient chatClient, ToolCallingChatOptions answerOnlyOptions, RunClock runClock) {
+        List<ToolCallback> callbacks = new ArrayList<>(toolFacadeService.toolCallbacksFor(agent.getAllowedTools()));
+        callbacks.addAll(ragMode.retrievalTools(ragContext));
         // Read before the first Think and outside any transaction, so no lock is held during the call (ADR 096 §2);
         // before the tools are chosen, since a pack tool waits for the scope it requires.
         ConditionReading conditions = ragMode.keepsConditions()
@@ -194,35 +237,34 @@ public class AgentRuntimeFactory {
         RunBudget budget = ragMode.limits().map(RunBudget::new).orElse(null);
         // Each call records why it failed, if it did, to be stored with its result (ADR 064).
         ToolOutcomes outcomes = new ToolOutcomes(budget == null ? callbacks : budget.guard(callbacks));
-        ToolCallingChatOptions options = ToolCallingChatOptions.builder()
-                .toolCallbacks(outcomes.callbacks())
+        return new RunTools(callbacks, conditions, packTools, budget, outcomes);
+    }
+
+    /** The options of every model call of the run: its recorded tools, its tool context and its sampling options. */
+    private static ToolCallingChatOptions runOptions(RunTools tools, RunClock runClock, RagContext ragContext,
+                                                     double temperature, double topP) {
+        return ToolCallingChatOptions.builder()
+                .toolCallbacks(tools.outcomes().callbacks())
                 // Request options replace the client's defaults, so this is set again here (ADR 040).
                 .internalToolExecutionEnabled(false)
-                .toolContext(toolContext(runClock, ragContext, budget))
+                .toolContext(toolContext(runClock, ragContext, tools.budget()))
                 .temperature(temperature)
                 .topP(topP)
                 .build();
-        FixedRetrieval fixedRetrieval = ragMode.plan(ragContext)
-                .map(plan -> new FixedRetrieval(ragMode.name(), strategies.get(plan.strategy()),
-                        ragContext.knowledgeBaseIds(), MetadataFilter.NONE, plan.k()))
-                .orElse(null);
+    }
 
+    /**
+     * The run's memory: the system message, then the session's sanitized rows, the whole session for an evaluation's
+     * run (ADR 100) and the agent's message length for a chat run.
+     */
+    private ChatMemory memory(AgentDTO agent, UUID sessionId, UUID triggerId, boolean wholeSession,
+                              SystemMessage systemMessage) {
         int messageLength = agent.getChatOptions().getMessageLength();
-        SystemMessage systemMessage = RuntimeInstructions.systemMessage(agent.getSystemPrompt(), knowledgeBases,
-                ragMode.guidance(ragContext), runClock,
-                conditions == null ? null : ConditionInstructions.block(conditions, packTools.waitingFor()));
-        AskUserTool askUser = callbacks.stream().filter(AskUserTool.class::isInstance).map(AskUserTool.class::cast)
-                .findFirst().orElse(null);
-        ChatMemory memory = AgentMemoryWindow.create(sessionId.toString(), systemMessage,
+        return AgentMemoryWindow.create(sessionId.toString(), systemMessage,
                 MemoryMessages.toSpringAi(MemorySanitizer.sanitize(wholeSession
                         ? wholeSession(sessionId, triggerId)
                         : storedTurn(sessionId, triggerId, messageLength))),
                 messageLength);
-
-        return new AgentRuntime(agentId, sessionId, chatClient, memory, options, answerOnlyOptions, toolCallingManager, outcomes,
-                generatedMessageService, publisher, fixedRetrieval, retrievalLog, ragMode.name(), budget, askUser,
-                // An evaluation's run has no chat run to keep up to date (ADR 102).
-                wholeSession ? null : triggerId, streamed);
     }
 
     /**

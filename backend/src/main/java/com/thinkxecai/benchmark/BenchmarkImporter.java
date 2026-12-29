@@ -1,10 +1,9 @@
 package com.thinkxecai.benchmark;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.benchmark.EvidenceAligner.DocumentEvidence;
 import com.thinkxecai.benchmark.EvidenceAligner.ExpectedEvidence;
 import com.thinkxecai.common.FailureReason;
+import com.thinkxecai.common.JsonText;
 import com.thinkxecai.mapper.BenchmarkImportMapper;
 import com.thinkxecai.mapper.ChunkMapper;
 import com.thinkxecai.mapper.DocumentMapper;
@@ -43,8 +42,6 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 public class BenchmarkImporter {
-
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final BenchmarkImportMapper importMapper;
     private final EvalDatasetMapper datasetMapper;
@@ -185,10 +182,6 @@ public class BenchmarkImporter {
     }
 
     private static String json(Object value) {
-        try {
-            return JSON.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        return JsonText.writePlain(value, null);
     }
 }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thinkxecai.agent.tool.ToolCallFailure;
+import com.thinkxecai.common.JsonText;
 import com.thinkxecai.datatool.DataToolArguments;
 import com.thinkxecai.datatool.DataToolParameter;
 import com.thinkxecai.datatool.DataToolParameter.Type;
@@ -289,11 +290,7 @@ public class KnowledgeTools {
     }
 
     private String json(Object value) {
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("A knowledge tool value cannot be written as JSON", e);
-        }
+        return JsonText.write(objectMapper, value, "A knowledge tool value cannot be written as JSON");
     }
 
     /** A map of the name-value pairs in their order, so a logged query always reads the same. */

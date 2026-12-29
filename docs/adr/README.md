@@ -115,5 +115,6 @@ Short records of the important decisions in ThinkXecAI: the problem, the options
 | [104](v2/adr104_defer_answer_feedback.md) | Hand-written cases and answer feedback move to a later version | 2026-12-25 |
 | [105](v2/adr105_overview_page.md) | The app opens on an overview page, read from one summary request, with a flow chart of where to start | 2026-12-25 |
 | [106](v2/adr106_verification_fixes.md) | A chat reply that writes tool calls as text is asked again, and the verification's look fixes | 2026-12-25 |
+| [107](v2/adr107_backend_refactor.md) | Backend boundaries before version 3 | 2026-12-29 Amended 2026-12-29: `StoredJson` and `EvalJson` stay as thin wrappers over `JsonText`; the copies that throw `BizException` stay; `ScoringPlans` is shared by the scoring facade and the verdict service. |
 
 New ADRs follow the format in these files: Status, Context, Options considered, Decision, Trade-offs. A changed decision gets a new ADR that supersedes the old one.

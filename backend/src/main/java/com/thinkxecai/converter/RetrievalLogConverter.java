@@ -1,8 +1,8 @@
 package com.thinkxecai.converter;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thinkxecai.common.JsonText;
 import com.thinkxecai.model.RetrievalLogEntry;
 import com.thinkxecai.model.entity.RetrievalLogEntity;
 import com.thinkxecai.model.vo.DocumentMetadataVO;
@@ -125,19 +125,11 @@ public class RetrievalLogConverter {
     }
 
     private String write(Object value) {
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Cannot write a retrieval log column as JSON", e);
-        }
+        return JsonText.write(objectMapper, value, "Cannot write a retrieval log column as JSON");
     }
 
     private <T> T read(String json, TypeReference<T> type) {
-        try {
-            return objectMapper.readValue(json, type);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Cannot read a retrieval log column as JSON", e);
-        }
+        return JsonText.read(objectMapper, json, type, "Cannot read a retrieval log column as JSON");
     }
 
     private static String text(UUID id) {

@@ -57,8 +57,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -91,7 +93,8 @@ class EvalScoringServiceTest extends ServiceTestSupport {
     @Autowired
     private BackgroundWork work;
 
-    @Autowired
+    /** Fails a statement's write when a test needs a judgement to fail part way. */
+    @MockitoSpyBean
     private EvalScoringMapper scoringMapper;
 
     /** Holds a scoring at its next case while a test needs it running. */
@@ -376,6 +379,31 @@ class EvalScoringServiceTest extends ServiceTestSupport {
                 claims(2, 0, 2)));
 
         assertThat(judged.faithfulness()).isEqualTo(new ShareVO(0, 2, 0.0));
+    }
+
+    @Test
+    void anAnswerJudgedWithoutClaimsLeavesFaithfulnessAndRelevancyEmpty() {
+        UUID scoring = completedScoring();
+
+        service.settle(scoring, cases.get("Q-1"), judgement(List.of(true, true), List.of(false), claims(0, 0, 0)));
+
+        // Empty columns, as V20 says, not JSON null.
+        assertThat(score(scoring, "Q-1")).containsEntry("claims", "[]").containsEntry("faithfulness", null)
+                .containsEntry("relevancy", null);
+    }
+
+    @Test
+    void aJudgementThatFailsPartWayStoresNothing() {
+        UUID scoring = completedScoring();
+        doThrow(new IllegalStateException("A statement could not be written.")).when(scoringMapper)
+                .judgeStatement(any(), anyBoolean(), anyString(), anyBoolean(), anyString());
+
+        assertThatThrownBy(() -> service.settle(scoring, cases.get("Q-1"),
+                judgement(List.of(true, true), List.of(false), claims(0, 0, 0))))
+                .hasMessage("A statement could not be written.");
+
+        // The answer's judgement is undone with its statements, so the answer still waits for its judge.
+        assertThat(score(scoring, "Q-1")).containsEntry("judged_by", null);
     }
 
     // Scenarios: A disagreement is settled; The list does not sway the second judge; The same judge twice;
