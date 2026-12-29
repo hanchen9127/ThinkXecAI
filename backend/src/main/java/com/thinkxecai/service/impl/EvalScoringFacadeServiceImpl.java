@@ -2,7 +2,6 @@ package com.thinkxecai.service.impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.thinkxecai.common.JsonText;
 import com.thinkxecai.datatool.DataToolPackRegistry;
 import com.thinkxecai.evaluation.scoring.AnswerScorer;
 import com.thinkxecai.exception.BizException;
@@ -20,7 +19,6 @@ import com.thinkxecai.model.vo.EvalScoringReportVO;
 import com.thinkxecai.model.vo.EvalScoringVO;
 import com.thinkxecai.model.vo.EvalWaitingItemVO;
 import com.thinkxecai.service.EvalScoringFacadeService;
-import jakarta.annotation.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -54,7 +52,6 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
     private final AnswerScorer scorer;
     private final EvalScoringMapper scoringMapper;
     private final EvalRunMapper runMapper;
-    private final ObjectMapper objectMapper;
     private final ScoringPlans plans;
     private final EvalVerdictService verdicts;
 
@@ -68,7 +65,6 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
         this.scorer = scorer;
         this.scoringMapper = scoringMapper;
         this.runMapper = runMapper;
-        this.objectMapper = objectMapper;
         this.plans = new ScoringPlans(scoringMapper, runMapper, datasetMapper, packs, objectMapper,
                 supportCorpus == null ? "" : supportCorpus.strip());
         this.verdicts = new EvalVerdictService(scorer, scoringMapper, runMapper, plans, objectMapper);
@@ -133,7 +129,7 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
             failInterrupted();
             EvalScoringEntity scoring = EvalScoringEntity.builder()
                     .runId(runId)
-                    .supportKbs(supportKbs == null ? null : json(supportKbs))
+                    .supportKbs(supportKbs == null ? null : plans.json(supportKbs))
                     .casesTotal(scoringMapper.countCasesToScore(runId))
                     .build();
             scoringMapper.insertRunning(scoring);
@@ -159,7 +155,7 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
         EvalRunEntity run = runMapper.selectById(found.getRunId());
         EvalRunAgentVO agent = plans.agent(run);
         Set<UUID> supportKbs = found.getSupportKbs() == null ? null
-                : read(found.getSupportKbs(), new TypeReference<LinkedHashSet<UUID>>() { });
+                : plans.read(found.getSupportKbs(), new TypeReference<LinkedHashSet<UUID>>() { });
         AtomicReference<AnswerScorer.Plan> chosen = new AtomicReference<>();
         UUID id = work.start(BackgroundWork.Kind.SCORING, ALREADY_RUNNING, this::stillRunning, () -> {
             // Under the lock nothing else runs, so a RUNNING row is one a restart left: fail it first. Read again,
@@ -231,16 +227,6 @@ public class EvalScoringFacadeServiceImpl implements EvalScoringFacadeService {
                 .startedAt(scoring.getStartedAt())
                 .finishedAt(scoring.getFinishedAt())
                 .build();
-    }
-
-    /** {@code value} as JSON text; null stays null, so a column is left empty rather than holding JSON null. */
-    @Nullable
-    private String json(@Nullable Object value) {
-        return JsonText.writeOrNull(objectMapper, value, null);
-    }
-
-    private <T> T read(String json, TypeReference<T> type) {
-        return JsonText.read(objectMapper, json, type, "Stored JSON could not be read");
     }
 
 }

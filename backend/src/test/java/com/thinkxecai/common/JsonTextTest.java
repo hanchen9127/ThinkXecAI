@@ -25,47 +25,52 @@ class JsonTextTest {
 
     @Test
     void writeStoresJsonNullForNull() {
-        assertThat(JsonText.write(JsonText.PLAIN, null, null)).isEqualTo("null");
+        assertThat(JsonText.writePlain(null, null)).isEqualTo("null");
     }
 
     @Test
     void writeOrNullLeavesNullEmpty() {
-        assertThat(JsonText.writeOrNull(JsonText.PLAIN, null, null)).isNull();
-        assertThat(JsonText.writeOrNull(JsonText.PLAIN, List.of(1, 2), null)).isEqualTo("[1,2]");
+        assertThat(JsonText.writeOrNull(SPRING, null, null)).isNull();
+        assertThat(JsonText.writeOrNull(SPRING, List.of(1, 2), null)).isEqualTo("[1,2]");
     }
 
     @Test
     void readOrNullReadsANullColumnAsNull() {
         TypeReference<Map<String, Integer>> type = new TypeReference<>() { };
 
-        assertThat(JsonText.readOrNull(JsonText.PLAIN, null, type, null)).isNull();
-        assertThat(JsonText.readOrNull(JsonText.PLAIN, "{\"k\":10}", type, null)).containsEntry("k", 10);
+        assertThat(JsonText.readPlainOrNull(null, type, null)).isNull();
+        assertThat(JsonText.readPlainOrNull("{\"k\":10}", type, null)).containsEntry("k", 10);
     }
 
     @Test
     void readTakesAClass() {
-        assertThat(JsonText.read(JsonText.PLAIN, "[\"a\"]", List.class, null)).containsExactly("a");
+        assertThat(JsonText.readPlain("[\"a\"]", List.class, null)).containsExactly("a");
+    }
+
+    @Test
+    void readPlainTreeReadsATree() throws Exception {
+        assertThat(JsonText.readPlainTree("{\"k\":[1]}").path("k").path(0).asInt()).isEqualTo(1);
     }
 
     @Test
     void theCallersMapperDecidesTheText() {
         // Spring's mapper writes a date as ISO text; the plain one cannot write it at all, so the two are never swapped.
         assertThat(JsonText.write(SPRING, Map.of("at", AT), null)).isEqualTo("{\"at\":\"2026-12-29T10:15:30Z\"}");
-        assertThatThrownBy(() -> JsonText.write(JsonText.PLAIN, Map.of("at", AT), "dates need Spring's mapper"))
+        assertThatThrownBy(() -> JsonText.writePlain(Map.of("at", AT), "dates need Spring's mapper"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("dates need Spring's mapper");
     }
 
     @Test
     void aFailureWithoutAMessageReadsAsItsCause() {
-        assertThatThrownBy(() -> JsonText.read(JsonText.PLAIN, "{", Map.class, null))
+        assertThatThrownBy(() -> JsonText.readPlain("{", Map.class, null))
                 .isInstanceOf(IllegalStateException.class)
                 .satisfies(e -> assertThat(e.getMessage()).isEqualTo(e.getCause().toString()));
     }
 
     @Test
     void aFailureKeepsTheCallersMessage() {
-        assertThatThrownBy(() -> JsonText.readOrNull(JsonText.PLAIN, "{", new TypeReference<Map<String, Object>>() { },
+        assertThatThrownBy(() -> JsonText.readPlainOrNull("{", new TypeReference<Map<String, Object>>() { },
                 "Stored JSON could not be read"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Stored JSON could not be read");

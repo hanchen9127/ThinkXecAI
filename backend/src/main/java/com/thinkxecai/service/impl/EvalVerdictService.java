@@ -1,7 +1,6 @@
 package com.thinkxecai.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.thinkxecai.common.JsonText;
 import com.thinkxecai.evaluation.scoring.AnswerScorer;
 import com.thinkxecai.evaluation.scoring.Count;
 import com.thinkxecai.evaluation.scoring.ScoredCases;
@@ -45,7 +44,6 @@ final class EvalVerdictService {
     private final EvalScoringMapper scoringMapper;
     private final EvalRunMapper runMapper;
     private final ScoringPlans plans;
-    private final ObjectMapper objectMapper;
     private final ScoredCases scoredCases;
 
     EvalVerdictService(AnswerScorer scorer, EvalScoringMapper scoringMapper, EvalRunMapper runMapper,
@@ -54,7 +52,6 @@ final class EvalVerdictService {
         this.scoringMapper = scoringMapper;
         this.runMapper = runMapper;
         this.plans = plans;
-        this.objectMapper = objectMapper;
         this.scoredCases = new ScoredCases(objectMapper);
     }
 
@@ -217,8 +214,8 @@ final class EvalVerdictService {
         Count relevancy = claims.isEmpty() ? null
                 : new Count((int) claims.stream().filter(SettleVerdictRequest.Claim::getRelevant).count(),
                         claims.size());
-        if (scoringMapper.judge(scoring.getId(), caseId, judgeName, json(stored), json(faithfulness),
-                json(relevancy)) == 0) {
+        if (scoringMapper.judge(scoring.getId(), caseId, judgeName, plans.json(stored), plans.json(faithfulness),
+                plans.json(relevancy)) == 0) {
             throw new BizException(409, JUDGED);
         }
         judgeStatements(required, request.getRequired(), judgeName);
@@ -274,12 +271,6 @@ final class EvalVerdictService {
             throw new BizException(409, "The scoring is " + scoring.getStatus().toLowerCase(Locale.ROOT)
                     + "; its report and results are read once it is completed.");
         }
-    }
-
-    /** {@code value} as JSON text; null stays null, so a column is left empty rather than holding JSON null. */
-    @Nullable
-    private String json(@Nullable Object value) {
-        return JsonText.writeOrNull(objectMapper, value, null);
     }
 
 }

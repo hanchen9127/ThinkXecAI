@@ -11,7 +11,7 @@ final class StoredJson {
 
     /** Null for a null column. */
     static <T> T read(String json, TypeReference<T> type) {
-        return JsonText.readOrNull(JsonText.PLAIN, json, type, "A stored evaluation value could not be read");
+        return JsonText.readPlainOrNull(json, type, "A stored evaluation value could not be read");
     }
 
 }

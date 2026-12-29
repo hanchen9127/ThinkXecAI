@@ -25,8 +25,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Finds a scoring and builds what its judges are shown, for both the scoring's start and resume and the reading and
- * settling of its verdicts (ADR 107).
+ * Finds a scoring, builds what its judges are shown, and writes and reads its stored JSON, for both the scoring's
+ * start and resume and the reading and settling of its verdicts (ADR 107).
  */
 final class ScoringPlans {
 
@@ -86,8 +86,7 @@ final class ScoringPlans {
     }
 
     EvalRunAgentVO agent(EvalRunEntity run) {
-        return JsonText.read(objectMapper, run.getAgent(), new TypeReference<EvalRunAgentVO>() { },
-                "Stored JSON could not be read");
+        return read(run.getAgent(), new TypeReference<EvalRunAgentVO>() { });
     }
 
     EvalScoringEntity find(UUID scoringId) {
@@ -96,6 +95,16 @@ final class ScoringPlans {
             throw new BizException(404, "Scoring not found: " + scoringId);
         }
         return scoring;
+    }
+
+    /** {@code value} as JSON text; null stays null, so a column is left empty rather than holding JSON null. */
+    @Nullable
+    String json(@Nullable Object value) {
+        return JsonText.writeOrNull(objectMapper, value, null);
+    }
+
+    <T> T read(String json, TypeReference<T> type) {
+        return JsonText.read(objectMapper, json, type, "Stored JSON could not be read");
     }
 
 }

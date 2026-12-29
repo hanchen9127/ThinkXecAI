@@ -3,6 +3,7 @@ package com.thinkxecai.common;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Nullable;
 
@@ -14,8 +15,11 @@ import jakarta.annotation.Nullable;
  */
 public final class JsonText {
 
-    /** A mapper with Jackson's defaults, for the values written with one before ADR 107. */
-    public static final ObjectMapper PLAIN = new ObjectMapper();
+    /**
+     * A mapper with Jackson's defaults, for the values written with one before ADR 107. Private and never configured,
+     * so no caller can change the text of every column written with it.
+     */
+    private static final ObjectMapper PLAIN = new ObjectMapper();
 
     private JsonText() {
     }
@@ -56,6 +60,27 @@ public final class JsonText {
     public static <T> T readOrNull(ObjectMapper mapper, @Nullable String json, TypeReference<T> type,
                                    @Nullable String failure) {
         return json == null ? null : read(mapper, json, type, failure);
+    }
+
+    /** As {@link #write}, with the plain mapper. */
+    public static String writePlain(@Nullable Object value, @Nullable String failure) {
+        return write(PLAIN, value, failure);
+    }
+
+    /** As {@link #read(ObjectMapper, String, Class, String)}, with the plain mapper. */
+    public static <T> T readPlain(String json, Class<T> type, @Nullable String failure) {
+        return read(PLAIN, json, type, failure);
+    }
+
+    /** As {@link #readOrNull}, with the plain mapper. */
+    @Nullable
+    public static <T> T readPlainOrNull(@Nullable String json, TypeReference<T> type, @Nullable String failure) {
+        return readOrNull(PLAIN, json, type, failure);
+    }
+
+    /** {@code json} as a tree, with the plain mapper. */
+    public static JsonNode readPlainTree(String json) throws JsonProcessingException {
+        return PLAIN.readTree(json);
     }
 
     private static IllegalStateException failed(@Nullable String failure, JsonProcessingException cause) {

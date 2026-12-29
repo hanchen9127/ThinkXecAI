@@ -11,11 +11,11 @@ final class EvalJson {
     }
 
     static String write(Object value) {
-        return JsonText.write(JsonText.PLAIN, value, null);
+        return JsonText.writePlain(value, null);
     }
 
     static JsonNode read(String json) throws JsonProcessingException {
-        return JsonText.PLAIN.readTree(json);
+        return JsonText.readPlainTree(json);
     }
 
 }

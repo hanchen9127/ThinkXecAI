@@ -157,7 +157,7 @@ public class BenchmarkImportFacadeServiceImpl implements BenchmarkImportFacadeSe
     }
 
     private static BenchmarkImportReportVO report(String json) {
-        return JsonText.read(JsonText.PLAIN, json, BenchmarkImportReportVO.class,
+        return JsonText.readPlain(json, BenchmarkImportReportVO.class,
                 "A stored import report could not be read");
     }
 }

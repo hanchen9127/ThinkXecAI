@@ -182,6 +182,6 @@ public class BenchmarkImporter {
     }
 
     private static String json(Object value) {
-        return JsonText.write(JsonText.PLAIN, value, null);
+        return JsonText.writePlain(value, null);
     }
 }

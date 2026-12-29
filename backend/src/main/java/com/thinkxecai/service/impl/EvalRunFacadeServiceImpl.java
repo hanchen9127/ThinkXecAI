@@ -332,7 +332,7 @@ public class EvalRunFacadeServiceImpl implements EvalRunFacadeService {
     }
 
     private static String json(Object value) {
-        return JsonText.write(JsonText.PLAIN, value, null);
+        return JsonText.writePlain(value, null);
     }
 
 }

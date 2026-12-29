@@ -2,6 +2,7 @@ package com.thinkxecai.benchmark;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.thinkxecai.common.JsonText;
 import com.thinkxecai.model.CaseSplit;
 import com.thinkxecai.model.QuestionType;
@@ -65,7 +66,7 @@ public final class BenchmarkCaseParser {
 
     /** The benchmark's {@code {assertion_id, text}} as {@code {assertionId, text}}. */
     private static ArrayNode assertions(JsonNode source) {
-        ArrayNode out = JsonText.PLAIN.createArrayNode();
+        ArrayNode out = JsonNodeFactory.instance.arrayNode();
         if (source.isMissingNode() || source.isNull()) {
             return out;
         }
@@ -144,7 +145,7 @@ public final class BenchmarkCaseParser {
     private static JsonNode array(JsonNode node, String field) {
         JsonNode value = node.get(field);
         if (value == null || value.isNull()) {
-            return JsonText.PLAIN.createArrayNode();
+            return JsonNodeFactory.instance.arrayNode();
         }
         if (!value.isArray()) {
             throw new IllegalArgumentException(field + " is not a list");
@@ -153,7 +154,7 @@ public final class BenchmarkCaseParser {
     }
 
     private static String json(JsonNode node) {
-        return JsonText.write(JsonText.PLAIN, node, null);
+        return JsonText.writePlain(node, null);
     }
 
     private static Set<String> names(Enum<?>[] values) {

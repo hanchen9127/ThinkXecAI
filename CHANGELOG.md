@@ -4,7 +4,7 @@
 
 The backend is reorganised before version 3 ([ADR 107](docs/adr/v2/adr107_backend_refactor.md)): stored JSON is
 written and read in one place, the document upload, answer verdicts and agent runtime are split into smaller parts;
-behavior and the API are unchanged, and the backend tests grow from 1,832 to 1,841.
+behavior and the API are unchanged, and the backend tests grow from 1,832 to 1,842.
 
 ## 2.0.0 — 2026-12-25
 
