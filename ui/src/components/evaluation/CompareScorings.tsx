@@ -148,5 +148,5 @@ export default function CompareScorings({ runs }: { runs: EvalRun[] }) {
 function PassRateAllCases({ scoringId }: { scoringId: string }) {
   const load = useCallback(() => getEvalScoringReport(scoringId), [scoringId])
   const { data } = useRemoteData(load)
-  return <>{formatMetric(data?.overall.passRateAllCases ?? undefined)}</>
+  return <>{formatMetric(data?.overall.passRateAllCases)}</>
 }

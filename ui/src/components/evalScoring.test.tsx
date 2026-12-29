@@ -372,6 +372,20 @@ describe("a scoring's page", () => {
     ])
   })
 
+  it('lists each case with its faithfulness and relevancy, a dash where none was measured', async () => {
+    backend()
+    await openScoring()
+    const rows = within(await screen.findByRole('region', { name: 'Cases' })).getAllByRole('row')
+    const shares = (row: HTMLElement) =>
+      within(row)
+        .getAllByRole('cell')
+        .slice(-2)
+        .map((cell) => cell.textContent)
+
+    expect(shares(rows[1])).toEqual(['0.50', '0.50'])
+    expect(shares(rows[2])).toEqual(['–', '–'])
+  })
+
   it('says a case not judged yet has no claims, and its statements wait', async () => {
     backend()
     await openScoring()

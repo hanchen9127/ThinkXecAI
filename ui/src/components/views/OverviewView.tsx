@@ -535,11 +535,11 @@ function Evaluation({ evaluation }: { evaluation: Overview['evaluation'] }) {
               <>
                 <td className="py-1 pr-3">
                   <Link to={`/evaluation/scoring/${scoring.id}`} className={LINK}>
-                    pass rate {formatMetric(scoring.passRate ?? undefined)}
+                    pass rate {formatMetric(scoring.passRate)}
                   </Link>
                   <span className="text-muted">
-                    , faithfulness {formatMetric(scoring.faithfulness ?? undefined)}, relevancy{' '}
-                    {formatMetric(scoring.relevancy ?? undefined)}
+                    , faithfulness {formatMetric(scoring.faithfulness)}, relevancy{' '}
+                    {formatMetric(scoring.relevancy)}
                   </span>
                   {scoring.runId !== run.id && (
                     <span className="text-muted">
