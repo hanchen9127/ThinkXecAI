@@ -28,6 +28,10 @@ Jackson's own message and the converters among them read a blank value as empty:
 change the exception and the log line (owner, 2026-12-29). Four that do more than write or read keep their code:
 `RunBudget` (canonical JSON), `ConditionExtractor` (pretty-printed), `ToolJson` and `PlatformDatabase`.
 
+The verdict service and the scoring facade both find a scoring and build what its judges are shown, so that code
+moves to a small `ScoringPlans` class that the facade builds and hands to the verdict service. The report moves with
+the other reads (owner, 2026-12-29).
+
 ## Options considered
 
 1. **Refactor while building v3.** Each v3 change cleans the code it touches. The v3 diffs would mix new behavior
